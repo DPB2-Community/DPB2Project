@@ -23,7 +23,7 @@ Community release of our **Path of Exile 2 (PoE2)** extension suite, autonomous 
 
 | I want to... | Go to |
 | :--- | :--- |
-| **Run the PoE2 bot & supervisor** | [What You Need to Update](#what-you-need-to-update--supply) → [Quick Start](#quick-start-build--deploy) |
+| **Run the PoE2 bot & supervisor** | [What You Need to Update](#what-you-need-to-update--supply) → [Quick Start](#quick-start-build-configure--first-launch) |
 | **See what works, needs testing, or has known issues** | [`STATUS.md`](STATUS.md), [`docs/FEATURE_PARITY_MATRIX.md`](docs/FEATURE_PARITY_MATRIX.md) & [GitHub Issues](https://github.com/robynedge99-bot/DPB2Project/issues) |
 | **Verify the full build, boundary & smoke suite** | [Verification & Smoke Check](#verification--smoke-check) |
 | **Explore the Supervisor Web Portal (`:5150`)** | [`docs/SUPERVISOR_PORTAL_GUIDE.md`](docs/SUPERVISOR_PORTAL_GUIDE.md) |
@@ -50,9 +50,9 @@ flowchart LR
 | Component | What It Does | Docs |
 | :--- | :--- | :--- |
 | **`ForbiddenRitesSuite/`** | Core DPB2 C# extensions: **`ForbiddenRitesBot`** (`IBot` + task pipeline for campaign, endgame mapping, loot triage, auto-crafting, gem engraving, passives, Sekhemas/Chaos/Expedition, Ange `MerchantUI`, whisper trade & `PartyFollow`), **`ForbiddenRitesRoutine`** (`IRoutine` for Witch ED/Contagion/Minion), **`SquirechairRoutine`** (`IRoutine` for Duelist Squirechair Autobomber), and **`ForbiddenRitesMover`** (`IPlayerMover`). | [`ForbiddenRitesSuite/README.md`](ForbiddenRitesSuite/README.md) |
-| **`Dpb2Supervisor/`** | `.NET 10` WPF + Tray supervisor (`App`, `Core`, `Tests`). Launches PoE2 & DPB2, tails logs, detects stalls/deaths/crashes, and exposes a local HTTP control API (`:5150`). | [`Dpb2Supervisor/README.md`](Dpb2Supervisor/README.md) |
+| **`Dpb2Supervisor/`** | `.NET 10` WPF + Tray supervisor (`App`, `Core`, `Web`, `Tests`). Launches PoE2 & DPB2, tails logs, detects stalls/deaths/crashes, and exposes the React Web Portal + HTTP control API (`:5150`). | [`Dpb2Supervisor/README.md`](Dpb2Supervisor/README.md) |
 | **`ForbiddenRitesMarketApp/`** | WPF companion app for PoE2 Trade2 Instant Buyout searching, flip scanning, Faustus currency exchange syncing, and PoB Redux upgrade evaluation. | [`ForbiddenRitesMarketApp/README.md`](ForbiddenRitesMarketApp/README.md) |
-| **`BuildProfiles/`** | 8 stage-aware PoE2 build JSONs (`Sorceress_Spark_CoC_Stormweaver`, `Witch_ED_Contagion_Lich`, `Witch_ED_Contagion_Lich_1_0`, `Witch_Minion_Varashta`, `Ranger_LightningArrow_Deadeye`, `Monk_TempestFlurry_Invoker`, `Warrior_Sunder_Titan`, `Mercenary_Crossbow_Witchhunter`) driving stat weights, passive notables, skill priorities, and upgrade gates. | [`BuildProfiles/`](BuildProfiles/) |
+| **`BuildProfiles/`** | 9 stage-aware PoE2 build JSONs (`Witch_ED_Contagion_Lich_1_0`, `Witch_ED_Contagion_Lich`, `Witch_Minion_Varashta`, `Squirechair_Autobomber_1_0`, `Sorceress_Spark_CoC_Stormweaver`, `Ranger_LightningArrow_Deadeye`, `Monk_TempestFlurry_Invoker`, `Warrior_Sunder_Titan`, `Mercenary_Crossbow_Witchhunter`) driving stat weights, passive notables, skill priorities, and upgrade gates. | [`BuildProfiles/`](BuildProfiles/) |
 | **`dpb2-academy-starter/`** | 8 minimal starter C# projects (`AcademyBot`, `AcademyRoutine`, `AcademyMover`, `AcademyObserver`, `AcademyNearbyAlert`, `AcademySettings`, `AcademyTasksBot`, `AcademyWorkshop`). | [`dpb2-academy-starter/README.md`](dpb2-academy-starter/README.md) |
 | **`scripts/`** | PowerShell & Python utilities for building/reloading extensions, exporting PoB2 profiles, tailing logs, and zero-token monitoring ([`Watch-Dpb2Session.ps1`](scripts/Watch-Dpb2Session.ps1)). | [`scripts/`](scripts/) |
 | **`.agents/` & `knowledgebase/`** | 15 modular AI skills, engineering rules ([`AGENTS.md`](AGENTS.md)), and deep-dive PoE2/DPB2 SDK documentation. | [`knowledgebase/README.md`](knowledgebase/README.md) |

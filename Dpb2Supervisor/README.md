@@ -8,6 +8,7 @@ Autonomous `.NET 10` WPF + Tray supervisor and HTTP control plane for **Path of 
 | :--- | :--- |
 | **`Dpb2Supervisor.App/`** | WPF dashboard, system tray host, `SupervisorHostedService`, and local HTTP control API (`http://localhost:5150`). |
 | **`Dpb2Supervisor.Core/`** | Log tailing, stall/freeze/crash/death classifiers, loop-breaker backoff policy, process lifecycle manager, and incident reporting. |
+| **`Dpb2Supervisor.Web/`** | React + Vite + TypeScript frontend for the 12-tab Web Portal (builds into `Dpb2Supervisor.App/wwwroot/`). |
 | **`Dpb2Supervisor.Tests/`** | xUnit test suite covering classifiers, log tailing, recovery policies, play schedules, and process lifecycle. |
 
 ## Configuration
