@@ -511,6 +511,14 @@ namespace ForbiddenRitesSuite.Bot
                 bool isEndgameExemptSpecialArea = AtlasProgressionService.IsEndgameExemptSpecialArea(currentArea);
                 bool isPartyFollowMode = ForbiddenRitesSettings.Instance != null &&
                                          ForbiddenRitesSettings.Instance.BotOperatingMode == BotOperatingMode.PartyFollowLeader;
+                // Never accumulate field-stall time while dead and waiting for party-member revive;
+                // otherwise the instant a teammate revives us, StationarySw is already >120s and fires a false respawn/logout.
+                if (LokiPoe.Me.IsDead)
+                {
+                    StationarySw.Restart();
+                    return;
+                }
+
                 if (ShouldSuppressStationaryStall(
                         isEndgameLeagueSubArea,
                         isEndgameExemptSpecialArea,

@@ -778,6 +778,7 @@ namespace ForbiddenRitesSuite.Bot
                    n.Contains("Origin Cradle", StringComparison.OrdinalIgnoreCase) ||
                    n.Contains("Reliquary Key", StringComparison.OrdinalIgnoreCase) ||
                    n.Contains("Wombgift", StringComparison.OrdinalIgnoreCase) ||
+                   n.Contains("Hiveblood", StringComparison.OrdinalIgnoreCase) ||
                    n.Contains("Splinter", StringComparison.OrdinalIgnoreCase) ||
                    n.Contains("Emergent Vigour", StringComparison.OrdinalIgnoreCase) ||
                    n.Contains("Emergent Possibility", StringComparison.OrdinalIgnoreCase) ||
@@ -2127,6 +2128,21 @@ namespace ForbiddenRitesSuite.Bot
                             return res;
                         }
                     }
+
+                    // 2c. Support Gem Capacity Preservation (Str/5, Dex/5, Int/5)
+                    // Block swaps that reduce an attribute and push its Support Gem Capacity below currently socketed supports.
+                    var supCap = EngraveUncutGemTask.GetSupportGemCapacitySnapshot();
+                    int postStrCap = postSwapStr / 5;
+                    int postDexCap = postSwapDex / 5;
+                    int postIntCap = postSwapInt / 5;
+                    if ((strDelta < 0 && supCap.UsedStr > 0 && postStrCap < supCap.UsedStr) ||
+                        (dexDelta < 0 && supCap.UsedDex > 0 && postDexCap < supCap.UsedDex) ||
+                        (intDelta < 0 && supCap.UsedInt > 0 && postIntCap < supCap.UsedInt))
+                    {
+                        res.PassedAttributeFloor = false;
+                        res.Summary = $"Blocked swap: Post-swap attributes (Str:{postSwapStr}->{postStrCap}, Dex:{postSwapDex}->{postDexCap}, Int:{postSwapInt}->{postIntCap}) drop Support Gem Capacity below socketed usage ({supCap}).";
+                        return res;
+                    }
                 }
             }
             catch { }
@@ -3057,6 +3073,51 @@ namespace ForbiddenRitesSuite.Bot
             string meta = item.Metadata ?? string.Empty;
             string combined = $"{name} {fullName}".Trim();
 
+            double score = ScoreRitualFavorItemCore(
+                combined,
+                cls,
+                meta,
+                item.Rarity,
+                tributeCost,
+                availableTribute,
+                out shouldBuyNow,
+                out shouldDefer,
+                () =>
+                {
+                    int rollPct = CalculateUniqueRollQualityPercent(item, out bool nearPerfect, out bool perfect);
+                    if (perfect)
+                        return 880.0;
+                    if (nearPerfect)
+                        return 620.0 + (rollPct - 85) * 8.0;
+                    if (IsStashUnidUnique(item))
+                        return 700.0;
+                    return 320.0; // Uniques still convert to Chance Shards / Disenchant / Trade
+                },
+                () => IsExoticOrChanceBase(item),
+                () => ExtractWaystoneTier(item));
+
+            return score;
+        }
+
+        public static double ScoreRitualFavorItemCore(
+            string combined,
+            string cls,
+            string meta,
+            Rarity rarity,
+            int tributeCost,
+            int availableTribute,
+            out bool shouldBuyNow,
+            out bool shouldDefer,
+            Func<double> uniqueScoreOverride = null,
+            Func<bool> isExoticOrChanceBase = null,
+            Func<int> extractWaystoneTier = null)
+        {
+            shouldBuyNow = false;
+            shouldDefer = false;
+            combined = (combined ?? string.Empty).Trim();
+            cls = (cls ?? string.Empty).Trim();
+            meta = meta ?? string.Empty;
+
             double score = 0.0;
 
             // 1. Jackpot Currency, High-Tier Ritual Omens, Audience with the King & Lineage/Pinnacle Chase Drops
@@ -3070,12 +3131,19 @@ namespace ForbiddenRitesSuite.Bot
                 combined.Contains("Omen of Whittling", StringComparison.OrdinalIgnoreCase) ||
                 combined.Contains("Omen of Light", StringComparison.OrdinalIgnoreCase) ||
                 combined.Contains("Omen of Echoes", StringComparison.OrdinalIgnoreCase) ||
+                combined.Contains("Omen of Chance", StringComparison.OrdinalIgnoreCase) ||
+                combined.Contains("Omen of Homogenising Exaltation", StringComparison.OrdinalIgnoreCase) ||
                 combined.Contains("Omen of Sinistral Annulment", StringComparison.OrdinalIgnoreCase) ||
                 combined.Contains("Omen of Dextral Annulment", StringComparison.OrdinalIgnoreCase) ||
                 combined.Contains("Omen of Sinistral Erasure", StringComparison.OrdinalIgnoreCase) ||
                 combined.Contains("Omen of Dextral Erasure", StringComparison.OrdinalIgnoreCase) ||
                 combined.Contains("Omen of Sanctification", StringComparison.OrdinalIgnoreCase) ||
                 combined.Contains("Omen of Recombination", StringComparison.OrdinalIgnoreCase) ||
+                combined.Contains("Head of the King", StringComparison.OrdinalIgnoreCase) ||
+                combined.Contains("Call of the Shadows", StringComparison.OrdinalIgnoreCase) ||
+                combined.Contains("Idol of the Sycophant", StringComparison.OrdinalIgnoreCase) ||
+                combined.Contains("Idol of the Martyr", StringComparison.OrdinalIgnoreCase) ||
+                combined.Contains("Idol of the Pharisee", StringComparison.OrdinalIgnoreCase) ||
                 combined.Contains("Heart of the Well", StringComparison.OrdinalIgnoreCase) ||
                 combined.Contains("Rakiata's Flow", StringComparison.OrdinalIgnoreCase) ||
                 combined.Contains("Garukhan's Resolve", StringComparison.OrdinalIgnoreCase) ||
@@ -3085,7 +3153,8 @@ namespace ForbiddenRitesSuite.Bot
             {
                 score = 1000.0;
             }
-            else if (combined.Contains("Omen", StringComparison.OrdinalIgnoreCase) ||
+            else if (cls.Equals("Omen", StringComparison.OrdinalIgnoreCase) ||
+                     combined.Contains("Omen", StringComparison.OrdinalIgnoreCase) ||
                      combined.Contains("Greater Jeweller", StringComparison.OrdinalIgnoreCase) ||
                      combined.Contains("Exalted Orb", StringComparison.OrdinalIgnoreCase) ||
                      combined.Contains("Chaos Orb", StringComparison.OrdinalIgnoreCase) ||
@@ -3098,19 +3167,11 @@ namespace ForbiddenRitesSuite.Bot
             {
                 score = 650.0;
             }
-            else if (item.Rarity == Rarity.Unique)
+            else if (rarity == Rarity.Unique)
             {
-                int rollPct = CalculateUniqueRollQualityPercent(item, out bool nearPerfect, out bool perfect);
-                if (perfect)
-                    score = 880.0;
-                else if (nearPerfect)
-                    score = 620.0 + (rollPct - 85) * 8.0;
-                else if (IsStashUnidUnique(item))
-                    score = 700.0;
-                else
-                    score = 320.0; // Uniques still convert to Chance Shards / Disenchant / Trade
+                score = uniqueScoreOverride != null ? uniqueScoreOverride() : 320.0;
             }
-            else if (IsExoticOrChanceBase(item))
+            else if (isExoticOrChanceBase != null && isExoticOrChanceBase())
             {
                 score = 520.0;
             }
@@ -3127,7 +3188,7 @@ namespace ForbiddenRitesSuite.Bot
                 score = 420.0;
             }
             else if ((cls.Contains("Waystone", StringComparison.OrdinalIgnoreCase) || combined.Contains("Waystone", StringComparison.OrdinalIgnoreCase)) &&
-                     ExtractWaystoneTier(item) >= 14)
+                     (extractWaystoneTier != null ? extractWaystoneTier() : 0) >= 14)
             {
                 score = 400.0;
             }

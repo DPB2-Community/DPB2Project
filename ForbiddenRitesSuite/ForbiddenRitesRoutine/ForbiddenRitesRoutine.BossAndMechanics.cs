@@ -514,6 +514,15 @@ namespace ForbiddenRitesSuite.Routine
             if (esDefensiveTrigger || effectiveHpPct <= 50f)
                 return closestDist <= kiteDistThreshold || (forceAdaptiveEscape && closestDist <= adaptiveRange);
 
+            bool healthyVitals = hpPct > 85f &&
+                                 (!isHybridOrCi || esPct > 85f) &&
+                                 effectiveHpPct > 85f &&
+                                 !forceAdaptiveEscape;
+            if (healthyVitals)
+            {
+                return closestDist <= 5f || (closeHostileCount >= 5 && closestDist <= 7f);
+            }
+
             if (closestRarity >= Rarity.Rare && closestDist <= 14f)
                 return true;
             if (closeHostileCount >= 4 && closestDist <= 12f)

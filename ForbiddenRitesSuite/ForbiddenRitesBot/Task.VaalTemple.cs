@@ -46,6 +46,118 @@ namespace ForbiddenRitesSuite.Bot
                    string.Equals(name, "Atziri's Temple", StringComparison.OrdinalIgnoreCase);
         }
 
+        public static int CountPlacedNonEmptyTempleRooms(IEnumerable<(string RoomTitle, string RoomType)> rooms)
+        {
+            if (rooms == null)
+                return 0;
+            int count = 0;
+            foreach (var rm in rooms)
+            {
+                string rt = rm.RoomType ?? string.Empty;
+                string title = rm.RoomTitle ?? string.Empty;
+                if (rt.Contains("Empty", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (!string.IsNullOrWhiteSpace(rt) || !string.IsNullOrWhiteSpace(title))
+                    count++;
+            }
+            return count;
+        }
+
+        public static bool ShouldInspectTempleMapOverlayOnZeroFrontier(
+            bool isInIncursionTemple,
+            uint currentAreaHash,
+            uint inspectedAreaHash,
+            bool isOpenMapButtonAvailable,
+            int cachedPlacedRooms)
+        {
+            return isInIncursionTemple &&
+                   currentAreaHash != 0 &&
+                   inspectedAreaHash != currentAreaHash &&
+                   cachedPlacedRooms <= 0 &&
+                   isOpenMapButtonAvailable;
+        }
+
+        public static bool ShouldHoldTempleForRemainingPlacedRooms(
+            int placedNonEmptyRooms,
+            int visitedTrackedRooms,
+            long holdElapsedMs,
+            long maxHoldMs = 15000L)
+        {
+            return placedNonEmptyRooms > 0 &&
+                   visitedTrackedRooms < placedNonEmptyRooms &&
+                   holdElapsedMs < maxHoldMs;
+        }
+
+        internal static async Task<int> InspectTempleMapGridSnapshotAsync()
+        {
+            int placedCount = 0;
+            bool openedByUs = false;
+            try
+            {
+                if (!LokiPoe.InGameState.VaalTempleConsoleUi.IsOpened)
+                {
+                    if (!LokiPoe.InGameState.VaalTempleConsoleUi.IsOpenMapButtonAvailable)
+                        return 0;
+                    LokiPoe.InGameState.VaalTempleConsoleUi.Open();
+                    openedByUs = true;
+                    for (int w = 0; w < 4; w++)
+                    {
+                        await Coroutine.Sleep(100);
+                        if (LokiPoe.InGameState.VaalTempleConsoleUi.IsOpened)
+                            break;
+                    }
+                }
+
+                if (!LokiPoe.InGameState.VaalTempleConsoleUi.IsOpened)
+                    return 0;
+
+                var map = LokiPoe.InGameState.VaalTempleConsoleUi.TempleMap;
+                if (map != null)
+                {
+                    var roomList = new List<(string RoomTitle, string RoomType)>();
+                    var summaryLabels = new List<string>();
+                    int rows = map.GetLength(0);
+                    int cols = map.GetLength(1);
+                    for (int r = 0; r < rows; r++)
+                    {
+                        for (int c = 0; c < cols; c++)
+                        {
+                            var rm = map[r, c];
+                            if (rm == null) continue;
+                            roomList.Add((rm.RoomTitle ?? string.Empty, rm.RoomType ?? string.Empty));
+                            if (!string.IsNullOrWhiteSpace(rm.RoomType) &&
+                                !rm.RoomType.Contains("Empty", StringComparison.OrdinalIgnoreCase) &&
+                                summaryLabels.Count < 16)
+                            {
+                                summaryLabels.Add($"{rm.RoomTitle ?? rm.RoomType}");
+                            }
+                        }
+                    }
+                    placedCount = CountPlacedNonEmptyTempleRooms(roomList);
+                    Log.InfoFormat("[VaalTempleTask] Inspected 9x9 TempleMap overlay inside Atziri's Temple: placedRooms={0} [{1}].",
+                        placedCount, string.Join(", ", summaryLabels));
+                }
+            }
+            catch { }
+            finally
+            {
+                try
+                {
+                    if (openedByUs && LokiPoe.InGameState.VaalTempleConsoleUi.IsOpened)
+                    {
+                        LokiPoe.InGameState.VaalTempleConsoleUi.Close();
+                        await Coroutine.Sleep(180);
+                    }
+                    if (LokiPoe.InGameState.VaalTempleConsoleUi.IsOpened)
+                    {
+                        await UiEscapeGuard.SafeCloseUiAsync(() => LokiPoe.InGameState.VaalTempleConsoleUi.IsOpened, 180, 1, "VaalTempleTask.InspectGridClose");
+                    }
+                }
+                catch { }
+            }
+            return placedCount;
+        }
+
         public string Name => "VaalTempleTask";
         public string Description => "Builds Vaal Temple layouts via VaalTempleConsoleUi and runs Atziri's Temple when ready.";
         public string Author => "ForbiddenRitesSuite";
@@ -143,6 +255,7 @@ namespace ForbiddenRitesSuite.Bot
                     return true;
                 }
                 _templePortalAttempts++;
+                PartyFollowTask.RecordLeaderSubZoneEntryAnchor(hash, templeRunPortal.Position, templeRunPortal.Name);
                 Log.InfoFormat("[VaalTempleTask] Entering active Vaal Temple portal '{0}' (Id={1}, Type={2}, attempt {3}/5)...",
                     templeRunPortal.Name, templeRunPortal.Id, templeRunPortal.GetType().Name, _templePortalAttempts);
                 await Coroutines.FinishCurrentAction(true);

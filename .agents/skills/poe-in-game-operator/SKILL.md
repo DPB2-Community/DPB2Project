@@ -91,6 +91,15 @@ Whenever the user asks `@poe` to perform an action without an existing structure
 - **Supervisor `--autostart` Trap**: `POST http://localhost:5150/api/control/restart-dpb2` resets `_manualPause = false` and launches `DreamPoeBot.exe` with `--autostart`. Do not call `restart-dpb2` during a manual/stopped session unless the user wants DPB2 restarted and stopped again (or after adding a `restart-dpb2-paused` endpoint).
 - **`Gemcutting` Namespace & Call Contract (`0.4.6.23`)**: `SkillGemcuttingUi`, `SupportGemcuttingUi`, and `SpiritGemcuttingUi` live under **`LokiPoe.InGameState.Gemcutting.*`** (not `LokiPoe.InGameState.*`). Invoke **`offer.EngraveOrUpgrade()`** directly on the `SkillUpgrade` instance (no `Select()` overload). Check `s.IsVisible && s.CanEngraveOrUpgrade` in live `SupportGemcuttingUi` to distinguish Tier 4 (`Lv 45`) vs Tier 5 (`Lv 55+`) supports (e.g., `Rapid Attacks II` & `Potent Exposure` are Tier 4; `Close Combat II`, `Ancestral Call II`, and `Charged Mark` are Tier 5).
 - **World-Click & Stash Enum Contracts (`0.4.6.23`)**: Use `LokiPoe.ClientFunctions.WorldToScreen(obj.Position.MapToWorld3(), out sx, out sy)` + `MouseManager.SetMousePosition(sx, sy)` + `MouseManager.ClickLMB(sx, sy)` (no `LokiPoe.Input.SetMousePos`). Compare `FastMove(...)` and `PlaceCursorInto(...)` results via `.ToString() == "None"` rather than referencing `LokiPoe.InGameState.FastMoveResult` / `PlaceCursorIntoResult`.
+- **`0.4.6.23` Roslyn `McpEval` Constraints**:
+  - Do not include `using` directives in `Invoke-McpEval.ps1 -CodeFile` scripts (wrapped inside a method body).
+  - Static UI classes (`NPCBuyWindowUi`, `PartyHud`, `TradeUi`, `StashUi`, `SkillGemPanelUi`) cannot be assigned to `var`.
+  - `MouseManager` lives in `DreamPoeBot.BotFramework.MouseManager` (`PressLMB(cx, cy)` / `ReleaseLMB(cx, cy)` require coordinates).
+  - `LokiPoe.Input.Binding.open_inventory_panel` is already `Keys` (no `.Key`); Skills panel uses `Keys.G`.
+  - `LokiPoe.ClientWindowInfo.Client` uses `Right - Left` / `Bottom - Top` (no `.Width`/`.Height`).
+  - `WorldToScreen` returns `void`; `SocketedGems` is an array (use `.Length`/`.ToList()`); `StashUi.MapsTab.GetMapsCountPerTier(int tier)` takes an `int` tier and returns `int` (loop `1..16`).
+  - `LocalPlayer` exposes **`EnergyShieldMax`** (not `MaxEnergyShield`); `Skill` exposes **`LinkedGems`** (not `LinkedSupportGems` or `GemLevel`).
+  - `Summon Squire` (`squire_companion`) support gems are omitted from `SkillGemPanelUi.Gems` and `SkillBarHud.Skills` — hover `row.Children[2..6]` under the `"Summon Squire"` UI row and read child `.Tooltip` elements.
 
 ## 3c. Verified Live Recipes (`Ange`, `SkillGemPanelUi`, `SupportGemcuttingUi`, `Sock`)
 
@@ -114,6 +123,19 @@ Whenever the user asks `@poe` to perform an action without an existing structure
   - `Sock` items live on `LokiPoe.InGameState.StashUi.SocketableTab` (`Runes`, `GetByName(...)`), not `StashUi.InventoryControl`. (`Gem` has no typed static wrapper in `0.4.6.16`.)
   - `LokiPoe.InGameState.SkillsUi` has **no `WeaponSet` parameter** on `ChoosePassive` / `RefundPassive` — do not use it for Weapon Set I/II passive splits.
   - Gear socket order is readable via `InventoryControl_<Slot>.Inventory.Items[0].SocketedGems[idx]` (`0`-indexed).
+- **Single-Slot Equipment Swaps, `Artificer's Orb` & Rune Socketing**:
+  - Swap single-slot equipment using the 2-arg overload `PlaceCursorInto(allowOverlap: true, actuallyPlace: true)` (`PlaceCursorInto(0, 0, true, true)` returns `Unsupported`; 0-arg returns `OverlapNotAllowed`).
+  - `ApplyCursorTo` returns `Unsupported` on single-slot equipment (e.g., `InventoryControl_Chest`) — unequip to `InventoryControl_Main` first, apply `Artificer's Orb` via `UseItem` + `ApplyCursorTo(localId, true)` (re-reading `LocalId` after each orb), then re-equip.
+  - Socket Runes via `Pickup(localId, true)` and clicking the exact empty socket dot pixel (`1280x720`: Chest 2-socket horizontal pair `(1045,205)` & `(1080,205)`, Gloves `(970,265)`). Clicking an occupied socket opens a `"Replace X with Y?"` modal that blocks `CursorItemOverlay` (dismiss via `Escape`).
+- **Player-to-Player `TradeUi` Transfer Recipe**:
+  - `PartyHud.FastGoToZone("<CharName>")` → `ChatPanel.Chat("/tradewith <CharName>")` (works across distance `d=127+`) → `NotificationHud.HandleNotificationEx((info, type) => type.ToString().Contains("Trade"), true)` → `InventoryControl_Main.FastMove` into `TradeUi.TradeControl.InventoryControl_YourOffer`.
+  - **Close the Chat window (`(455, 276)`) before hovering `OtherOffer`** if it overlaps the left column of trade cells (`Confirm='Mouse over each item to enable accept'`), hover all `OtherOffer` items, then call `Accept(true)` on both clients.
+- **Hideout Navigation & Portal Click**:
+  - Prefer `ExilePather.Reload(true)` + `PlayerMoverManager.Current.MoveTowards(stash.Position)` over screen-clamped clicks to reach hideout stash around decor/walls.
+  - When standing directly on top of `'The Ziggurat Refuge'` portal (`d=0..27`), apply `yOff=-80` to click the portal label reliably.
+- **Supervisor `/dpb/stop` & `--autostart` Equip Guard**:
+  - `POST /api/v2/slots/<slot>/dpb/stop` **kills the DPB2 process** (not just the bot loop); when keeping DPB2 alive for manual `@poe` work, pause only the loop rather than calling `/dpb/stop`.
+  - `hot-reload?codeChanged=true` launches with `--autostart`, which can stash/vendor newly transferred upgrades before manual equipping — keep the target slot paused during multi-step equip flows.
 
 ## 4. Reporting Format
 

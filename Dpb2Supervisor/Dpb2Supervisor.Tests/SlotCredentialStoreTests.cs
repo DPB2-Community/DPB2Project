@@ -39,10 +39,12 @@ public sealed class SlotCredentialStoreTests
     [Fact]
     public void BuildMenuRecoveryScript_EscapesCredentialsAndTargetsExactCharacter()
     {
-        string script = HttpMcpEvalClient.BuildMenuRecoveryScript("user@example.com", "p\"a\\ss", "ExcelSquire");
+        string script = HttpMcpEvalClient.BuildMenuRecoveryScript("user@example.com", "p\"a\\ss", "TradeMule");
 
         Assert.Contains("LokiPoe.LoginState.Login(\"user@example.com\", \"p\\\"a\\\\ss\");", script);
-        Assert.Contains("string.Equals(c.Name, \"ExcelSquire\", System.StringComparison.OrdinalIgnoreCase)", script);
+        Assert.Contains("string.Equals(c.Name, \"TradeMule\", System.StringComparison.OrdinalIgnoreCase)", script);
+        Assert.DoesNotContain("?? LokiPoe.SelectCharacterState.Characters.FirstOrDefault()", script);
+        Assert.Contains("if (LokiPoe.IsInLoginScreen && !LokiPoe.LoginState.IsConnecting)", script);
     }
 
     [Fact]

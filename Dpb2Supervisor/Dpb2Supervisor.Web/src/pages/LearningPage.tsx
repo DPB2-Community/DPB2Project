@@ -4,20 +4,34 @@ import type { LearnerStats } from "@/types/supervisor";
 
 export function LearningPage({
   learner,
+  slot = "main",
+  onSelectSlot,
   onRefresh,
 }: {
   learner: LearnerStats | null;
+  slot?: "main" | "mule";
+  onSelectSlot?: (next: "main" | "mule") => void;
   onRefresh: () => void;
 }) {
-  const available = Boolean(learner?.available);
-  const minAtlas = learner?.thresholds?.minAtlasSamples ?? 25;
-  const minWaystone = learner?.thresholds?.minWaystoneSamples ?? 20;
+  // Treat payload as online when explicitly flagged available OR when valid waystone/market state is returned
+  // (backwards-compatible with older /api/learner responses that omit `available`).
+  const available = Boolean(learner?.available || learner?.waystone || learner?.market);
+  const minAtlas = learner?.thresholds?.minAtlasSamples ?? 10;
+  const minWaystone = learner?.thresholds?.minWaystoneSamples ?? 5;
+  const blockThreshold = learner?.thresholds?.sixModBlockThreshold;
 
   const atlasSamples = learner?.waystone?.atlasBaselineSamples ?? 0;
   const sixModSamples = learner?.waystone?.sixModSampleCount ?? 0;
   const deathEwma = learner?.waystone?.sixModDeathEwma ?? 0;
   const blacklistedMods = learner?.waystone?.blacklistedMapStats ?? [];
   const blacklistedCount = learner?.waystone?.blacklistedStatsCount ?? blacklistedMods.length;
+  const perModTracked = learner?.waystone?.perModStatsTracked;
+  const pendingMaps = learner?.pendingMapOutcomes ?? 0;
+  const pendingDeaths = learner?.pendingDeathEvents ?? 0;
+  const reportedSlot = learner?.slot ?? (learner?.learnerDir?.toLowerCase().includes("\\slots\\mule\\") ? "mule" : learner?.learnerDir?.toLowerCase().includes("\\slots\\main\\") ? "main" : slot);
+  const lastUpdatedLabel = learner?.lastUpdatedUtc
+    ? new Date(learner.lastUpdatedUtc).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+    : null;
 
   const isArmed = available && atlasSamples >= minAtlas && sixModSamples >= minWaystone;
   const statusTone = !available ? "err" : isArmed ? "ok" : "warn";
@@ -27,10 +41,10 @@ export function LearningPage({
   const sixModPct = Math.min(100, Math.round((sixModSamples / Math.max(1, minWaystone)) * 100));
 
   const multipliers = [
-    { key: "Boss", value: learner?.waystone?.atlasMultipliers?.boss ?? 1.0, color: "bg-[var(--accent-crimson)]" },
-    { key: "Irradiated", value: learner?.waystone?.atlasMultipliers?.irradiated ?? 1.0, color: "bg-[var(--accent-amber)]" },
-    { key: "Corrupted", value: learner?.waystone?.atlasMultipliers?.corrupted ?? 1.0, color: "bg-[var(--accent-arcane)]" },
-    { key: "League", value: learner?.waystone?.atlasMultipliers?.league ?? 1.0, color: "bg-[var(--accent-gold)]" },
+    { key: "Boss", samples: learner?.waystone?.atlasSampleCounts?.boss, value: learner?.waystone?.atlasMultipliers?.boss ?? 1.0, color: "bg-[var(--accent-crimson)]" },
+    { key: "Irradiated", samples: learner?.waystone?.atlasSampleCounts?.irradiated, value: learner?.waystone?.atlasMultipliers?.irradiated ?? 1.0, color: "bg-[var(--accent-amber)]" },
+    { key: "Corrupted", samples: learner?.waystone?.atlasSampleCounts?.corrupted, value: learner?.waystone?.atlasMultipliers?.corrupted ?? 1.0, color: "bg-[var(--accent-arcane)]" },
+    { key: "League", samples: learner?.waystone?.atlasSampleCounts?.league, value: learner?.waystone?.atlasMultipliers?.league ?? 1.0, color: "bg-[var(--accent-gold)]" },
   ];
 
   const maxMult = Math.max(2.0, ...multipliers.map((m) => m.value));
@@ -39,15 +53,35 @@ export function LearningPage({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-[family-name:var(--font-display)] text-[1.375rem] font-semibold tracking-[0.02em] text-[var(--text-primary)]">
+          <h2 className="font-[family-name:var(--font-display)] text-[1.375rem] font-semibold tracking-[0.02em] text-[var(--text-primary)]">
             Autonomous Learning
-          </h1>
+          </h2>
           <p className="text-xs text-[var(--text-muted)]">
             Online Atlas EV calibration, 6-mod waystone risk EWMA &amp; market price learner
+            {reportedSlot ? ` · Source: ${reportedSlot}` : ""}
+            {lastUpdatedLabel ? ` · Updated ${lastUpdatedLabel}` : ""}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {onSelectSlot && (
+            <div className="flex items-center rounded-lg border border-[var(--border-muted)] bg-[var(--bg-tile)] p-0.5 text-[0.7rem]">
+              {(["main", "mule"] as const).map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => onSelectSlot(s)}
+                  className={`cursor-pointer rounded-md px-2.5 py-1 font-semibold uppercase tracking-wide transition ${
+                    slot === s
+                      ? "bg-[var(--bg-elevated)] text-[var(--accent-gold)]"
+                      : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          )}
           <Badge tone={statusTone}>
             <span
               className={`h-1.5 w-1.5 rounded-full ${
@@ -114,6 +148,7 @@ export function LearningPage({
           </div>
           <p className="mt-2 text-[0.72rem] text-[var(--text-muted)]">
             Death EWMA across 6-mod maps
+            {typeof blockThreshold === "number" ? ` · Block >= ${blockThreshold.toFixed(2)}` : ""}
           </p>
         </Card>
 
@@ -129,7 +164,9 @@ export function LearningPage({
             {blacklistedCount}
           </div>
           <p className="mt-3 text-xs leading-relaxed text-[var(--text-muted)]">
-            Modifiers automatically skipped by waystone rolling due to elevated death EWMA.
+            {typeof perModTracked === "number"
+              ? `Tracking ${perModTracked} map modifiers · Pending: ${pendingMaps} maps, ${pendingDeaths} deaths.`
+              : `Pending: ${pendingMaps} maps, ${pendingDeaths} deaths.`}
           </p>
         </Card>
 
@@ -185,7 +222,14 @@ export function LearningPage({
               return (
                 <div key={item.key} className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-[var(--text-primary)]">{item.key}</span>
+                    <span className="font-medium text-[var(--text-primary)]">
+                      {item.key}
+                      {typeof item.samples === "number" && (
+                        <span className="ml-1.5 font-mono text-[0.7rem] text-[var(--text-muted)]">
+                          (n={item.samples})
+                        </span>
+                      )}
+                    </span>
                     <span className="font-mono font-semibold tabular-nums text-[var(--accent-gold)]">
                       {item.value.toFixed(2)}x
                     </span>

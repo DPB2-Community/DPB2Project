@@ -82,7 +82,7 @@ namespace ForbiddenRitesSuite.Tests
 
             // Post-cast delay helper respects health safety floor (<65% skips extra delay) and 140ms cap
             Assert.Equal(0, ForbiddenRitesRoutine.ComputeWeaponSet2PostCastDelayMs(300, 64f));
-            Assert.Equal(140, ForbiddenRitesRoutine.ComputeWeaponSet2PostCastDelayMs(300, 90f));
+            Assert.Equal(95, ForbiddenRitesRoutine.ComputeWeaponSet2PostCastDelayMs(300, 90f));
             Assert.Equal(45, ForbiddenRitesRoutine.ComputeWeaponSet2PostCastDelayMs(65, 90f));
         }
 
@@ -562,15 +562,23 @@ namespace ForbiddenRitesSuite.Tests
                 closestDist: 12f, closestRarity: Rarity.Normal, closeHostileCount: 2,
                 kiteDistThreshold: 18f, forceAdaptiveEscape: false, adaptiveRange: 10f, allowNonEmergencyEscape: false));
 
-            // 4 close Normal mobs even at 100% ES -> kite
-            Assert.True(ForbiddenRitesRoutine.ShouldEscapeNormalPack(
-                hpPct: 100f, esPct: 100f, isHybridOrCi: true, esDefensiveTrigger: false, effectiveHpPct: 100f,
+            // Healthy vitals (98% HP, 94% ES) with 4 Normal mobs or Rare at 12f -> stand & cast instead of kiting
+            Assert.False(ForbiddenRitesRoutine.ShouldEscapeNormalPack(
+                hpPct: 98f, esPct: 94f, isHybridOrCi: true, esDefensiveTrigger: false, effectiveHpPct: 96f,
                 closestDist: 12f, closestRarity: Rarity.Normal, closeHostileCount: 4,
                 kiteDistThreshold: 18f, forceAdaptiveEscape: false, adaptiveRange: 10f, allowNonEmergencyEscape: false));
+            Assert.False(ForbiddenRitesRoutine.ShouldEscapeNormalPack(
+                hpPct: 98f, esPct: 94f, isHybridOrCi: true, esDefensiveTrigger: false, effectiveHpPct: 96f,
+                closestDist: 12f, closestRarity: Rarity.Rare, closeHostileCount: 1,
+                kiteDistThreshold: 18f, forceAdaptiveEscape: false, adaptiveRange: 10f, allowNonEmergencyEscape: false));
 
-            // Rare at 12f -> kite
+            // Point-blank melee crowding (<=5f) or ES <=85% with Rare at 12f -> still kites safely
             Assert.True(ForbiddenRitesRoutine.ShouldEscapeNormalPack(
-                hpPct: 100f, esPct: 100f, isHybridOrCi: true, esDefensiveTrigger: false, effectiveHpPct: 100f,
+                hpPct: 98f, esPct: 94f, isHybridOrCi: true, esDefensiveTrigger: false, effectiveHpPct: 96f,
+                closestDist: 4.5f, closestRarity: Rarity.Normal, closeHostileCount: 1,
+                kiteDistThreshold: 18f, forceAdaptiveEscape: false, adaptiveRange: 10f, allowNonEmergencyEscape: false));
+            Assert.True(ForbiddenRitesRoutine.ShouldEscapeNormalPack(
+                hpPct: 98f, esPct: 82f, isHybridOrCi: true, esDefensiveTrigger: false, effectiveHpPct: 84f,
                 closestDist: 12f, closestRarity: Rarity.Rare, closeHostileCount: 1,
                 kiteDistThreshold: 18f, forceAdaptiveEscape: false, adaptiveRange: 10f, allowNonEmergencyEscape: false));
         }

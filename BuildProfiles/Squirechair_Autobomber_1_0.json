@@ -1,0 +1,860 @@
+{
+  "ProfileName": "Squirechair_Autobomber_1_0",
+  "Class": "Duelist",
+  "Ascendancy": "Champion",
+  "CombatStyle": "Melee",
+  "Description": "PoE2 1.0 Ruetoo Squirechair Autobomber (synced 2026-12-24 from Mobalytics ruetoo-whirling-assault-squire-knight & YouTube syL5cxlIqXc; 5-stage progression: Leveling 1-40 -> 41-55 Eviscerate -> 56 Swap to Squire -> Stage 1 -> Stage 2). Zero-button clear after level 56 using Summon Squire (Whirling Assault) + Holyflame Link + Enduring Legacy (Dread/Defiance/War Banner) + The Hallowed Monarch (2% life as flat fire, 53% less dmg mult with 80% = 91% less dmg taken). Boss burst uses WS1 Engage (dual Greentusk -> Parried 105% MORE dmg + lucky crit) then WS2 Freezing Mark swap-back + manual 2nd War Banner (Subjugation bugged on Fallen Formation). Key quirks: attack speed barely matters for Whirling Assault; +2 melee skills on gloves works on Squire (not player); Tornado/Frost Bomb are green-gem stat sticks for Crystallised Immunities; Breach ring true T1 base is 45-52 crit chance / 31-35 crit multi before 40% catalysts; Stage 0 budget uses Glorious Entrance, Magnified Area II on Squire, runemastered Duality, and Growing Swarm + Hulking Minions anoint fallback; Default (12/22) swaps Bolting Quarterstaff -> Sinister Quarterstaff and adds Maraketh Standard.",
+  "PassiveTargetNotables": [
+    "Sic 'Em",
+    "Bond of the Wolf",
+    "Polymathy",
+    "Inspiring Leader",
+    "Tempered Defences",
+    "Leather Bound Gauntlets",
+    "Iron Reflexes",
+    "Gem Enthusiast",
+    "Crystallised Immunities",
+    "Sturdy Ally",
+    "Captivating Companionship",
+    "Emergency Aid",
+    "Bond of the Owl",
+    "The Howling Primate",
+    "Lifelong Friend",
+    "Bond of the Ape",
+    "Guts and Glory",
+    "Combatant",
+    "Reprisal",
+    "Reverberating Parry",
+    "Alchemical Oil",
+    "Long Distance Relationship",
+    "Unspoken Bond",
+    "Shield Expertise",
+    "Momentum",
+    "Swift Blocking"
+  ],
+  "WeaponSet1Notables": [
+    "Engage"
+  ],
+  "WeaponSet2Notables": [
+    "Freezing Mark"
+  ],
+  "ExcludedPassives": [],
+  "ExcludedPassiveGraphIds": [],
+  "SkillPriority": [
+    {
+      "SkillName": "Holyflame Link",
+      "Aliases": [ "Holyflame Link", "HolyflameLink", "Flame Link" ],
+      "Role": "Buff",
+      "CooldownMs": 8000,
+      "MaxDistance": 40.0,
+      "RequiredBuffAbsent": "holyflame_link",
+      "Priority": 100
+    },
+    {
+      "SkillName": "Summon Squire",
+      "Aliases": [ "Summon Squire", "SummonSquire" ],
+      "Role": "Buff",
+      "CooldownMs": 5000,
+      "Priority": 98
+    },
+    {
+      "SkillName": "War Banner",
+      "Aliases": [ "War Banner", "WarBanner" ],
+      "Role": "Banner",
+      "CooldownMs": 12000,
+      "MinHostiles": 1,
+      "Priority": 95
+    },
+    {
+      "SkillName": "Engage",
+      "Aliases": [ "Engage" ],
+      "Role": "SingleTarget",
+      "CooldownMs": 4000,
+      "MaxDistance": 22.0,
+      "RareOrUniqueOnly": true,
+      "RequiresWeaponSwap": true,
+      "Priority": 92
+    },
+    {
+      "SkillName": "Freezing Mark",
+      "Aliases": [ "Freezing Mark", "FreezingMark" ],
+      "Role": "SingleTarget",
+      "CooldownMs": 6000,
+      "MaxDistance": 45.0,
+      "RareOrUniqueOnly": true,
+      "RequiresWeaponSwap": true,
+      "Priority": 90
+    },
+    {
+      "SkillName": "Tornado",
+      "Aliases": [ "Tornado" ],
+      "Role": "AoE",
+      "CooldownMs": 4500,
+      "MaxDistance": 40.0,
+      "MinHostiles": 2,
+      "Priority": 82
+    },
+    {
+      "SkillName": "Frost Bomb",
+      "Aliases": [ "Frost Bomb", "FrostBomb" ],
+      "Role": "AoE",
+      "CooldownMs": 4000,
+      "MaxDistance": 35.0,
+      "RareOrUniqueOnly": true,
+      "Priority": 80
+    }
+  ],
+  "Stages": [
+    {
+      "StageName": "Leveling_1_40",
+      "MinLevel": 1,
+      "MaxLevel": 40,
+      "RequiresChaosInoculation": false,
+      "TargetMinEnergyShieldForCI": 0,
+      "CombatStyle": "Melee",
+      "PassiveTargetNotables": [
+        "Guts and Glory",
+        "Armed to the Teeth",
+        "Colossal Weapon",
+        "Overwhelm",
+        "Curved Weapon",
+        "Crystal Elixir",
+        "Forces of Nature",
+        "Unerring Impact",
+        "Heavy Weaponry",
+        "Fearful Paralysis",
+        "Lunaris' Despair",
+        "Aspect of the Sisters",
+        "Viridi's Will",
+        "Solaris' Wrath"
+      ],
+      "WeaponSet1Notables": [],
+      "WeaponSet2Notables": [],
+      "TargetUniques": [
+        "Edyrn's Tusks",
+        "Seven-League Step",
+        "Leer Cast"
+      ],
+      "PreferredWeaponClasses": [ "Sword", "OneHandSword", "TwoHandSword", "Mace", "Axe" ],
+      "PreferredArmourDefense": "Armour",
+      "SkillPriority": [
+        {
+          "SkillName": "Engage",
+          "Aliases": [ "Engage" ],
+          "Role": "SingleTarget",
+          "CooldownMs": 3500,
+          "MaxDistance": 22.0,
+          "RareOrUniqueOnly": true,
+          "RequiresWeaponSwap": true,
+          "Priority": 98
+        },
+        {
+          "SkillName": "Freezing Mark",
+          "Aliases": [ "Freezing Mark", "FreezingMark" ],
+          "Role": "SingleTarget",
+          "CooldownMs": 5000,
+          "MaxDistance": 40.0,
+          "RareOrUniqueOnly": true,
+          "Priority": 92
+        },
+        {
+          "SkillName": "Charged Slash",
+          "Aliases": [ "Charged Slash", "ChargedSlash" ],
+          "Role": "AoE",
+          "MaxDistance": 20.0,
+          "MinHostiles": 2,
+          "RequiresWeaponSwap": true,
+          "Priority": 88
+        },
+        {
+          "SkillName": "Bloodied Blade",
+          "Aliases": [ "Bloodied Blade", "BloodiedBlade" ],
+          "Role": "Primary",
+          "MaxDistance": 18.0,
+          "Priority": 85
+        }
+      ],
+      "BuildGemPlan": [
+        {
+          "SkillName": "Charged Slash",
+          "Aliases": [ "Charged Slash", "ChargedSlash" ],
+          "WeaponSet": 2,
+          "PreferredSlot": 1,
+          "Priority": 100,
+          "MinLevel": 1,
+          "TargetSupports": [ "Elemental Armament II", "Ancestral Call II", "Magnified Area II", "Elemental Penetration" ]
+        },
+        {
+          "SkillName": "Bloodied Blade",
+          "Aliases": [ "Bloodied Blade", "BloodiedBlade" ],
+          "WeaponSet": 1,
+          "PreferredSlot": 2,
+          "Priority": 98,
+          "MinLevel": 1,
+          "TargetSupports": [ "Rage III", "Rapid Attacks II", "Cold Exposure", "Ancestral Advantage" ]
+        },
+        {
+          "SkillName": "Engage",
+          "Aliases": [ "Engage" ],
+          "WeaponSet": 1,
+          "PreferredSlot": 3,
+          "Priority": 95,
+          "MinLevel": 1,
+          "TargetSupports": [ "Rapid Attacks II", "Ancestral Call II", "Lunar Bombardment" ]
+        },
+        {
+          "SkillName": "Freezing Mark",
+          "Aliases": [ "Freezing Mark", "FreezingMark" ],
+          "WeaponSet": 1,
+          "PreferredSlot": 4,
+          "Priority": 90,
+          "MinLevel": 1,
+          "TargetSupports": [ "Eternal Mark", "Charged Mark" ]
+        },
+        {
+          "SkillName": "Fangs of Agnar",
+          "Aliases": [ "Fangs of Agnar" ],
+          "WeaponSet": 1,
+          "PreferredSlot": 5,
+          "Priority": 88,
+          "MinLevel": 1,
+          "TargetSupports": [ "Elemental Penetration", "Elemental Armament II", "Elemental Focus" ]
+        },
+        {
+          "SkillName": "Herald of Ice",
+          "Aliases": [ "Herald of Ice", "HeraldOfIce" ],
+          "WeaponSet": 1,
+          "IsSpiritSkill": true,
+          "SpiritCost": 30,
+          "Priority": 84,
+          "MinLevel": 1,
+          "TargetSupports": [ "Magnified Area II", "Elemental Armament II", "Elemental Focus" ]
+        },
+        {
+          "SkillName": "Summon Squire",
+          "Aliases": [ "Summon Squire", "SummonSquire" ],
+          "WeaponSet": 1,
+          "Priority": 80,
+          "MinLevel": 1,
+          "TargetSupports": []
+        }
+      ],
+      "SlotMinGates": {
+        "Boots": { "MovementSpeed": 15 }
+      },
+      "StatWeights": {
+        "Life": 3.5,
+        "Strength": 2.5,
+        "MovementSpeed": 5.0,
+        "MovementVelocity": 5.0,
+        "AttackSpeed": 2.5,
+        "FlatColdDamage": 2.2,
+        "FlatPhysicalDamage": 2.0,
+        "FireResist": 3.0,
+        "ColdResist": 3.0,
+        "LightningResist": 3.0,
+        "AllResist": 7.5,
+        "Armour": 1.0
+      }
+    },
+    {
+      "StageName": "Leveling_41_55_Eviscerate",
+      "MinLevel": 41,
+      "MaxLevel": 55,
+      "RequiresChaosInoculation": false,
+      "TargetMinEnergyShieldForCI": 0,
+      "CombatStyle": "Melee",
+      "PassiveTargetNotables": [
+        "Guts and Glory",
+        "Armed to the Teeth",
+        "Colossal Weapon",
+        "Overwhelm",
+        "Curved Weapon",
+        "The Frenzied Bear",
+        "Short Temper",
+        "Lunaris' Despair",
+        "Aspect of the Sisters",
+        "Solaris' Wrath",
+        "Viridi's Will",
+        "Crystal Elixir",
+        "Forces of Nature",
+        "Locked On",
+        "Prolonged Assault"
+      ],
+      "WeaponSet1Notables": [],
+      "WeaponSet2Notables": [],
+      "TargetUniques": [
+        "Astramentis",
+        "Edyrn's Tusks",
+        "Seven-League Step",
+        "Thrillsteel"
+      ],
+      "PreferredWeaponClasses": [ "Sword", "OneHandSword", "TwoHandSword", "Mace", "Axe" ],
+      "PreferredArmourDefense": "Armour",
+      "SkillPriority": [
+        {
+          "SkillName": "Engage",
+          "Aliases": [ "Engage" ],
+          "Role": "SingleTarget",
+          "CooldownMs": 2500,
+          "MaxDistance": 22.0,
+          "Priority": 98
+        },
+        {
+          "SkillName": "Eviscerate",
+          "Aliases": [ "Eviscerate" ],
+          "Role": "Primary",
+          "MaxDistance": 20.0,
+          "Priority": 95
+        },
+        {
+          "SkillName": "Freezing Mark",
+          "Aliases": [ "Freezing Mark", "FreezingMark" ],
+          "Role": "SingleTarget",
+          "CooldownMs": 5000,
+          "MaxDistance": 40.0,
+          "RareOrUniqueOnly": true,
+          "Priority": 88
+        }
+      ],
+      "BuildGemPlan": [
+        {
+          "SkillName": "Eviscerate",
+          "Aliases": [ "Eviscerate" ],
+          "WeaponSet": 1,
+          "PreferredSlot": 1,
+          "Priority": 100,
+          "MinLevel": 41,
+          "TargetSupports": [ "Elemental Penetration", "Momentum", "Elemental Armament II", "Close Combat II" ]
+        },
+        {
+          "SkillName": "Engage",
+          "Aliases": [ "Engage" ],
+          "WeaponSet": 1,
+          "PreferredSlot": 2,
+          "Priority": 96,
+          "MinLevel": 1,
+          "TargetSupports": [ "Rapid Attacks II", "Ancestral Call II", "Cold Exposure", "Potent Exposure" ]
+        },
+        {
+          "SkillName": "Freezing Mark",
+          "Aliases": [ "Freezing Mark", "FreezingMark" ],
+          "WeaponSet": 1,
+          "PreferredSlot": 3,
+          "Priority": 90,
+          "MinLevel": 1,
+          "TargetSupports": [ "Eternal Mark", "Charged Mark" ]
+        },
+        {
+          "SkillName": "Summon Squire",
+          "Aliases": [ "Summon Squire", "SummonSquire" ],
+          "WeaponSet": 1,
+          "Priority": 82,
+          "MinLevel": 1,
+          "TargetSupports": []
+        }
+      ],
+      "SlotMinGates": {
+        "Boots": { "MovementSpeed": 20 }
+      },
+      "StatWeights": {
+        "Life": 3.8,
+        "Strength": 3.0,
+        "MovementSpeed": 5.0,
+        "MovementVelocity": 5.0,
+        "AttackSpeed": 2.8,
+        "FireResist": 3.2,
+        "ColdResist": 3.2,
+        "LightningResist": 3.2,
+        "AllResist": 8.0,
+        "Armour": 1.2
+      }
+    },
+    {
+      "StageName": "Swap_56_Squirechair",
+      "MinLevel": 56,
+      "MaxLevel": 69,
+      "RequiresChaosInoculation": false,
+      "TargetMinEnergyShieldForCI": 0,
+      "CombatStyle": "Minion",
+      "PassiveTargetNotables": [
+        "Sic 'Em",
+        "Bond of the Wolf",
+        "Polymathy",
+        "Gem Enthusiast",
+        "Crystallised Immunities",
+        "Sturdy Ally",
+        "Captivating Companionship",
+        "Brother in Arms",
+        "Long Distance Relationship",
+        "Unspoken Bond",
+        "Nurturing Guardian",
+        "Bond of the Owl",
+        "Bond of the Ape",
+        "Guts and Glory",
+        "Reprisal",
+        "Reverberating Parry",
+        "Fearful Paralysis",
+        "Shield Expertise"
+      ],
+      "WeaponSet1Notables": [],
+      "WeaponSet2Notables": [],
+      "TargetUniques": [
+        "The Fallen Formation",
+        "The Hallowed Monarch",
+        "Astramentis",
+        "Seven-League Step",
+        "For Utopia",
+        "Forsaken Bangle",
+        "Crown of Eyes"
+      ],
+      "PreferredWeaponClasses": [ "Sceptre", "Sword", "OneHandSword", "Shield" ],
+      "PreferredArmourDefense": "Armour",
+      "BuildGemPlan": [
+        {
+          "SkillName": "Summon Squire",
+          "Aliases": [ "Summon Squire", "SummonSquire" ],
+          "WeaponSet": 1,
+          "Priority": 100,
+          "MinLevel": 56,
+          "TargetSupports": [ "Whirling Assault", "Tempest Bell", "Stoicism II" ]
+        },
+        {
+          "SkillName": "Holyflame Link",
+          "Aliases": [ "Holyflame Link", "HolyflameLink" ],
+          "WeaponSet": 1,
+          "Priority": 98,
+          "MinLevel": 56,
+          "TargetSupports": [ "Rapid Casting II", "Efficiency II" ]
+        },
+        {
+          "SkillName": "Enduring Legacy",
+          "Aliases": [ "Enduring Legacy" ],
+          "WeaponSet": 1,
+          "Priority": 95,
+          "MinLevel": 56,
+          "TargetSupports": [ "War Banner", "Dread Banner", "Defiance Banner" ]
+        },
+        {
+          "SkillName": "War Banner",
+          "Aliases": [ "War Banner" ],
+          "WeaponSet": 1,
+          "Priority": 92,
+          "MinLevel": 56,
+          "TargetSupports": [ "Prolonged Duration II", "Expanse" ]
+        },
+        {
+          "SkillName": "Engage",
+          "Aliases": [ "Engage" ],
+          "WeaponSet": 1,
+          "Priority": 90,
+          "MinLevel": 56,
+          "TargetSupports": [ "Rapid Attacks II", "Ancestral Call II", "Cold Exposure", "Potent Exposure" ]
+        },
+        {
+          "SkillName": "Freezing Mark",
+          "Aliases": [ "Freezing Mark" ],
+          "WeaponSet": 2,
+          "Priority": 88,
+          "MinLevel": 56,
+          "TargetSupports": [ "Eternal Mark", "Charged Mark" ]
+        },
+        {
+          "SkillName": "Blasphemy",
+          "Aliases": [ "Blasphemy" ],
+          "WeaponSet": 1,
+          "IsSpiritSkill": true,
+          "Priority": 86,
+          "MinLevel": 56,
+          "TargetSupports": [ "Elemental Weakness" ]
+        },
+        {
+          "SkillName": "Purity of Fire",
+          "Aliases": [ "Purity of Fire" ],
+          "WeaponSet": 1,
+          "IsSpiritSkill": true,
+          "Priority": 84,
+          "MinLevel": 56,
+          "TargetSupports": []
+        }
+      ],
+      "SlotMinGates": {
+        "Boots": { "MovementSpeed": 25 }
+      },
+      "StatWeights": {
+        "Life": 5.0,
+        "Strength": 4.8,
+        "AllAttributes": 4.5,
+        "Spirit": 5.0,
+        "MinionDamage": 3.5,
+        "MinionCritChance": 3.0,
+        "MinionCritDamage": 3.2,
+        "MovementSpeed": 4.5,
+        "MovementVelocity": 4.5,
+        "FireResist": 3.5,
+        "ColdResist": 3.5,
+        "LightningResist": 3.5,
+        "AllResist": 8.5,
+        "ChaosResist": 2.5
+      }
+    },
+    {
+      "StageName": "Endgame_Stage1_Squirechair",
+      "MinLevel": 70,
+      "MaxLevel": 89,
+      "RequiresChaosInoculation": false,
+      "TargetMinEnergyShieldForCI": 0,
+      "CombatStyle": "Minion",
+      "PassiveTargetNotables": [
+        "Sic 'Em",
+        "Bond of the Wolf",
+        "Polymathy",
+        "Inspiring Leader",
+        "Tempered Defences",
+        "Leather Bound Gauntlets",
+        "Iron Reflexes",
+        "Gem Enthusiast",
+        "Crystallised Immunities",
+        "Sturdy Ally",
+        "Captivating Companionship",
+        "Emergency Aid",
+        "Bond of the Owl",
+        "The Howling Primate",
+        "Lifelong Friend",
+        "Bond of the Ape",
+        "Guts and Glory",
+        "Combatant",
+        "Reprisal",
+        "Reverberating Parry",
+        "Alchemical Oil",
+        "Long Distance Relationship",
+        "Unspoken Bond",
+        "Shield Expertise",
+        "Momentum",
+        "Swift Blocking"
+      ],
+      "WeaponSet1Notables": [ "Engage" ],
+      "WeaponSet2Notables": [ "Freezing Mark" ],
+      "TargetUniques": [
+        "The Fallen Formation",
+        "The Hallowed Monarch",
+        "Astramentis",
+        "For Utopia",
+        "Sanguis Heroum",
+        "Ventor's Gamble",
+        "Crown of Eyes"
+      ],
+      "PreferredWeaponClasses": [ "Sceptre", "Sword", "OneHandSword", "Shield" ],
+      "PreferredArmourDefense": "Armour",
+      "BuildGemPlan": [
+        {
+          "SkillName": "Summon Squire",
+          "Aliases": [ "Summon Squire", "SummonSquire" ],
+          "WeaponSet": 1,
+          "Priority": 100,
+          "MinLevel": 70,
+          "TargetSupports": [ "Whirling Assault", "Tempest Bell", "Rage III", "Stoicism II", "Vorana's Siege" ]
+        },
+        {
+          "SkillName": "Enduring Legacy",
+          "Aliases": [ "Enduring Legacy" ],
+          "WeaponSet": 1,
+          "Priority": 96,
+          "MinLevel": 70,
+          "TargetSupports": [ "Dread Banner", "Defiance Banner", "War Banner", "Expanse" ]
+        },
+        {
+          "SkillName": "Holyflame Link",
+          "Aliases": [ "Holyflame Link", "HolyflameLink" ],
+          "WeaponSet": 1,
+          "Priority": 95,
+          "MinLevel": 70,
+          "TargetSupports": [ "Efficiency II", "Fire Mastery", "Rapid Casting II" ]
+        },
+        {
+          "SkillName": "Blasphemy",
+          "Aliases": [ "Blasphemy" ],
+          "WeaponSet": 1,
+          "IsSpiritSkill": true,
+          "Priority": 94,
+          "MinLevel": 70,
+          "TargetSupports": [ "Elemental Weakness", "Ritualistic Curse", "Magnified Area II", "Heightened Curse" ]
+        },
+        {
+          "SkillName": "War Banner",
+          "Aliases": [ "War Banner" ],
+          "WeaponSet": 1,
+          "Priority": 92,
+          "MinLevel": 70,
+          "TargetSupports": [ "Daresso's Passion", "Expanse", "Subjugation", "Prolonged Duration II" ]
+        },
+        {
+          "SkillName": "Engage",
+          "Aliases": [ "Engage" ],
+          "WeaponSet": 1,
+          "Priority": 90,
+          "MinLevel": 70,
+          "TargetSupports": [ "Rapid Attacks II", "Ancestral Call II", "Potent Exposure", "Lunar Bombardment" ]
+        },
+        {
+          "SkillName": "Freezing Mark",
+          "Aliases": [ "Freezing Mark" ],
+          "WeaponSet": 2,
+          "Priority": 88,
+          "MinLevel": 70,
+          "TargetSupports": [ "Eternal Mark", "Charged Mark", "Prolonged Duration II", "Efficiency II" ]
+        },
+        {
+          "SkillName": "Tornado",
+          "Aliases": [ "Tornado" ],
+          "WeaponSet": 1,
+          "Priority": 82,
+          "MinLevel": 70,
+          "TargetSupports": [ "Overabundance II", "Charge Inhibitor", "Mobility", "Swift Affliction II" ]
+        },
+        {
+          "SkillName": "Frost Bomb",
+          "Aliases": [ "Frost Bomb" ],
+          "WeaponSet": 1,
+          "Priority": 80,
+          "MinLevel": 70,
+          "TargetSupports": [ "Prolonged Duration II", "Cooldown Recovery II" ]
+        },
+        {
+          "SkillName": "Heart of Ice",
+          "Aliases": [ "Heart of Ice" ],
+          "WeaponSet": 1,
+          "IsSpiritSkill": true,
+          "Priority": 78,
+          "MinLevel": 70,
+          "TargetSupports": []
+        },
+        {
+          "SkillName": "Kalguuran Standard",
+          "Aliases": [ "Kalguuran Standard" ],
+          "WeaponSet": 1,
+          "Priority": 97,
+          "MinLevel": 70,
+          "TargetSupports": []
+        },
+        {
+          "SkillName": "Raise Shield",
+          "Aliases": [ "Raise Shield" ],
+          "WeaponSet": 2,
+          "Priority": 75,
+          "MinLevel": 70,
+          "TargetSupports": [ "Mobility" ]
+        },
+        {
+          "SkillName": "Transience",
+          "Aliases": [ "Transience" ],
+          "WeaponSet": 1,
+          "Priority": 74,
+          "MinLevel": 70,
+          "TargetSupports": []
+        },
+        {
+          "SkillName": "Overwhelming Presence",
+          "Aliases": [ "Overwhelming Presence" ],
+          "WeaponSet": 2,
+          "IsSpiritSkill": true,
+          "Priority": 76,
+          "MinLevel": 70,
+          "TargetSupports": []
+        }
+      ],
+      "SlotMinGates": {
+        "Boots": { "MovementSpeed": 30 }
+      },
+      "StatWeights": {
+        "Life": 5.5,
+        "Strength": 5.2,
+        "AllAttributes": 4.8,
+        "Spirit": 5.5,
+        "MinionDamage": 4.2,
+        "MinionCritChance": 4.0,
+        "MinionCritDamage": 4.5,
+        "MovementSpeed": 4.5,
+        "MovementVelocity": 4.5,
+        "FireResist": 3.5,
+        "ColdResist": 3.5,
+        "LightningResist": 3.5,
+        "AllResist": 9.0,
+        "ChaosResist": 3.0,
+        "Rarity": 2.5,
+        "AuraMagnitude": 4.2,
+        "ArmourAsElemental": 3.8
+      }
+    },
+    {
+      "StageName": "Endgame_Stage2_Squirechair_Mageblood",
+      "MinLevel": 90,
+      "MaxLevel": 100,
+      "RequiresChaosInoculation": false,
+      "TargetMinEnergyShieldForCI": 0,
+      "CombatStyle": "Minion",
+      "PassiveTargetNotables": [
+        "Bond of the Wolf",
+        "Polymathy",
+        "Inspiring Leader",
+        "Tempered Defences",
+        "Leather Bound Gauntlets",
+        "Iron Reflexes",
+        "Gem Enthusiast",
+        "Crystallised Immunities",
+        "Sturdy Ally",
+        "Emergency Aid",
+        "Bond of the Owl",
+        "Bond of the Mamba",
+        "The Howling Primate",
+        "Lifelong Friend",
+        "Bond of the Ape"
+      ],
+      "WeaponSet1Notables": [ "Engage" ],
+      "WeaponSet2Notables": [ "Freezing Mark" ],
+      "TargetUniques": [
+        "Mageblood",
+        "The Fallen Formation",
+        "The Hallowed Monarch",
+        "Lavianga's Spirits",
+        "For Utopia",
+        "Rite of Passage",
+        "Kalandra's Touch",
+        "Crown of Eyes"
+      ],
+      "PreferredWeaponClasses": [ "Sceptre", "Sword", "OneHandSword", "Shield" ],
+      "PreferredArmourDefense": "Armour",
+      "BuildGemPlan": [
+        {
+          "SkillName": "Summon Squire",
+          "Aliases": [ "Summon Squire", "SummonSquire" ],
+          "WeaponSet": 1,
+          "Priority": 100,
+          "MinLevel": 90,
+          "TargetSupports": [ "Whirling Assault", "Elemental Armament II", "Ancestral Call II", "Feeding Frenzy II", "Vorana's Siege" ]
+        },
+        {
+          "SkillName": "Kalguuran Standard",
+          "Aliases": [ "Kalguuran Standard" ],
+          "WeaponSet": 1,
+          "Priority": 98,
+          "MinLevel": 90,
+          "TargetSupports": [ "Magnified Area II" ]
+        },
+        {
+          "SkillName": "Maraketh Standard",
+          "Aliases": [ "Maraketh Standard" ],
+          "WeaponSet": 1,
+          "Priority": 97,
+          "MinLevel": 90,
+          "TargetSupports": [ "Magnified Area II" ]
+        },
+        {
+          "SkillName": "Enduring Legacy",
+          "Aliases": [ "Enduring Legacy" ],
+          "WeaponSet": 1,
+          "Priority": 96,
+          "MinLevel": 90,
+          "TargetSupports": [ "Dread Banner", "Defiance Banner", "War Banner", "Expanse" ]
+        },
+        {
+          "SkillName": "Holyflame Link",
+          "Aliases": [ "Holyflame Link", "HolyflameLink" ],
+          "WeaponSet": 1,
+          "Priority": 95,
+          "MinLevel": 90,
+          "TargetSupports": [ "Efficiency II", "Fire Mastery", "Rapid Casting II" ]
+        },
+        {
+          "SkillName": "Blasphemy",
+          "Aliases": [ "Blasphemy" ],
+          "WeaponSet": 1,
+          "IsSpiritSkill": true,
+          "Priority": 94,
+          "MinLevel": 90,
+          "TargetSupports": [ "Elemental Weakness", "Ritualistic Curse", "Magnified Area II", "Heightened Curse" ]
+        },
+        {
+          "SkillName": "War Banner",
+          "Aliases": [ "War Banner" ],
+          "WeaponSet": 1,
+          "Priority": 92,
+          "MinLevel": 90,
+          "TargetSupports": [ "Daresso's Passion", "Expanse", "Prolonged Duration II", "Subjugation" ]
+        },
+        {
+          "SkillName": "Engage",
+          "Aliases": [ "Engage" ],
+          "WeaponSet": 1,
+          "Priority": 90,
+          "MinLevel": 90,
+          "TargetSupports": [ "Rapid Attacks II", "Ancestral Call II", "Potent Exposure", "Magnified Area II", "Punch Through" ]
+        },
+        {
+          "SkillName": "Freezing Mark",
+          "Aliases": [ "Freezing Mark" ],
+          "WeaponSet": 2,
+          "Priority": 88,
+          "MinLevel": 90,
+          "TargetSupports": [ "Eternal Mark", "Charged Mark", "Prolonged Duration II", "Efficiency II" ]
+        },
+        {
+          "SkillName": "Tornado",
+          "Aliases": [ "Tornado" ],
+          "WeaponSet": 1,
+          "Priority": 82,
+          "MinLevel": 90,
+          "TargetSupports": [ "Overabundance II", "Charge Inhibitor", "Mobility", "Swift Affliction II" ]
+        },
+        {
+          "SkillName": "Frost Bomb",
+          "Aliases": [ "Frost Bomb" ],
+          "WeaponSet": 1,
+          "Priority": 80,
+          "MinLevel": 90,
+          "TargetSupports": [ "Prolonged Duration II", "Cooldown Recovery II" ]
+        },
+        {
+          "SkillName": "Heart of Ice",
+          "Aliases": [ "Heart of Ice" ],
+          "WeaponSet": 1,
+          "IsSpiritSkill": true,
+          "Priority": 78,
+          "MinLevel": 90,
+          "TargetSupports": []
+        },
+        {
+          "SkillName": "Overwhelming Presence",
+          "Aliases": [ "Overwhelming Presence" ],
+          "WeaponSet": 1,
+          "IsSpiritSkill": true,
+          "Priority": 76,
+          "MinLevel": 90,
+          "TargetSupports": [ "Herbalism II" ]
+        }
+      ],
+      "SlotMinGates": {
+        "Boots": { "MovementSpeed": 30 }
+      },
+      "StatWeights": {
+        "Life": 6.0,
+        "Strength": 5.5,
+        "AllAttributes": 5.0,
+        "Spirit": 5.5,
+        "MinionDamage": 4.8,
+        "MinionCritChance": 4.8,
+        "MinionCritDamage": 5.2,
+        "MovementSpeed": 4.5,
+        "MovementVelocity": 4.5,
+        "FireResist": 3.5,
+        "ColdResist": 3.5,
+        "LightningResist": 3.5,
+        "AllResist": 9.5,
+        "ChaosResist": 3.2,
+        "Rarity": 3.0,
+        "AuraMagnitude": 4.8,
+        "ArmourAsElemental": 4.2
+      }
+    }
+  ]
+}

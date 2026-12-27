@@ -1505,22 +1505,23 @@ namespace ForbiddenRitesSuite.Bot
                     : LokiPoe.InGameState.AtlasSkillsUi.ChoosePassive(nextPick.NodeId);
                 await Coroutine.Sleep(220);
 
-                // DreamPoeBot.dll 0.4.5.104/0.4.6.15 ChoosePassive() can return NoPassivesToUse or FailedToAssign
-                // on League sub-trees (Delirium/Breach/Ritual/Expedition/Abyss/Temple) even when CanBeAllocate is true.
+                // DreamPoeBot.dll 0.4.5.104/0.4.6.15+ ChoosePassive() can return NoPassivesToUse or FailedToAssign
+                // on both League sub-trees and off-screen Generic nodes (e.g. Y > 720 at 1280x720) even when CanBeAllocate is true.
                 if ((chErr == LokiPoe.InGameState.ChoosePassiveError.NoPassivesToUse ||
                      chErr == LokiPoe.InGameState.ChoosePassiveError.FailedToAssign) &&
-                    nextPick.Pool != AtlasSubtreePool.Generic &&
-                    nextPick.VariantMasteryId <= 0 &&
                     dict.TryGetValue(nextPick.NodeId, out long fallbackNodeAddr))
                 {
-                    if (TryChooseLeagueAtlasPassiveFallback(nextPick.NodeId, fallbackNodeAddr))
+                    if (nextPick.Pool != AtlasSubtreePool.Generic &&
+                        nextPick.VariantMasteryId <= 0 &&
+                        TryChooseLeagueAtlasPassiveFallback(nextPick.NodeId, fallbackNodeAddr))
                     {
                         Log.InfoFormat("[AutoAllocatePassivesTask] League-wheel internal fallback selected '{0}' (Id={1}, Pool={2}).",
                             nextPick.Name, nextPick.NodeId, nextPick.Pool);
                         chErr = LokiPoe.InGameState.ChoosePassiveError.None;
                         await Coroutine.Sleep(220);
                     }
-                    else if (await TryClickAtlasNodeElementAsync(nextPick.NodeId, fallbackNodeAddr))
+                    else if (nextPick.VariantMasteryId <= 0 &&
+                             await TryClickAtlasNodeElementAsync(nextPick.NodeId, fallbackNodeAddr))
                     {
                         Log.InfoFormat("[AutoAllocatePassivesTask] Direct GetClientRect click fallback selected '{0}' (Id={1}, Pool={2}).",
                             nextPick.Name, nextPick.NodeId, nextPick.Pool);
@@ -2024,9 +2025,23 @@ namespace ForbiddenRitesSuite.Bot
             if (pc == null)
                 return LokiPoe.InGameState.SkillsUi.AttributeEnum.Intelligence;
 
-            // Keep off-attributes high enough for support gems & hybrid bases before dumping into Int
-            const int minSupportStr = 35;
-            const int minSupportDex = 35;
+            // 1. Prioritize fixing any Support Gem Capacity deficit (Str/5, Dex/5, Int/5)
+            var supCap = EngraveUncutGemTask.GetSupportGemCapacitySnapshot();
+            int strDeficit = supCap.UsedStr - supCap.CapStr;
+            int dexDeficit = supCap.UsedDex - supCap.CapDex;
+            int intDeficit = supCap.UsedInt - supCap.CapInt;
+            if (strDeficit > 0 || dexDeficit > 0 || intDeficit > 0)
+            {
+                if (strDeficit >= dexDeficit && strDeficit >= intDeficit)
+                    return LokiPoe.InGameState.SkillsUi.AttributeEnum.Strength;
+                if (dexDeficit >= intDeficit)
+                    return LokiPoe.InGameState.SkillsUi.AttributeEnum.Dexterity;
+                return LokiPoe.InGameState.SkillsUi.AttributeEnum.Intelligence;
+            }
+
+            // 2. Keep off-attributes high enough for support gems & hybrid bases before dumping into Int
+            int minSupportStr = Math.Max(35, supCap.UsedStr * 5);
+            int minSupportDex = Math.Max(35, supCap.UsedDex * 5);
             if (pc.Intelligence >= 90)
             {
                 if (pc.Strength < minSupportStr && pc.Strength <= pc.Dexterity)
@@ -2679,6 +2694,22 @@ namespace ForbiddenRitesSuite.Bot
             if (offPathIds.Count < 3)
             {
                 SavePersistedRespecLevel(charName, level);
+                return false;
+            }
+
+            // NEVER refund off-path nodes unless there is at least one unallocated reachable build-guide notable
+            // left to spend the refunded points on; otherwise we strip working nodes and strand points unspent.
+            ushort nextMainTarget = FindNextNodeTowardTargetNotables(targetNotables, minEsForCi, out _);
+            ushort nextSet1Target = (set1Notables != null && set1Notables.Count > 0)
+                ? FindNextNodeTowardTargetNotables(set1Notables, minEsForCi, out _)
+                : (ushort)0;
+            ushort nextSet2Target = (set2Notables != null && set2Notables.Count > 0)
+                ? FindNextNodeTowardTargetNotables(set2Notables, minEsForCi, out _)
+                : (ushort)0;
+            if (nextMainTarget == 0 && nextSet1Target == 0 && nextSet2Target == 0)
+            {
+                SavePersistedRespecLevel(charName, level);
+                Log.Info("[AutoAllocatePassivesTask] Skipping Hooded One respec: all reachable build-guide notables are already allocated.");
                 return false;
             }
 

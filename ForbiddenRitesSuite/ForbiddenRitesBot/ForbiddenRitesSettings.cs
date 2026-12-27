@@ -97,6 +97,7 @@ namespace ForbiddenRitesSuite.Bot
         private bool _farmDuplicateBossKeys = false;
         private bool _lockEquippedGear = false;
         private string _upgradeReviewStashTab = "MyCHar";
+        private bool _autoVaalLowTierEssences = false;
 
         // Autonomous Whisper Trade Seller Settings
         private TradeSellerMode _tradeSellerMode = TradeSellerMode.DryRunLogOnly;
@@ -212,6 +213,13 @@ namespace ForbiddenRitesSuite.Bot
         {
             get => _activateCheckpointsAndWaypoints;
             set { if (_activateCheckpointsAndWaypoints != value) { _activateCheckpointsAndWaypoints = value; NotifyPropertyChanged(() => ActivateCheckpointsAndWaypoints); } }
+        }
+
+        [DefaultValue(false)]
+        public bool AutoVaalLowTierEssences
+        {
+            get => _autoVaalLowTierEssences;
+            set { if (_autoVaalLowTierEssences != value) { _autoVaalLowTierEssences = value; NotifyPropertyChanged(() => AutoVaalLowTierEssences); } }
         }
 
         [DefaultValue(true)]

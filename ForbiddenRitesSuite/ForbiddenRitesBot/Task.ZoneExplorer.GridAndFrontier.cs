@@ -517,6 +517,29 @@ namespace ForbiddenRitesSuite.Bot
             }
         }
 
+        public static Vector2i ResolvePathOrigin(
+            Vector2i origin,
+            bool originIsWalkable,
+            Vector2i snappedWalkable,
+            IReadOnlyList<Vector2i> ringCandidates,
+            Func<Vector2i, bool> hasConnectedPath)
+        {
+            if (originIsWalkable && origin != Vector2i.Zero && (hasConnectedPath == null || hasConnectedPath(origin)))
+                return origin;
+            if (snappedWalkable != Vector2i.Zero && (hasConnectedPath == null || hasConnectedPath(snappedWalkable)))
+                return snappedWalkable;
+            if (ringCandidates != null)
+            {
+                for (int i = 0; i < ringCandidates.Count; i++)
+                {
+                    var c = ringCandidates[i];
+                    if (c != Vector2i.Zero && (hasConnectedPath == null || hasConnectedPath(c)))
+                        return c;
+                }
+            }
+            return snappedWalkable != Vector2i.Zero ? snappedWalkable : origin;
+        }
+
         private void BuildZoneExplorationGrid(Vector2i origin, uint areaHash)
         {
             if (areaHash != _explorerAreaHash)
@@ -544,11 +567,49 @@ namespace ForbiddenRitesSuite.Bot
                 .ToList();
 
             var candidates = new List<Vector2i>();
-            Vector2i pathOrigin = ExilePather.IsWalkable(origin)
+            bool originWalkable = false;
+            try { originWalkable = ExilePather.IsWalkable(origin); } catch { }
+            Vector2i snappedOrigin = originWalkable
                 ? origin
                 : ExilePather.FastWalkablePositionFor(origin, 25, true);
-            if (pathOrigin == Vector2i.Zero)
-                pathOrigin = origin;
+            var originRingCandidates = new List<Vector2i>();
+            if (!originWalkable || snappedOrigin == Vector2i.Zero)
+            {
+                int[] probeRadii = { 14, 24 };
+                foreach (int pr in probeRadii)
+                {
+                    for (int ai = 0; ai < 8; ai++)
+                    {
+                        double ang = ai * (Math.PI / 4.0);
+                        var pt = new Vector2i(
+                            origin.X + (int)Math.Round(Math.Cos(ang) * pr),
+                            origin.Y + (int)Math.Round(Math.Sin(ang) * pr));
+                        Vector2i wp = ExilePather.IsWalkable(pt)
+                            ? pt
+                            : ExilePather.FastWalkablePositionFor(pt, 10, true);
+                        if (wp != Vector2i.Zero && wp != origin && wp != snappedOrigin && originRingCandidates.All(x => x.Distance(wp) > 4))
+                            originRingCandidates.Add(wp);
+                    }
+                }
+            }
+            Vector2i connectivityProbe = _zoneLandmarks
+                .Where(l => l != null && l.WalkablePosition != Vector2i.Zero && l.WalkablePosition.Distance(origin) > 60f)
+                .Select(l => l.WalkablePosition)
+                .FirstOrDefault();
+            if (connectivityProbe == Vector2i.Zero && _visitedPositions.Count > 0)
+                connectivityProbe = _visitedPositions.OrderByDescending(v => v.Distance(origin)).FirstOrDefault();
+            Vector2i pathOrigin = ResolvePathOrigin(
+                origin,
+                originWalkable,
+                snappedOrigin,
+                originRingCandidates,
+                connectivityProbe == Vector2i.Zero
+                    ? (Func<Vector2i, bool>)null
+                    : candidate =>
+                    {
+                        try { return ExilePather.PathExistsBetween(candidate, connectivityProbe); }
+                        catch { return true; }
+                    });
 
             // Build list of search origins: start with current player position, then nearest unexhausted frontier breadcrumbs
             // so contiguous local pockets are cleared before leaping across the map.
@@ -819,16 +880,25 @@ namespace ForbiddenRitesSuite.Bot
                 catch { }
             }
 
-            // Seed _waypoints with uncleansed Ritual Altars across all zones (R2 full POI)
+            // Seed _waypoints with uncleansed Ritual Altars across all zones (R2 full POI), deduplicating RitualRuneObject when a preferred interactable exists at the same coordinate
             {
                 try
                 {
-                    foreach (var rit in LokiPoe.ObjectManager.Objects
+                    var rawRituals = LokiPoe.ObjectManager.Objects
                         .Where(o => o != null && o.IsValid &&
-                                    (o.Metadata.Contains("RitualRuneInteractable", StringComparison.OrdinalIgnoreCase) ||
-                                     o.Metadata.Contains("RitualRuneObject", StringComparison.OrdinalIgnoreCase) ||
-                                     o.Metadata.Contains("CanopyRitualAltar", StringComparison.OrdinalIgnoreCase) ||
-                                     o.Name.Contains("Ritual", StringComparison.OrdinalIgnoreCase)))
+                                    !((o.Metadata ?? string.Empty).Contains("Daemon", StringComparison.OrdinalIgnoreCase)) &&
+                                    ((o.Metadata ?? string.Empty).Contains("RitualRuneInteractable", StringComparison.OrdinalIgnoreCase) ||
+                                     (o.Metadata ?? string.Empty).Contains("RitualRuneObject", StringComparison.OrdinalIgnoreCase) ||
+                                     (o.Metadata ?? string.Empty).Contains("CanopyRitualAltar", StringComparison.OrdinalIgnoreCase) ||
+                                     (o.Name ?? string.Empty).Equals("Ritual Altar", StringComparison.OrdinalIgnoreCase)))
+                        .ToList();
+                    var dedupedIds = new HashSet<int>(
+                        LootAndInteractTask.DeduplicateRitualAltars(
+                            rawRituals.Select(o => (o.Id, o.Metadata ?? string.Empty, o.Name ?? string.Empty, o.Position)))
+                        .Select(c => c.Id));
+
+                    foreach (var rit in rawRituals
+                        .Where(o => dedupedIds.Contains(o.Id))
                         .OrderBy(o => origin.Distance(o.Position)))
                     {
                         var sm = rit.Components.StateMachineComponent;
@@ -1047,6 +1117,8 @@ namespace ForbiddenRitesSuite.Bot
                     .Where(l => l != null &&
                                 l.Category == Poe2RadarLandmarkScanner.LandmarkCategory.ForwardExit &&
                                 !Poe2CampaignSpeedrunRouter.IsAreaBehindSpeedrunTarget(l.Label) &&
+                                !IsAct6DreamReturnBlocked(LokiPoe.CurrentWorldArea?.Id, l.Label) &&
+                                IsQuestOrBossLandmarkPathReachable(origin, l.WalkablePosition) &&
                                 !IsLandmarkSuppressed(l.WalkablePosition) &&
                                 !IsAlreadyVisited(l.WalkablePosition, 48))
                     .OrderByDescending(l => GetCampaignLandmarkPriority(l.Label, LokiPoe.CurrentWorldArea))
@@ -1064,7 +1136,8 @@ namespace ForbiddenRitesSuite.Bot
                                     !(l.Label ?? string.Empty).Contains("Waypoint", StringComparison.OrdinalIgnoreCase) &&
                                     !(l.Label ?? string.Empty).Contains("Checkpoint", StringComparison.OrdinalIgnoreCase) &&
                                     !IsQuestOrBossLandmarkVisited(l, 48) &&
-                                    !IsLandmarkSuppressed(l.WalkablePosition))
+                                    !IsLandmarkSuppressed(l.WalkablePosition) &&
+                                    IsQuestOrBossLandmarkPathReachable(origin, l.WalkablePosition))
                         .OrderByDescending(l => GetCampaignLandmarkPriority(l.Label, LokiPoe.CurrentWorldArea))
                         .ThenBy(l => origin.Distance(l.WalkablePosition))
                         .FirstOrDefault();
@@ -1148,8 +1221,11 @@ namespace ForbiddenRitesSuite.Bot
                                  b.Metadata.Contains("ArenaSpiritBarrier", StringComparison.OrdinalIgnoreCase)))
                     .Select(b => b.Position)
                     .Concat(LokiPoe.ObjectManager.Objects
-                        .Where(o => o != null && o.IsValid && !o.IsTargetable &&
-                                    IsOpaqueNonTargetableBarrierMetadata(o.Metadata))
+                        .Where(o => o != null && o.IsValid &&
+                                    IsOpaqueNonTargetableBarrierMetadata(o.Metadata) &&
+                                    (!o.IsTargetable ||
+                                     o.Metadata.Contains("RoomArenaBlocker", StringComparison.OrdinalIgnoreCase) ||
+                                     o.Metadata.Contains("RoomMonsterBlocker", StringComparison.OrdinalIgnoreCase)))
                         .Select(o => o.Position))
                     .ToList();
             }
@@ -1163,7 +1239,7 @@ namespace ForbiddenRitesSuite.Bot
                 {
                     try
                     {
-                        var testPath = ExilePather.FindPath(LokiPoe.MyPosition, chosen, true);
+                        var testPath = ExilePather.FindPath(pathOrigin, chosen, true);
                         if (testPath.Success && testPath.Path != null &&
                             DoesPathCrossClosedBarrier(testPath.Path, closedForceFields, 24f))
                         {
@@ -1208,6 +1284,27 @@ namespace ForbiddenRitesSuite.Bot
                 _waypoints.Clear();
             }
 
+            if (_waypoints.Count == 0 && isEndgameMapZone && !LokiPoe.InstanceInfo.IsMapCompleted)
+            {
+                foreach (var bossFallbackLm in _zoneLandmarks
+                    .Where(l => l != null &&
+                                l.Category == Poe2RadarLandmarkScanner.LandmarkCategory.QuestOrBossBonus &&
+                                !IsQuestOrBossLandmarkVisited(l, 48) &&
+                                !IsUnreachablePosition(l.WalkablePosition))
+                    .OrderBy(l => origin.Distance(l.WalkablePosition)))
+                {
+                    Vector2i bossTarget = GetQuestOrBossLandmarkTarget(bossFallbackLm);
+                    if (bossTarget != Vector2i.Zero && ExilePather.PathExistsBetween(pathOrigin, bossTarget))
+                    {
+                        _blacklistedForwardLandmarks.Remove(bossFallbackLm.WalkablePosition);
+                        _waypoints.Add(bossTarget);
+                        Log.InfoFormat("[ZoneExplorerTask] Re-seeded unvisited QuestOrBossBonus landmark '{0}' @ {1} because IsMapCompleted=False.",
+                            bossFallbackLm.Label, bossTarget);
+                        break;
+                    }
+                }
+            }
+
             if (_waypoints.Count == 0)
             {
                 if (!_frontierZeroHoldSw.IsRunning)
@@ -1228,8 +1325,16 @@ namespace ForbiddenRitesSuite.Bot
                 _gridExhaustedCooldownSw.Reset();
                 _gridExhaustedPos = Vector2i.Zero;
             }
-            Log.InfoFormat("[ZoneExplorerTask] Generated {0} UNVISITED frontier waypoints for AreaHash=0x{1:X} (Landmarks={2}, VisitedBreadcrumbs={3}).",
-                _waypoints.Count, areaHash, _zoneLandmarks.Count, _visitedPositions.Count);
+            if (_waypoints.Count == 0)
+            {
+                Log.InfoFormat("[ZoneExplorerTask] Generated 0 UNVISITED frontier waypoints for AreaHash=0x{0:X} (Landmarks={1}, VisitedBreadcrumbs={2}, OriginWalkable={3}, PathOrigin={4}, RawCandidates={5}, ClosedForceFields={6}, Unreachable={7}).",
+                    areaHash, _zoneLandmarks.Count, _visitedPositions.Count, originWalkable, pathOrigin, candidates.Count, closedForceFields.Count, _unreachablePositions.Count);
+            }
+            else
+            {
+                Log.InfoFormat("[ZoneExplorerTask] Generated {0} UNVISITED frontier waypoints for AreaHash=0x{1:X} (Landmarks={2}, VisitedBreadcrumbs={3}).",
+                    _waypoints.Count, areaHash, _zoneLandmarks.Count, _visitedPositions.Count);
+            }
         }
 
         public static List<Vector2i> OrderFrontierTourWithMomentum(

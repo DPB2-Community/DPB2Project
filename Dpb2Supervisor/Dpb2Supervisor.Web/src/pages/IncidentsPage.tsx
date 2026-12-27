@@ -198,7 +198,7 @@ export function IncidentsPage({
                     {inc.actionTaken && (
                       <p className="flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
                         <Wrench className="h-3.5 w-3.5 shrink-0 text-[var(--accent-gold)]" />
-                        <span>{inc.actionTaken}</span>
+                        <span>Suggested: {inc.actionTaken.replace(/([a-z])([A-Z])/g, "$1 $2")}</span>
                       </p>
                     )}
                   </div>

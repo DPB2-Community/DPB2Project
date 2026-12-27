@@ -2668,8 +2668,33 @@ namespace ForbiddenRitesSuite.Bot
                 score = 80;
             }
 
+            // PoE2 1.0 Runeshape priority/avoid modifiers (Exiled-Exchange-2-Expedition-Checker + team hazard profile)
+            // Prioritize propagating loot/rarity Runeshapes (#1 Opulent, plus Bond/Power/Time/Death/Rebirth).
+            if (combined.Contains("Opulent", StringComparison.OrdinalIgnoreCase))
+                score += 320;
+            else if (combined.Contains("Bond", StringComparison.OrdinalIgnoreCase) ||
+                     combined.Contains("Power", StringComparison.OrdinalIgnoreCase) ||
+                     combined.Contains("Time", StringComparison.OrdinalIgnoreCase) ||
+                     combined.Contains("Death", StringComparison.OrdinalIgnoreCase) ||
+                     combined.Contains("Rebirth", StringComparison.OrdinalIgnoreCase))
+                score += 140;
+
+            // Penalize conflicting/low-value/hazardous Runeshapes (Wisdom overwrites Opulent; Oath=disputed immortal-wave trap;
+            // Volcanic=Ignite/Fire danger for low-Fire-Res follower; Vision=reflects curses).
+            if (combined.Contains("Wisdom", StringComparison.OrdinalIgnoreCase))
+                score -= 180;
+            if (combined.Contains("Oath", StringComparison.OrdinalIgnoreCase))
+                score -= 220;
+            if (combined.Contains("Volcanic", StringComparison.OrdinalIgnoreCase))
+                score -= 150;
+            if (combined.Contains("Shared Life", StringComparison.OrdinalIgnoreCase) ||
+                combined.Contains("Union of Souls", StringComparison.OrdinalIgnoreCase))
+                score -= 120;
+            if (combined.Contains("Reflects Curses", StringComparison.OrdinalIgnoreCase))
+                score -= 200;
+
             score += Math.Min(Math.Max(0, count - 1) * 5, 45);
-            return score;
+            return Math.Max(1, score);
         }
     }
 

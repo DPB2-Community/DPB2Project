@@ -21,7 +21,7 @@ description: MultiABF v1.0.69+ multi-client orchestration, native MCP server (mu
   - Recommended baseline: `renderer_type=Vulkan`, `1280×720` Windowed (`16:9`), `framerate_limit=30`, `foreground_fps=30`, `background_framerate_limit=15`, `background_fps=15`, `master_volume2=false`, `mute_in_background=true`, `channel_count=low`.
 - **Unique Ports Per Slot (Non-Overlapping Map):** Assign unique `McpEval.json` ports and `ForbiddenRitesBot.json` `MarketBridgePort` values (`0` disables HTTP listener) and never squat on companion-app ports:
   - Companion / Host apps (reserved): `:5150` (`Dpb2Supervisor`), `:7315` (`PoB Redux MCP`), `:17841` (`MultiABF Local API`), `:17890` (`ForbiddenRitesMarketApp` `LocalTradeProxyServer`).
-  - Slot 1 (`ExcelWitchMe2`, `2228ebbe-6801-4abb-9421-885d0176642f`): `McpEvalPort: 5100`, `MarketBridgePort: 17889`. *(Original slot `88cf1147-...` was deleted after MultiABF `direct_identity_cpu_game_mismatch`.)*
+  - Slot 1 (`MainMapper`, `2228ebbe-6801-4abb-9421-885d0176642f`): `McpEvalPort: 5100`, `MarketBridgePort: 17889`. *(Original slot `88cf1147-...` was deleted after MultiABF `direct_identity_cpu_game_mismatch`.)*
   - Slot 2 (`TradeMule`, `65502026-2357-41e6-9162-d413aa8b5f81`): `McpEvalPort: 5101`, `MarketBridgePort: 17892`.
   - Additional slots: `McpEvalPort: 5102+`, `MarketBridgePort: 17893+`.
 - **Client Resolution Watchdog (`1280×720`):** Run `scripts/Watch-ClientResolution.ps1 -IntervalSeconds 30` to enforce `1280×720` on MultiABF-managed `PathOfExile` PIDs via `SetWindowPos` (`SWP_NOZORDER | SWP_NOACTIVATE`).
@@ -65,3 +65,30 @@ Because MultiABF lacks `dpb/stop`, reload DPB2 cleanly inside an open PoE2 clien
 - Monitor MultiABF `/metrics/current` alongside `:5100`/`:5101` (`VRAM > 7.4 GiB` or `Commit > 45 GiB` → flag warning; drop `Texture Quality` to `Low` or `1024×576` before crashes).
 - 2 clients run comfortably; do not scale past 3–4 without raising NVMe pagefile (and 6+1 requires `64–128 GiB` RAM + `16–24 GiB` VRAM GPU).
 - Keep continuous account sessions `<= 12h`.
+
+
+## Supervisor Slot Log, Filter & Restart Gotchas (`2026-12-25`)
+- **Active Slot Logs & Plugins:** Read logs from `Dpb2Supervisor\Dpb2Supervisor.App\bin\Release\net10.0-windows\slots\<slot>\dpb\Logs\` (verify via `Logger.FileName`), NOT `DPB2_Live\Logs\`. Always sync compiled `.dll`/`.cs`/`.json` to **both** `DPB2_Live\Plugins\<Ext>\` and `slots\<slot>\dpb\Plugins\<Ext>\`.
+- **Local `.filter` Visibility:** PoE2's Item Filter dropdown reads from `%USERPROFILE%\Documents\My Games\Path of Exile 2\` — copy `.filter` updates there **in addition to** `slots\<slot>\Documents\My Games\Path of Exile 2\`.
+- **Sequential Multi-Slot Restart:** `POST http://localhost:5150/api/control/restart-dpb2` restarts **both** slots sequentially. Verify both PIDs via `Get-CimInstance Win32_Process -Filter "Name='DreamPoeBot.exe'"`.
+- **Renamed Supervisor Slots & DPB2 Profile Pills (`2026-12-26`):**
+  - `slot-1` → **`mule`** (`DisplayName: "Mule"`, `:5100`, `slots\mule\dpb\Settings\Mule`, `Global\mule.json`, `credentials\mule.bin`, `<MuleChar>` / `<mule-account>@example.com`, `SquirechairRoutine`).
+  - `trademule` → **`main`** (`DisplayName: "Main"`, `:5106`, `slots\main\dpb\Settings\Main`, `Global\main.json`, `credentials\main.bin`, `<MainChar>` / `<main-account>@example.com`, `ForbiddenRitesRoutine`).
+  - `scripts\Restore-WindowLayout.ps1` and `config\window-layout.json` both target `@("mule", "main")`.
+- **DPAPI Credential Entropy on Slot Rename (`SlotCredentialStore.cs`):** `ProtectedData.Protect`/`Unprotect` uses `Dpb2Supervisor.SlotCred:<slotId.ToLowerInvariant()>` as `optionalEntropy`. Always re-encrypt `credentials\<old>.bin` → `<new>.bin` in memory from old entropy to new entropy whenever renaming a `SlotId` (otherwise `/bot/login` throws `CryptographicException` / HTTP 500).
+- **Hardened Login & Exact Character Select (`HttpMcpEvalClient.BuildMenuRecoveryScript`):** Never fall back to `Characters.FirstOrDefault()` when `characterName` is specified (prevents logging into `<AltChar1>`/`<AltChar2>` on `<main-account>@example.com`), and always guard `LoginState.Login(...)` with `LokiPoe.IsInLoginScreen && !LokiPoe.LoginState.IsConnecting`.
+- **`Invoke-McpEval.ps1` Flag Trap:** Uses **`-Url "http://127.0.0.1:5106/mcp"`**, NOT `-Port 5106` (passing `-Port` silently hits the default `:5100/mcp` and makes both slots report the same PID).
+- **Legacy Single-Slot Auto-Healer vs API v2:** On cold start, `SupervisorHostedService` can launch an unmanaged `PathOfExile.exe` without `--nopatch`. Pause it via `POST /api/control/pause` before driving `mule`/`main` via `/api/v2/slots/*`.
+
+## Dual-Bot Role-Swap, Co-op Revive & Safe-Follow Lessons (`2026-12-27`)
+- **Separate `"Revive"` Entity Hover:** PoE2's downed-teammate prompt is a separate `NetworkObject` (`Name == "Revive"`, distinct `Id` from `downedAlly.Id`). Always look up the `"Revive"` object near `downedAlly.Position`, verify `CurrentTarget?.Name == "Revive"`, and abort LMB if `!reviveHovered`.
+- **Clear-Before-Revive & Downed-Ally Anchor (`Task.Resurrection.cs` / `Task.Combat.cs`):**
+  - Clear hostiles within **`48f` of self / `45f` of downed ally** before holding LMB (narrower `32f/28f` causes repeated interrupt loops).
+  - Reset `_coopReviveProgressSw` whenever `closeHostiles > 0` so combat time never triggers `ShouldSkipUnreachableAllyRevive` (`UnreachableAllyCooldownMs = 5000`).
+  - Anchor `CombatTask` to a dead teammate (`<= 180f`): refuse to chase stragglers `> 70f` from the body and boost pull priority `+2` within `55f`.
+- **Leader-Strong / Follower-Weak Leash & Reverse Bodyguard:**
+  - When `leaderHpPct >= 75f` (and `!nearCoopLift`), do **not** let `Bodyguard snap` drag a squishy follower inside `FollowDistance` (`24f`); hold `followMax = settings.FollowDistance` (`38f` preserves ~40 dm Banner/Sceptre auras).
+  - In `CombatTask` (Leader), check `ObjectManager.GetObjectsByType<Player>()` for any alive teammate `<= 120f` with `HealthPercent < 70f` — sprint back if `> 36f`, bypass straggler skip, and boost target priority `+2` within `45f` of the ally.
+- **Avoid Back-to-Back Single-Slot Restarts:** Do not call `POST /api/control/restart-dpb2?slot=mule` followed immediately by `?slot=main` while both PoE2 clients run — without exact PID pinning it can swap window attachments. Restart cleanly together in Hideout.
+- **Co-op Map Death Modal Guard:** When `IsMap == true` and a teammate is still in the same zone (`PartyHud.IsInSameZone`), click `CANCEL` on `"Respawn in New Area"` instead of returning to Hideout.
+- **`Invoke-McpEval.ps1` Script Path & SDK Signature Notes:** Live script path is `scripts/Invoke-McpEval.ps1` (not inside `.agents/skills/...`). `Skill.Time`, `LokiPoe.Me.PassiveSkillIds`, and `LokiPoe.InGameState.ActiveQuests` do not exist in `DreamPoeBot.dll`.

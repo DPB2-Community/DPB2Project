@@ -135,6 +135,56 @@ public sealed class ProcessLifecycleManager
         EnsureMarketAppRunning();
     }
 
+    public async Task RestartDpb2SlotAsync(string slotName, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(slotName))
+            throw new ArgumentException("Slot name is required.", nameof(slotName));
+
+        string normalizedSlot = slotName.Trim().ToLowerInvariant();
+        if (normalizedSlot != "mule" && normalizedSlot != "main")
+            throw new ArgumentException($"Unsupported slot '{slotName}'. Expected 'mule' or 'main'.", nameof(slotName));
+
+        EnsureNoConflictingExternalCrafter();
+        string slotDir = Path.Combine(AppContext.BaseDirectory, "slots", normalizedSlot, "dpb");
+        string dpbProcName = Path.GetFileNameWithoutExtension(_config.Dpb2ExeName);
+        string dpbExePath = Path.Combine(slotDir, _config.Dpb2ExeName);
+
+        if (!File.Exists(dpbExePath))
+            throw new FileNotFoundException($"Slot DPB2 executable not found: {dpbExePath}", dpbExePath);
+
+        int slotMcpPort = normalizedSlot == "mule" ? 5100 : 5106;
+        string defaultArgs = normalizedSlot == "mule"
+            ? "--autostart --global_override:mule.json --bot:ForbiddenRitesBot --mover:ForbiddenRitesMover --routine:SquirechairRoutine"
+            : "--autostart --global_override:main.json --bot:ForbiddenRitesBot --mover:ForbiddenRitesMover --routine:ForbiddenRitesRoutine";
+
+        // Attempt graceful MCP stop on that slot's port before terminating
+        if (_processes.IsRunning(dpbProcName, dpbExePath))
+        {
+            try
+            {
+                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+                var content = new System.Net.Http.StringContent(
+                    "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"execute\",\"arguments\":{\"code\":\"DreamPoeBot.Loki.Bot.BotManager.Stop(); return \\\"ok\\\";\"}}}",
+                    System.Text.Encoding.UTF8,
+                    "application/json");
+                await http.PostAsync($"http://127.0.0.1:{slotMcpPort}/mcp", content, ct).ConfigureAwait(false);
+            }
+            catch { }
+
+            await _processes.StopOrKillAsync(dpbProcName, dpbExePath, 5000, ct).ConfigureAwait(false);
+            await Task.Delay(1000, ct).ConfigureAwait(false);
+        }
+
+        string lockPath = Path.Combine(slotDir, ".dreamupdate", "maintenance.lock");
+        for (int i = 0; i < 12 && File.Exists(lockPath); i++)
+        {
+            await Task.Delay(250, ct).ConfigureAwait(false);
+        }
+
+        _processes.Start(dpbExePath, slotDir, defaultArgs);
+        EnsureMarketAppRunning();
+    }
+
     private async Task WaitForDreamUpdateMaintenanceLockClearAsync(CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(_config.Dpb2Dir))

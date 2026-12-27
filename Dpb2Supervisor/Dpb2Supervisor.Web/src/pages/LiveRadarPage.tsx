@@ -736,9 +736,9 @@ export function LiveRadarPage({ active }: { active: boolean }) {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-[family-name:var(--font-display)] text-[1.375rem] font-semibold tracking-[0.02em] text-[var(--text-primary)]">
+          <h2 className="font-[family-name:var(--font-display)] text-[1.375rem] font-semibold tracking-[0.02em] text-[var(--text-primary)]">
             Live Zone Radar
-          </h1>
+          </h2>
           <p className="text-xs text-[var(--text-muted)]">
             {inGame
               ? `${staticData?.areaName ?? liveData?.areaName ?? "Unknown Zone"}${
@@ -861,7 +861,7 @@ export function LiveRadarPage({ active }: { active: boolean }) {
               <div className="text-sm font-medium text-[var(--text-secondary)]">
                 {lastPollError
                   ? "Waiting for DPB2 MarketBridge (127.0.0.1:17889)..."
-                  : "DPB2 is connected but not currently in a zone."}
+                  : "DPB2 is not currently in a zone (or is stopped)."}
               </div>
               <div className="text-xs text-[var(--text-muted)]">
                 Enter an area in PoE2 with ForbiddenRitesBot running to stream live terrain &amp; entities.

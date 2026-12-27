@@ -280,8 +280,8 @@ export function OrchestratorPage({ onNotify }: { onNotify: (msg: string) => void
   const commitUsedGiB = host ? host.commitTotalMiB / 1024 : 0;
   const commitLimitGiB = host ? host.commitLimitMiB / 1024 : 0;
 
-  const poeCount = slots.filter((s) => statuses[s.slotId]?.poe2Alive).length;
-  const dpbCount = slots.filter((s) => statuses[s.slotId]?.dpb2Alive).length;
+  const poeCount = slots.filter((s) => statuses[s.slotId]?.poe2Alive || statuses[s.slotId]?.health?.inGame).length;
+  const dpbCount = slots.filter((s) => statuses[s.slotId]?.dpb2Alive || statuses[s.slotId]?.health?.botRunning).length;
   const botCount = slots.filter((s) => statuses[s.slotId]?.health?.botRunning).length;
 
   const displaySlots = activeFirst
@@ -692,7 +692,7 @@ export function OrchestratorPage({ onNotify }: { onNotify: (msg: string) => void
                   className={inputCls}
                   value={draft.characterName ?? ""}
                   onChange={(e) => setDraft({ ...draft, characterName: e.target.value })}
-                  placeholder="e.g. ExcelWitchMe"
+                  placeholder="e.g. MainMapper"
                 />
               </div>
 
@@ -715,7 +715,7 @@ export function OrchestratorPage({ onNotify }: { onNotify: (msg: string) => void
                   className={inputCls}
                   value={draft.partyLeaderCharacterName ?? ""}
                   onChange={(e) => setDraft({ ...draft, partyLeaderCharacterName: e.target.value })}
-                  placeholder="e.g. ExcelSquire"
+                  placeholder="e.g. TradeMule"
                 />
               </div>
 

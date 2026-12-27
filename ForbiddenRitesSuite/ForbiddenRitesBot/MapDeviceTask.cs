@@ -233,7 +233,29 @@ namespace ForbiddenRitesSuite.Bot
         private int _slotAttemptsOnActiveNode;
         private int _traverseAttemptsOnActiveNode;
         private uint _lastTownHash;
+        private uint _lowTierSustainRequestedHash;
         private bool _loadedFailedNodes;
+
+        public static bool ShouldRequestHighTierSustainInsteadOfLowTierFallback(
+            bool runHighestStashWaystonesAfterDrain,
+            bool drainTier1WaystonesFirst,
+            int deathTierStepDownMapsRemaining,
+            int bestRunnableBackpackTier,
+            bool hasExhaustedSustainPasses,
+            bool alreadyRequestedThisAreaHash)
+        {
+            if (!runHighestStashWaystonesAfterDrain ||
+                drainTier1WaystonesFirst ||
+                deathTierStepDownMapsRemaining > 0)
+            {
+                return false;
+            }
+
+            if (hasExhaustedSustainPasses || alreadyRequestedThisAreaHash)
+                return false;
+
+            return bestRunnableBackpackTier < 14;
+        }
 
         public string Name => "MapDeviceTask";
         public string Description => "Opens Atlas Map Device, slots Waystone/Tablets, traverses, and enters the spawned Map Portal.";
@@ -258,6 +280,7 @@ namespace ForbiddenRitesSuite.Bot
             _slotAttemptsOnActiveNode = 0;
             _traverseAttemptsOnActiveNode = 0;
             _lastTownHash = 0;
+            _lowTierSustainRequestedHash = 0;
         }
 
         private void EnsureFailedNodesLoaded()
@@ -900,6 +923,43 @@ namespace ForbiddenRitesSuite.Bot
                     Log.WarnFormat("[MapDeviceTask] No runnable Waystone in backpack (rawWaystones={0}, hasWisdomScroll={1}, tierRange={2}-{3}, sustainRequested={4}).",
                         rawWsCount, hasWisdomScroll, minTier, maxTier, requestedSustain);
                 }
+                return false;
+            }
+
+            int bestRunnableBackpackTier = invItems?
+                .Where(w => WaystoneManager.CanIdentifyOrUseInMapDevice(w, hasWisdomScroll) && !WaystoneManager.HasLethalModifier(w))
+                .Select(WaystoneManager.GetWaystoneTier)
+                .DefaultIfEmpty(0)
+                .Max() ?? 0;
+            if (!alreadyHasValidSlottedWaystone &&
+                ShouldRequestHighTierSustainInsteadOfLowTierFallback(
+                    ForbiddenRitesSettings.Instance.RunHighestStashWaystonesAfterDrain,
+                    ForbiddenRitesSettings.Instance.DrainTier1WaystonesFirst,
+                    AtlasProgressionService.DeathTierStepDownMapsRemaining,
+                    bestRunnableBackpackTier,
+                    TownVendorAndStashTask.HasExhaustedSustainPassesForCurrentArea(),
+                    _lowTierSustainRequestedHash == curHash))
+            {
+                if (LokiPoe.InGameState.CursorItemOverlay.Item != null)
+                {
+                    await EnsureInventoryUiOpenAsync();
+                    await ClearCursorToMainInventoryAsync();
+                }
+                if (LokiPoe.InGameState.AtlasUi.IsOpened || LokiPoe.InGameState.InventoryUi.IsOpened)
+                {
+                    await ForbiddenRitesSuite.Bot.UiEscapeGuard.SafeCloseUiAsync(
+                        () => LokiPoe.InGameState.AtlasUi.IsOpened || LokiPoe.InGameState.InventoryUi.IsOpened,
+                        250, 2, "MapDeviceTask.LowTierWaystoneSustain");
+                }
+                _mapDeviceOperationSw.Reset();
+                _pannedAtlasThisOpen = false;
+                _activeNodeMinExplicitMods = 0;
+                _pendingCraftWantRareWaystone = false;
+                _pendingCraftMinExplicitMods = 0;
+                _lowTierSustainRequestedHash = curHash;
+                bool requestedLowTierSustain = TownVendorAndStashTask.RequestEndgameSustainPass("LowTierWaystoneOnlyInBackpack", curHash);
+                Log.WarnFormat("[MapDeviceTask] Best runnable Waystone in backpack is T{0} (< T14) with RunHighestStashWaystonesAfterDrain=true; requesting Endgame sustain pass (queued={1}) instead of upgrading/slotting low-tier fallback.",
+                    bestRunnableBackpackTier, requestedLowTierSustain);
                 return false;
             }
 

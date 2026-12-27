@@ -118,6 +118,17 @@ namespace ForbiddenRitesMarketApp.Services
 
                     payload = await _trade2.ExecuteRawQueryAndFetchAsync(league, queryObj, limit, ct).ConfigureAwait(false);
                 }
+                else if (method == "POST" && path == "/api/trade2/whisper")
+                {
+                    using var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8);
+                    string body = await reader.ReadToEndAsync(ct).ConfigureAwait(false);
+                    var reqJson = JObject.Parse(body);
+                    string token = reqJson["token"]?.ToString() ?? string.Empty;
+
+                    payload = await _trade2.SendWhisperTokenAsync(token, ct).ConfigureAwait(false);
+                    if (payload["ok"]?.Value<bool>() != true)
+                        statusCode = payload["statusCode"]?.Value<int>() ?? 502;
+                }
                 else if (method == "POST" && path == "/api/trade2/price-check")
                 {
                     using var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8);

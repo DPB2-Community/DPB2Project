@@ -188,8 +188,9 @@ app.MapPost("/api/control/{action}", async (HttpRequest req, string action, Supe
         return Results.Json(new { error = "Forbidden origin." }, statusCode: StatusCodes.Status403Forbidden);
     try
     {
-        var message = await sup.ExecuteControlAsync(action, ct);
-        return Results.Ok(new { action, message });
+        string? slot = req.Query["slot"].FirstOrDefault();
+        var message = await sup.ExecuteControlAsync(action, ct, slot);
+        return Results.Ok(new { action, slot, message });
     }
     catch (ArgumentException ex)
     {
@@ -207,8 +208,134 @@ app.MapPost("/api/session/reset", async (HttpRequest req, SupervisorHostedServic
     await sup.ResetSessionAsync(ct);
     return Results.Ok(new { message = "Session tracker reset." });
 });
-app.MapGet("/api/learner", async (IHttpClientFactory httpFactory, SupervisorHostedService sup, CancellationToken ct) =>
+app.MapGet("/api/learner", async (HttpRequest req, IHttpClientFactory httpFactory, SupervisorHostedService sup, CancellationToken ct) =>
 {
+    var rawSlot = req.Query["slot"].ToString().Trim().ToLowerInvariant();
+    var slot = rawSlot == "mule" ? "mule" : "main";
+    var learnerDir = Path.Combine(AppContext.BaseDirectory, "slots", slot, "dpb", "Plugins", "ForbiddenRitesBot", "Learner");
+    var waystonePath = Path.Combine(learnerDir, "WaystoneLearnerState.json");
+    var marketPath = Path.Combine(learnerDir, "MarketLearnerState.json");
+
+    if (File.Exists(waystonePath) || File.Exists(marketPath))
+    {
+        try
+        {
+            var lastUpdated = DateTimeOffset.MinValue;
+            int sixModSamples = 0;
+            double sixModEwma = 0.0;
+            int perModTracked = 0;
+            var blacklisted = new List<string>();
+            int atlasBaseline = 0;
+            double baseEv = 0.0;
+            int bossCount = 0, irrCount = 0, corrCount = 0, leagueCount = 0;
+            double bossEv = 0.0, irrEv = 0.0, corrEv = 0.0, leagueEv = 0.0;
+
+            if (File.Exists(waystonePath))
+            {
+                var wt = new DateTimeOffset(File.GetLastWriteTimeUtc(waystonePath), TimeSpan.Zero);
+                if (wt > lastUpdated) lastUpdated = wt;
+                using var doc = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(waystonePath, ct));
+                var root = doc.RootElement;
+                if (root.TryGetProperty("SixModSampleCount", out var smc)) sixModSamples = smc.GetInt32();
+                if (root.TryGetProperty("SixModDeathEwma", out var sme)) sixModEwma = sme.GetDouble();
+                if (root.TryGetProperty("BlacklistedMapStats", out var bl) && bl.ValueKind == System.Text.Json.JsonValueKind.Array)
+                {
+                    foreach (var el in bl.EnumerateArray())
+                    {
+                        var s = el.GetString();
+                        if (!string.IsNullOrWhiteSpace(s)) blacklisted.Add(s);
+                    }
+                }
+                if (root.TryGetProperty("PerModDeathEwma", out var pm) && pm.ValueKind == System.Text.Json.JsonValueKind.Object)
+                {
+                    foreach (var _ in pm.EnumerateObject()) perModTracked++;
+                }
+                static (int Count, double Ewma) ReadBucket(System.Text.Json.JsonElement r, string name)
+                {
+                    if (!r.TryGetProperty(name, out var b) || b.ValueKind != System.Text.Json.JsonValueKind.Object)
+                        return (0, 0.0);
+                    var c = b.TryGetProperty("SampleCount", out var sc) ? sc.GetInt32() : 0;
+                    var v = b.TryGetProperty("EwmaValue", out var ev) ? ev.GetDouble() : 0.0;
+                    return (c, v);
+                }
+                (atlasBaseline, baseEv) = ReadBucket(root, "BaselineEv");
+                (bossCount, bossEv) = ReadBucket(root, "BossEv");
+                (irrCount, irrEv) = ReadBucket(root, "IrradiatedEv");
+                (corrCount, corrEv) = ReadBucket(root, "CorruptedEv");
+                (leagueCount, leagueEv) = ReadBucket(root, "LeagueEv");
+            }
+
+            int undercutCats = 0, rareBuckets = 0, faustusPairs = 0, listedTracked = 0;
+            if (File.Exists(marketPath))
+            {
+                var mt = new DateTimeOffset(File.GetLastWriteTimeUtc(marketPath), TimeSpan.Zero);
+                if (mt > lastUpdated) lastUpdated = mt;
+                using var doc = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(marketPath, ct));
+                var root = doc.RootElement;
+                if (root.TryGetProperty("UndercutBandits", out var ub) && ub.ValueKind == System.Text.Json.JsonValueKind.Object)
+                    foreach (var _ in ub.EnumerateObject()) undercutCats++;
+                if (root.TryGetProperty("RareCalibration", out var rc) && rc.ValueKind == System.Text.Json.JsonValueKind.Object)
+                    foreach (var _ in rc.EnumerateObject()) rareBuckets++;
+                if (root.TryGetProperty("FaustusPairs", out var fp) && fp.ValueKind == System.Text.Json.JsonValueKind.Object)
+                    foreach (var _ in fp.EnumerateObject()) faustusPairs++;
+            }
+
+            static double CalcMult(int count, double ewma, double bEv) =>
+                count > 0 && bEv > 0.01 ? Math.Round(Math.Clamp(ewma / bEv, 0.5, 2.5), 3) : 1.0;
+
+            return Results.Ok(new
+            {
+                available = true,
+                slot,
+                lastUpdatedUtc = lastUpdated == DateTimeOffset.MinValue ? (string?)null : lastUpdated.ToString("O"),
+                learnerDir,
+                pendingMapOutcomes = 0,
+                pendingDeathEvents = 0,
+                thresholds = new
+                {
+                    minWaystoneSamples = 5,
+                    minAtlasSamples = 10,
+                    minMarketSamples = 5,
+                    sixModBlockThreshold = 0.25
+                },
+                waystone = new
+                {
+                    sixModSampleCount = sixModSamples,
+                    sixModDeathEwma = Math.Round(sixModEwma, 4),
+                    blacklistedStatsCount = blacklisted.Count,
+                    blacklistedMapStats = blacklisted,
+                    perModStatsTracked = perModTracked,
+                    atlasBaselineSamples = atlasBaseline,
+                    atlasSampleCounts = new
+                    {
+                        boss = bossCount,
+                        irradiated = irrCount,
+                        corrupted = corrCount,
+                        league = leagueCount
+                    },
+                    atlasMultipliers = new
+                    {
+                        boss = CalcMult(bossCount, bossEv, baseEv),
+                        irradiated = CalcMult(irrCount, irrEv, baseEv),
+                        corrupted = CalcMult(corrCount, corrEv, baseEv),
+                        league = CalcMult(leagueCount, leagueEv, baseEv)
+                    }
+                },
+                market = new
+                {
+                    undercutCategories = undercutCats,
+                    rareCalibrationBuckets = rareBuckets,
+                    faustusPairs,
+                    listedItemsTracked = listedTracked
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            return Results.Ok(new { available = false, slot, error = ex.Message });
+        }
+    }
+
     try
     {
         var client = httpFactory.CreateClient("bridge");
@@ -217,7 +344,7 @@ app.MapGet("/api/learner", async (IHttpClientFactory httpFactory, SupervisorHost
     }
     catch
     {
-        return Results.Ok(new { available = false });
+        return Results.Ok(new { available = false, slot });
     }
 });
 

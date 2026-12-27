@@ -159,9 +159,9 @@ export function RegexPage({ onNotify }: { onNotify: (msg: string) => void }) {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-[family-name:var(--font-display)] text-[1.375rem] font-semibold tracking-[0.02em] text-[var(--text-primary)]">
+          <h2 className="font-[family-name:var(--font-display)] text-[1.375rem] font-semibold tracking-[0.02em] text-[var(--text-primary)]">
             PoE 2 Regex Helper
-          </h1>
+          </h2>
           <p className="text-xs text-[var(--text-muted)]">
             250-character stash, vendor, waystone, tablet &amp; relic search builder
           </p>

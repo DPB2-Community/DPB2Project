@@ -64,7 +64,7 @@ public static class WindowLayoutHelper
 $layout = Get-Content -Path $LayoutPath -Raw | ConvertFrom-Json
 $dpbProcs = Get-CimInstance Win32_Process -Filter "Name='DreamPoeBot.exe'" -ErrorAction SilentlyContinue
 
-foreach ($slotName in @("slot-1", "trademule")) {
+foreach ($slotName in @("mule", "main")) {
     $cfg = $layout.slots.$slotName
     if (-not $cfg) { continue }
 

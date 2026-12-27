@@ -26,6 +26,7 @@ Community release of our **Path of Exile 2 (PoE2)** extension suite, autonomous 
 | **Run the PoE2 bot & supervisor** | [What You Need to Update](#what-you-need-to-update--supply) → [Quick Start](#quick-start-build--deploy) |
 | **See what works, needs testing, or has known issues** | [`STATUS.md`](STATUS.md), [`docs/FEATURE_PARITY_MATRIX.md`](docs/FEATURE_PARITY_MATRIX.md) & [GitHub Issues](https://github.com/robynedge99-bot/DPB2Project/issues) |
 | **Verify the full build, boundary & smoke suite** | [Verification & Smoke Check](#verification--smoke-check) |
+| **Explore the Supervisor Web Portal (`:5150`)** | [`docs/SUPERVISOR_PORTAL_GUIDE.md`](docs/SUPERVISOR_PORTAL_GUIDE.md) |
 | **Understand the Bot, Routine & Mover** | [`ForbiddenRitesSuite/README.md`](ForbiddenRitesSuite/README.md) |
 | **Set up or customize with my own AI** | [`AI_ONBOARDING.md`](AI_ONBOARDING.md) & [`llms.txt`](llms.txt) |
 | **Learn DPB2 C# extension development** | [`dpb2-academy-starter/README.md`](dpb2-academy-starter/README.md) & [`knowledgebase/README.md`](knowledgebase/README.md) |
@@ -164,7 +165,7 @@ Launch **`Dpb2Supervisor.App`** from Windows Explorer or an interactive PowerShe
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\Start-Supervisor.ps1"
 ```
-Then open **`http://localhost:5150`** in your browser for the live Supervisor dashboard (or launch `DreamPoeBot.exe` directly and select **`ForbiddenRitesBot`**, **`ForbiddenRitesRoutine`** or **`SquirechairRoutine`**, and **`ForbiddenRitesMover`**).
+Then open **`http://localhost:5150`** in your browser for the live Supervisor dashboard (see [`docs/SUPERVISOR_PORTAL_GUIDE.md`](docs/SUPERVISOR_PORTAL_GUIDE.md) for a visual guide to all 12 portal sections), or launch `DreamPoeBot.exe` directly and select **`ForbiddenRitesBot`**, **`ForbiddenRitesRoutine`** or **`SquirechairRoutine`**, and **`ForbiddenRitesMover`**.
 
 ### Optional: Build `ForbiddenRitesMarketApp`
 ```powershell

@@ -52,6 +52,7 @@ export function MarketBuildPage({
   const sess = status?.session;
 
   const bridgeOnline = Boolean(market?.available && market?.appRunning !== false);
+  const processRunning = Boolean(status?.marketAppRunning || market?.appRunning);
   const orders = market?.orders ?? [];
   const ratios = market?.ratios ?? [];
 
@@ -64,28 +65,28 @@ export function MarketBuildPage({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-[family-name:var(--font-display)] text-[1.375rem] font-semibold tracking-[0.02em] text-[var(--text-primary)]">
+          <h2 className="font-[family-name:var(--font-display)] text-[1.375rem] font-semibold tracking-[0.02em] text-[var(--text-primary)]">
             Market &amp; Build
-          </h1>
+          </h2>
           <p className="text-xs text-[var(--text-muted)]">
             ForbiddenRitesMarketApp arbitrage bridge, live character telemetry &amp; PoB2 references
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={bridgeOnline ? "ok" : market?.available ? "warn" : "err"}>
+          <Badge tone={bridgeOnline ? "ok" : processRunning || market?.available ? "warn" : "err"}>
             <span
               className={`h-1.5 w-1.5 rounded-full ${
                 bridgeOnline
                   ? "bg-[var(--accent-emerald)]"
-                  : market?.available
+                  : processRunning || market?.available
                   ? "bg-[var(--accent-amber)]"
                   : "bg-[var(--accent-crimson)]"
               }`}
             />
             {bridgeOnline
               ? "MarketApp Online"
-              : market?.available
+              : processRunning || market?.available
               ? "MarketApp Standby"
               : "MarketApp Offline"}
           </Badge>

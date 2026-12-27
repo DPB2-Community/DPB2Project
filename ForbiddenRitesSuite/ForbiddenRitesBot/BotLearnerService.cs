@@ -291,6 +291,31 @@ namespace ForbiddenRitesSuite.Bot
             }
         }
 
+        private static readonly HashSet<string> NonDangerMapMetadataStats = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "MapTier", "MapRarity", "MapAreaLevel", "MapDeviceType", "MapContainsPosPortals",
+            "MapConquerorsLeague", "MapConquerorsPowerModifierPct", "TotalNumberOfMapMods",
+            "MapNumberOfExplicitMods", "MapBiomeIndex", "MapHasBiome", "MapVaalCityBiome",
+            "AreaCultureHash", "MapAtlasX", "MapAtlasY", "MapModSeed", "MapFixedSeed",
+            "MapRestrictLeagues", "MapHiddenPlayersResistAllPct", "MapMapItemDropChancePosPctFinalFromMap",
+            "MapItemDropRarityPosPctFinalFromMap", "MapPackSizePosPctFinalFromMap",
+            "MapNumberOfTabletsAffectingArea", "MapGroundEffectPatchesPer100Tiles",
+            "MapGroundEffectRadius", "MapAfflictionSecondaryWaveAccelerationPosPct",
+            "MapDeliriumGigaMirrorChancePosPctAtMaxDepth", "MapDeliriumFogBankSimulacrumGuaranteedBranch",
+            "MapIncursionTempleLevelPos", "MapIncursionNumBeacons", "MapAtlasNodeHasIncursion",
+            "MapIncursionDestabilisationPosPct", "MapIncursionIncreasedMedallionsPosPct",
+            "MapSimulacrumChoicesEnabled", "MapBlockRitualAtBossArea", "MapContainsPowerfulMapBoss"
+        };
+
+        public static bool IsIgnoredCosmeticMapStat(string statName)
+        {
+            if (string.IsNullOrWhiteSpace(statName))
+                return true;
+            string s = statName.Trim();
+            return s.Contains("ArtVariation", StringComparison.OrdinalIgnoreCase) ||
+                   NonDangerMapMetadataStats.Contains(s);
+        }
+
         public static void RecordMapOutcome(MapOutcomeRecord record)
         {
             if (record == null)
@@ -324,6 +349,8 @@ namespace ForbiddenRitesSuite.Bot
                         if (string.IsNullOrWhiteSpace(rawStat))
                             continue;
                         string stat = rawStat.Trim();
+                        if (IsIgnoredCosmeticMapStat(stat))
+                            continue;
                         if (!_waystoneState.PerModDeathEwma.TryGetValue(stat, out var entry) || entry == null)
                         {
                             entry = new ModEwmaEntry();
@@ -369,7 +396,7 @@ namespace ForbiddenRitesSuite.Bot
                 {
                     foreach (string stat in record.BlacklistedStatsAdded)
                     {
-                        if (!string.IsNullOrWhiteSpace(stat))
+                        if (!string.IsNullOrWhiteSpace(stat) && !IsIgnoredCosmeticMapStat(stat))
                             _waystoneState.BlacklistedMapStats.Add(stat.Trim());
                     }
                     if (record.BlacklistedStatsAdded.Count > 0)
@@ -431,7 +458,7 @@ namespace ForbiddenRitesSuite.Bot
 
         public static bool IsModStatProvenDangerous(string statName, int minSamples = MinWaystoneSamples, double minDeathEwma = 0.30)
         {
-            if (string.IsNullOrWhiteSpace(statName))
+            if (string.IsNullOrWhiteSpace(statName) || IsIgnoredCosmeticMapStat(statName))
                 return false;
 
             EnsureInitialized();
@@ -448,7 +475,7 @@ namespace ForbiddenRitesSuite.Bot
 
         public static bool AddPersistedBlacklistedMapStat(string statName)
         {
-            if (string.IsNullOrWhiteSpace(statName))
+            if (string.IsNullOrWhiteSpace(statName) || IsIgnoredCosmeticMapStat(statName))
                 return false;
 
             EnsureInitialized();
@@ -794,10 +821,12 @@ namespace ForbiddenRitesSuite.Bot
             s.SixModSampleCount = Math.Max(0, s.SixModSampleCount);
             s.SixModDeathEwma = Math.Clamp(SanitizeFinite(s.SixModDeathEwma, 0.0), 0.0, 1.0);
             s.BlacklistedMapStats = s.BlacklistedMapStats != null
-                ? new HashSet<string>(s.BlacklistedMapStats.Where(x => !string.IsNullOrWhiteSpace(x)), StringComparer.OrdinalIgnoreCase)
+                ? new HashSet<string>(s.BlacklistedMapStats.Where(x => !string.IsNullOrWhiteSpace(x) && !IsIgnoredCosmeticMapStat(x)), StringComparer.OrdinalIgnoreCase)
                 : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             s.PerModDeathEwma = s.PerModDeathEwma != null
-                ? new Dictionary<string, ModEwmaEntry>(s.PerModDeathEwma, StringComparer.OrdinalIgnoreCase)
+                ? new Dictionary<string, ModEwmaEntry>(
+                    s.PerModDeathEwma.Where(kv => !string.IsNullOrWhiteSpace(kv.Key) && !IsIgnoredCosmeticMapStat(kv.Key)),
+                    StringComparer.OrdinalIgnoreCase)
                 : new Dictionary<string, ModEwmaEntry>(StringComparer.OrdinalIgnoreCase);
             s.BaselineEv ??= new AtlasAttributeEwma();
             s.BossEv ??= new AtlasAttributeEwma();

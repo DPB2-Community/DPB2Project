@@ -1,13 +1,17 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using DreamPoeBot.Common;
 using DreamPoeBot.Loki.Bot;
 using DreamPoeBot.Loki.Common;
 using DreamPoeBot.Loki.Coroutine;
 using DreamPoeBot.Loki.Game;
 using DreamPoeBot.Loki.Game.Objects;
 using log4net;
+using Newtonsoft.Json;
 
 namespace ForbiddenRitesSuite.Bot
 {
@@ -34,10 +38,25 @@ namespace ForbiddenRitesSuite.Bot
         private static readonly Stopwatch _combatTownPortalEscapeSw = new Stopwatch();
         private static DreamPoeBot.Common.Vector2i _lastSubFloorTransPos;
         private static readonly Stopwatch _lastSubFloorTransPosSw = new Stopwatch();
+        private static readonly Stopwatch _combatExitBounceSw = new Stopwatch();
+        private static int _combatExitBounceCount;
+        private static uint _combatExitFromAreaHash;
+        private static uint _combatExitPrevAreaHash;
         private static float _farLeaderBestDist = float.MaxValue;
         private static uint _lastKnownLeaderAreaHash;
         private static float _lastLeaderHealthPct = 100f;
         private static readonly Stopwatch _dangerSnapLogSw = new Stopwatch();
+        private readonly Stopwatch _leaderAwayInMapSw = new Stopwatch();
+        private static string _hideoutPortalPendingKey = string.Empty;
+        private static bool _hideoutPortalEnteredTargetMap;
+        private static bool _sawLeaderSinceHideoutPortalEntry;
+        private static string _hideoutPortalBounceKey = string.Empty;
+        private static int _hideoutPortalBounceCount;
+        private static readonly Stopwatch _hideoutPortalBounceSw = new Stopwatch();
+        private static Vector2i _subZoneApproachTargetPos = Vector2i.Zero;
+        private static float _subZoneApproachBestDist = float.MaxValue;
+        private static readonly Stopwatch _subZoneApproachProgressSw = new Stopwatch();
+        private static readonly HashSet<Vector2i> _failedSubZoneApproachTargets = new HashSet<Vector2i>();
 
         /// <summary>
         /// True while the follower is actively waiting for a party invite or cross-zone sync with the leader.
@@ -57,8 +76,19 @@ namespace ForbiddenRitesSuite.Bot
             _moveLogThrottleSw.Reset();
             _portalThrottleSw.Reset();
             _dangerSnapLogSw.Reset();
+            _leaderAwayInMapSw.Reset();
             _lastLeaderHealthPct = 100f;
             _lastKnownLeaderAreaHash = 0;
+            _hideoutPortalPendingKey = string.Empty;
+            _hideoutPortalEnteredTargetMap = false;
+            _sawLeaderSinceHideoutPortalEntry = false;
+            _hideoutPortalBounceKey = string.Empty;
+            _hideoutPortalBounceCount = 0;
+            _hideoutPortalBounceSw.Reset();
+            _subZoneApproachTargetPos = Vector2i.Zero;
+            _subZoneApproachBestDist = float.MaxValue;
+            _subZoneApproachProgressSw.Reset();
+            _failedSubZoneApproachTargets.Clear();
             ResetZoneFollowState();
             IsWaitingForLeaderOrInvite = false;
         }
@@ -70,8 +100,19 @@ namespace ForbiddenRitesSuite.Bot
             _moveLogThrottleSw.Reset();
             _portalThrottleSw.Reset();
             _dangerSnapLogSw.Reset();
+            _leaderAwayInMapSw.Reset();
             _lastLeaderHealthPct = 100f;
             _lastKnownLeaderAreaHash = 0;
+            _hideoutPortalPendingKey = string.Empty;
+            _hideoutPortalEnteredTargetMap = false;
+            _sawLeaderSinceHideoutPortalEntry = false;
+            _hideoutPortalBounceKey = string.Empty;
+            _hideoutPortalBounceCount = 0;
+            _hideoutPortalBounceSw.Reset();
+            _subZoneApproachTargetPos = Vector2i.Zero;
+            _subZoneApproachBestDist = float.MaxValue;
+            _subZoneApproachProgressSw.Reset();
+            _failedSubZoneApproachTargets.Clear();
             ResetZoneFollowState();
             IsWaitingForLeaderOrInvite = false;
         }
@@ -89,6 +130,10 @@ namespace ForbiddenRitesSuite.Bot
             _lastKnownLeaderPos = DreamPoeBot.Common.Vector2i.Zero;
             _lastSubFloorTransPos = DreamPoeBot.Common.Vector2i.Zero;
             _farLeaderBestDist = float.MaxValue;
+            _subZoneApproachTargetPos = Vector2i.Zero;
+            _subZoneApproachBestDist = float.MaxValue;
+            _subZoneApproachProgressSw.Reset();
+            _failedSubZoneApproachTargets.Clear();
         }
 
         public static bool ShouldAttemptSubFloorTransition(
@@ -138,6 +183,63 @@ namespace ForbiddenRitesSuite.Bot
             return candidatePos.Distance(lastUsedPos) <= sameSpotRadius;
         }
 
+        public static string NormalizeHideoutPortalKey(string portalName)
+        {
+            if (string.IsNullOrWhiteSpace(portalName))
+                return string.Empty;
+            string s = portalName.Trim();
+            if (s.StartsWith("Portal to ", StringComparison.OrdinalIgnoreCase))
+                s = s.Substring("Portal to ".Length).Trim();
+            int dashIdx = s.IndexOf(" - ", StringComparison.Ordinal);
+            if (dashIdx > 0)
+                s = s.Substring(0, dashIdx).Trim();
+            s = s.Replace("(Completed)", string.Empty, StringComparison.OrdinalIgnoreCase).Trim();
+            return s;
+        }
+
+        public static bool ShouldSuppressCombatZoneExitForBounce(
+            uint currentAreaHash,
+            uint prevAreaHash,
+            int bounceCount,
+            double elapsedSinceLastExitSec,
+            bool isSubZoneExit,
+            double windowSeconds = 25.0)
+        {
+            if (elapsedSinceLastExitSec >= windowSeconds)
+                return false;
+            if (currentAreaHash != 0 && currentAreaHash == prevAreaHash)
+                return true;
+            return !isSubZoneExit && bounceCount >= 3;
+        }
+
+        public static bool ShouldRecordHideoutMapBounce(
+            bool enteredTargetMap,
+            bool returnedToHideoutWithoutLeader)
+        {
+            return enteredTargetMap && returnedToHideoutWithoutLeader;
+        }
+
+        public static bool ShouldSuppressHideoutPortalReentry(
+            string candidatePortalKey,
+            string pausedPortalKey,
+            int bounceCountForKey,
+            long msSinceLastBounce,
+            long cooldownMs = 60_000L,
+            int hardMaxBouncesForSameKey = 2)
+        {
+            if (string.IsNullOrWhiteSpace(candidatePortalKey) ||
+                string.IsNullOrWhiteSpace(pausedPortalKey) ||
+                !string.Equals(candidatePortalKey, pausedPortalKey, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            if (bounceCountForKey >= hardMaxBouncesForSameKey)
+                return true;
+
+            return bounceCountForKey >= 1 && msSinceLastBounce < cooldownMs;
+        }
+
         public static bool ShouldUsePortalBeforeFastGoToZone(
             bool isHideout,
             bool isTown,
@@ -174,6 +276,385 @@ namespace ForbiddenRitesSuite.Bot
             return meta.Contains("ShipRopeLadder", StringComparison.OrdinalIgnoreCase) ||
                    meta.Contains("Gangplank", StringComparison.OrdinalIgnoreCase) ||
                    meta.Contains("Disembark", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public enum CombatZoneExitKind
+        {
+            Portal,
+            AreaTransition,
+            NetworkObjectPortal
+        }
+
+        public static bool IsVaalTempleOrIncursionNetworkObjectPortal(
+            bool isValid,
+            bool isTargetable,
+            bool isExcludedEntityType,
+            string name,
+            string metadata)
+        {
+            if (!isValid || !isTargetable || isExcludedEntityType)
+                return false;
+
+            string n = name ?? string.Empty;
+            string m = metadata ?? string.Empty;
+
+            if (n.IndexOf("Console", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                m.IndexOf("TempleConsole", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                n.IndexOf("Hideout", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                m.IndexOf("TownPortal", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                m.IndexOf("MultiplexPortal", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return false;
+            }
+
+            return n.IndexOf("Atziri's Temple", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   n.IndexOf("Vaal Ruins", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   m.IndexOf("IncursionTemple", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   m.IndexOf("VaalTemple", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   m.IndexOf("HubTransition", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   m.IndexOf("TemplePortal", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        public static bool TryScoreCombatZoneLeaderExitCandidate(
+            CombatZoneExitKind kind,
+            bool inHideoutOrTown,
+            bool isValid,
+            bool isTargetable,
+            bool isExcludedEntityType,
+            bool isRecentlyUsed,
+            string name,
+            string metadata,
+            bool hasLastKnownLeaderPos,
+            double leaderSeenAgoSeconds,
+            float distToLastLeaderPos,
+            float distToSelf,
+            int failedFastGoAttemptsInArea,
+            out float score)
+        {
+            score = float.MaxValue;
+            if (inHideoutOrTown || !isValid || !isTargetable || isExcludedEntityType || isRecentlyUsed)
+                return false;
+
+            string n = name ?? string.Empty;
+            string m = metadata ?? string.Empty;
+            bool isTownOrHideoutPortal =
+                n.IndexOf("Hideout", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                m.IndexOf("TownPortal", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                m.IndexOf("MultiplexPortal", StringComparison.OrdinalIgnoreCase) >= 0;
+
+            if (kind == CombatZoneExitKind.NetworkObjectPortal)
+            {
+                if (!IsVaalTempleOrIncursionNetworkObjectPortal(isValid, isTargetable, isExcludedEntityType, n, m))
+                    return false;
+            }
+
+            bool isSubZoneExit = !isTownOrHideoutPortal &&
+                (IsMatchingSubZoneEntranceCandidate(n, m) ||
+                 (n.IndexOf("Console", StringComparison.OrdinalIgnoreCase) < 0 &&
+                  m.IndexOf("TempleConsole", StringComparison.OrdinalIgnoreCase) < 0 &&
+                  n.IndexOf("AbyssPit", StringComparison.OrdinalIgnoreCase) < 0 &&
+                  n.IndexOf("AbyssChest", StringComparison.OrdinalIgnoreCase) < 0 &&
+                  (n.IndexOf("Temple", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   n.IndexOf("Atziri", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   n.IndexOf("Vaal Ruins", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   n.IndexOf("Abyssal", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   n.IndexOf("Abyss_Depths", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   m.IndexOf("Incursion", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   m.IndexOf("VaalTemple", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   m.IndexOf("HubTransition", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   m.IndexOf("TemplePortal", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   m.IndexOf("AbyssSubAreaTransition", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   m.IndexOf("Abyss_Depths", StringComparison.OrdinalIgnoreCase) >= 0)));
+
+            if (isSubZoneExit ||
+                ShouldTakeCombatZoneLeaderExit(inHideoutOrTown, hasLastKnownLeaderPos, leaderSeenAgoSeconds, distToLastLeaderPos, distToSelf, failedFastGoAttemptsInArea))
+            {
+                float tieBreaker = kind == CombatZoneExitKind.Portal ? 0f : (kind == CombatZoneExitKind.NetworkObjectPortal ? 1f : 2f);
+                score = (isSubZoneExit ? (distToSelf * 0.25f) : (hasLastKnownLeaderPos ? distToLastLeaderPos : distToSelf)) + tieBreaker;
+                return true;
+            }
+
+            return false;
+        }
+
+        public readonly struct SubZoneMinimapIconInfo
+        {
+            public string Name { get; init; }
+            public Vector2i Position { get; init; }
+        }
+
+        public sealed class LeaderSubZoneAnchor
+        {
+            public string LeaderCharacterName { get; set; } = string.Empty;
+            public uint ParentAreaHash { get; set; }
+            public int TransitionX { get; set; }
+            public int TransitionY { get; set; }
+            public string TransitionName { get; set; } = string.Empty;
+            public DateTime TimestampUtc { get; set; }
+        }
+
+        public static string GetDefaultLeaderSubZoneAnchorPath()
+        {
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "ForbiddenRitesSuite",
+                "LeaderSubZoneAnchor.json");
+        }
+
+        public static bool IsMatchingSubZoneEntranceCandidate(string name, string metadata)
+        {
+            string n = name ?? string.Empty;
+            string m = metadata ?? string.Empty;
+            if (n.IndexOf("Hideout", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                n.IndexOf("Checkpoint", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                n.IndexOf("Waypoint", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                m.IndexOf("TownPortal", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                m.IndexOf("MultiplexPortal", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                n.IndexOf("Console", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                m.IndexOf("TempleConsole", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                n.IndexOf("AbyssPit", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                n.IndexOf("AbyssChest", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                n.IndexOf("IncursionEncounter", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return false;
+            }
+
+            return n.IndexOf("Vaal Ruins", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   n.IndexOf("Atziri's Temple", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   n.IndexOf("Abyssal Depths", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   n.IndexOf("Abyss_Depths", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   n.IndexOf("Abyssal", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   m.IndexOf("TemplePortal", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   m.IndexOf("IncursionTemple", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   m.IndexOf("VaalTemple", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   m.IndexOf("HubTransition", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   m.IndexOf("AbyssSubAreaTransition", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   m.IndexOf("Abyss_Depths", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        public static bool IsSubZoneEntranceForAnchor(string name, string metadata)
+            => IsMatchingSubZoneEntranceCandidate(name, metadata);
+
+        public static void RecordLeaderSubZoneEntryAnchor(
+            uint parentAreaHash,
+            Vector2i transitionPos,
+            string transitionName,
+            string leaderNameOverride = null,
+            string filePathOverride = null)
+        {
+            try
+            {
+                if (parentAreaHash == 0 || transitionPos == Vector2i.Zero)
+                    return;
+
+                var settings = ForbiddenRitesSettings.Instance;
+                if (leaderNameOverride == null && settings?.BotOperatingMode == BotOperatingMode.PartyFollowLeader)
+                    return;
+
+                string leaderName = leaderNameOverride;
+                if (string.IsNullOrWhiteSpace(leaderName))
+                {
+                    try { leaderName = LokiPoe.Me?.Name; } catch { }
+                }
+                if (string.IsNullOrWhiteSpace(leaderName))
+                    return;
+
+                string path = string.IsNullOrWhiteSpace(filePathOverride)
+                    ? GetDefaultLeaderSubZoneAnchorPath()
+                    : filePathOverride;
+                string dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir))
+                    Directory.CreateDirectory(dir);
+
+                var payload = new LeaderSubZoneAnchor
+                {
+                    LeaderCharacterName = leaderName.Trim(),
+                    ParentAreaHash = parentAreaHash,
+                    TransitionX = transitionPos.X,
+                    TransitionY = transitionPos.Y,
+                    TransitionName = transitionName ?? string.Empty,
+                    TimestampUtc = DateTime.UtcNow
+                };
+
+                string tmp = path + ".tmp." + Environment.ProcessId;
+                File.WriteAllText(tmp, JsonConvert.SerializeObject(payload));
+                File.Move(tmp, path, overwrite: true);
+            }
+            catch { }
+        }
+
+        public static bool TryResolveValidLeaderSubZoneAnchor(
+            LeaderSubZoneAnchor anchor,
+            string expectedLeaderName,
+            uint currentAreaHash,
+            DateTime utcNow,
+            out Vector2i anchorPos,
+            double maxAgeMinutes = 15.0)
+        {
+            anchorPos = Vector2i.Zero;
+            if (anchor == null ||
+                string.IsNullOrWhiteSpace(expectedLeaderName) ||
+                currentAreaHash == 0 ||
+                anchor.ParentAreaHash != currentAreaHash ||
+                !string.Equals(anchor.LeaderCharacterName?.Trim(), expectedLeaderName.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            DateTime ts = anchor.TimestampUtc.Kind == DateTimeKind.Utc
+                ? anchor.TimestampUtc
+                : anchor.TimestampUtc.ToUniversalTime();
+            if (ts == default || (utcNow - ts).TotalMinutes > maxAgeMinutes || (ts - utcNow).TotalMinutes > 1.0)
+                return false;
+
+            if (anchor.TransitionX == 0 && anchor.TransitionY == 0)
+                return false;
+
+            anchorPos = new Vector2i(anchor.TransitionX, anchor.TransitionY);
+            return true;
+        }
+
+        public static bool TryLoadLeaderSubZoneAnchor(
+            string expectedLeaderName,
+            uint currentAreaHash,
+            out Vector2i anchorPos,
+            out string transitionName,
+            DateTime? utcNowOverride = null,
+            string filePathOverride = null)
+        {
+            anchorPos = Vector2i.Zero;
+            transitionName = string.Empty;
+            try
+            {
+                string path = string.IsNullOrWhiteSpace(filePathOverride)
+                    ? GetDefaultLeaderSubZoneAnchorPath()
+                    : filePathOverride;
+                if (!File.Exists(path))
+                    return false;
+
+                var anchor = JsonConvert.DeserializeObject<LeaderSubZoneAnchor>(File.ReadAllText(path));
+                if (!TryResolveValidLeaderSubZoneAnchor(
+                        anchor,
+                        expectedLeaderName,
+                        currentAreaHash,
+                        utcNowOverride ?? DateTime.UtcNow,
+                        out anchorPos))
+                {
+                    return false;
+                }
+
+                transitionName = anchor.TransitionName ?? string.Empty;
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static bool TrySelectSubZoneEntranceIconPosition(
+            IReadOnlyList<SubZoneMinimapIconInfo> icons,
+            Vector2i selfPos,
+            Vector2i lastUsedTransitionPos,
+            double secondsSinceLastTransitionUse,
+            out Vector2i selectedPos,
+            Func<Vector2i, bool> isPathReachable = null)
+        {
+            selectedPos = Vector2i.Zero;
+            if (icons == null || icons.Count == 0)
+                return false;
+
+            var leagueAnchors = new List<Vector2i>();
+            for (int i = 0; i < icons.Count; i++)
+            {
+                var ic = icons[i];
+                if (ic.Position == Vector2i.Zero || string.IsNullOrWhiteSpace(ic.Name))
+                    continue;
+                string nm = ic.Name;
+                if (nm.IndexOf("Checkpoint", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    nm.IndexOf("Waypoint", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    nm.IndexOf("Hideout", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    continue;
+                }
+                if (nm.IndexOf("Incursion", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    nm.IndexOf("Abyss", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    leagueAnchors.Add(ic.Position);
+                }
+            }
+
+            int bestTier = int.MaxValue;
+            float bestDist = float.MaxValue;
+
+            for (int i = 0; i < icons.Count; i++)
+            {
+                var ic = icons[i];
+                if (ic.Position == Vector2i.Zero || string.IsNullOrWhiteSpace(ic.Name))
+                    continue;
+
+                string nm = ic.Name.Trim();
+                if (nm.IndexOf("Checkpoint", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    nm.IndexOf("Waypoint", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    nm.IndexOf("Hideout", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    continue;
+                }
+
+                if (IsRecentlyUsedTransition(ic.Position, lastUsedTransitionPos, secondsSinceLastTransitionUse))
+                    continue;
+
+                bool isEntrance = nm.IndexOf("Entrance", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool isNamedSubZone =
+                    IsMatchingSubZoneEntranceCandidate(nm, string.Empty) ||
+                    (nm.IndexOf("Abyss", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                     nm.IndexOf("AbyssPit", StringComparison.OrdinalIgnoreCase) < 0 &&
+                     nm.IndexOf("AbyssChest", StringComparison.OrdinalIgnoreCase) < 0);
+
+                if (!isEntrance && !isNamedSubZone)
+                    continue;
+
+                bool nearLeagueAnchor = false;
+                if (isEntrance && leagueAnchors.Count > 0)
+                {
+                    for (int a = 0; a < leagueAnchors.Count; a++)
+                    {
+                        if (ic.Position.Distance(leagueAnchors[a]) <= 60f)
+                        {
+                            nearLeagueAnchor = true;
+                            break;
+                        }
+                    }
+                }
+
+                int tier = (isEntrance && nearLeagueAnchor) ? 0
+                    : isNamedSubZone ? 1
+                    : 2;
+
+                if (isPathReachable != null && !isPathReachable(ic.Position))
+                    continue;
+
+                float dist = selfPos.Distance(ic.Position);
+                if (tier < bestTier || (tier == bestTier && dist < bestDist))
+                {
+                    bestTier = tier;
+                    bestDist = dist;
+                    selectedPos = ic.Position;
+                }
+            }
+
+            return selectedPos != Vector2i.Zero;
+        }
+
+        public static bool ShouldExtendSubZoneWalkGrace(
+            float currentDistToEntrance,
+            float bestDistToEntrance,
+            long noProgressElapsedMs,
+            long maxNoProgressMs = 12_000L)
+        {
+            if (currentDistToEntrance <= 22f)
+                return false;
+            return currentDistToEntrance < bestDistToEntrance - 15f || noProgressElapsedMs < maxNoProgressMs;
         }
 
         public static bool ShouldTakeCombatZoneLeaderExit(
@@ -260,6 +741,24 @@ namespace ForbiddenRitesSuite.Bot
         public MessageResult Message(Message message) => MessageResult.Unprocessed;
         public Task<LogicResult> Logic(Logic logic) => Task.FromResult(LogicResult.Unprovided);
 
+        /// <summary>
+        /// Yields back to CombatTask when direct follow movement and intermediate stepping both fail
+        /// (e.g. leader died behind a boss forcefield / pillar and the mover blacklisted their corpse),
+        /// preventing PartyFollowTask from starving CombatTask during an active fight.
+        /// </summary>
+        public static bool ShouldYieldStalledFollowToCombat(
+            bool moved,
+            bool stepped,
+            bool hasEngageableHostileNearSelf,
+            bool leaderDead,
+            float dist,
+            int followMax)
+        {
+            if (moved || stepped)
+                return false;
+            return hasEngageableHostileNearSelf || (leaderDead && dist <= followMax);
+        }
+
         public async Task<bool> Run()
         {
             if (!BotManager.IsRunning || !LokiPoe.IsInGame || LokiPoe.Me == null || LokiPoe.Me.IsDead || !LokiPoe.ProcessHookManager.IsEnabled)
@@ -283,6 +782,18 @@ namespace ForbiddenRitesSuite.Bot
             {
                 IsWaitingForLeaderOrInvite = true;
                 return false;
+            }
+
+            // Close accidentally opened WorldUi / AtlasUi in non-town combat zones (e.g. clicking Doryani in Precursor Tower)
+            // so movement and dodge-roll are never blocked while following the leader.
+            if (LokiPoe.CurrentWorldArea != null && !LokiPoe.CurrentWorldArea.IsTown && !LokiPoe.CurrentWorldArea.IsHideoutArea &&
+                (LokiPoe.InGameState.AtlasUi.IsOpened || LokiPoe.InGameState.WorldUi.IsOpened))
+            {
+                Log.Warn("[PartyFollowTask] Closing stray AtlasUi/WorldUi in combat zone so follower movement is not blocked.");
+                await UiEscapeGuard.SafeCloseUiAsync(
+                    () => LokiPoe.InGameState.AtlasUi.IsOpened || LokiPoe.InGameState.WorldUi.IsOpened,
+                    250, 2, "PartyFollowTask.CloseCombatAtlasOrWorldUi");
+                return true;
             }
 
             // Yield while actively finishing town upgrades, quest rewards, vendor, or stash UIs
@@ -344,9 +855,23 @@ namespace ForbiddenRitesSuite.Bot
                 ResetZoneFollowState();
             }
 
+            if (!string.IsNullOrEmpty(_hideoutPortalPendingKey) &&
+                LokiPoe.CurrentWorldArea != null &&
+                !LokiPoe.CurrentWorldArea.IsHideoutArea &&
+                !LokiPoe.CurrentWorldArea.IsTown)
+            {
+                _hideoutPortalEnteredTargetMap = true;
+            }
+
             var leaderObj = FindLeaderObject(leaderName);
             if (sameZone || leaderObj != null)
             {
+                _sawLeaderSinceHideoutPortalEntry = true;
+                _hideoutPortalPendingKey = string.Empty;
+                _hideoutPortalBounceKey = string.Empty;
+                _hideoutPortalBounceCount = 0;
+                _hideoutPortalBounceSw.Reset();
+
                 bool inTownOrHideout = LokiPoe.CurrentWorldArea != null &&
                                        (LokiPoe.CurrentWorldArea.IsTown || LokiPoe.CurrentWorldArea.IsHideoutArea);
                 if (inTownOrHideout)
@@ -412,7 +937,31 @@ namespace ForbiddenRitesSuite.Bot
                 _missingLeaderSw.Reset();
 
                 float leaderHpPct = 100f;
-                try { leaderHpPct = leaderObj.HealthPercent; } catch { }
+                try
+                {
+                    if (leaderObj.IsDead)
+                    {
+                        leaderHpPct = 0f;
+                    }
+                    else
+                    {
+                        int curHp = leaderObj.Health;
+                        int maxHp = leaderObj.MaxHealth;
+                        int curEs = leaderObj.EnergyShield;
+                        int maxEs = leaderObj.EnergyShieldMax;
+                        long totalMax = (long)maxHp + maxEs;
+                        if (maxEs > 0 && totalMax > 0)
+                        {
+                            // Use combined HP+ES eHP% so Life-reserved ES builds don't permanently trigger Bodyguard snap at 29% HP
+                            leaderHpPct = 100f * (curHp + curEs) / totalMax;
+                        }
+                        else
+                        {
+                            leaderHpPct = leaderObj.HealthPercent;
+                        }
+                    }
+                }
+                catch { }
                 bool rareOrUniqueNearLeader = false;
                 try
                 {
@@ -486,9 +1035,13 @@ namespace ForbiddenRitesSuite.Bot
                     nearCoopLift,
                     hasHostileNearLeader,
                     hasEngageableHostileNearSelf);
+                bool leaderHealthy = leaderHpPct >= 75f;
+                // Don't drag a squishy follower inside FollowDistance (e.g. 24f) into explosions when the leader is healthy.
+                if (!nearCoopLift && leaderHealthy && followMax < settings.FollowDistance && (hasHostileNearLeader || rareOrUniqueNearLeader))
+                    followMax = settings.FollowDistance;
                 bool liftTightSnap = nearCoopLift && !hasNearbyHostiles;
-                bool aggroCornerSnap = hasHostileNearLeader && !hasEngageableHostileNearSelf && leaderHpPct > 0f;
-                bool dangerSnapActive = !liftTightSnap && (aggroCornerSnap || baseFollowMax < Math.Max(settings.FollowDistance, settings.FollowMinDistance + 4));
+                bool aggroCornerSnap = !leaderHealthy && hasHostileNearLeader && !hasEngageableHostileNearSelf && leaderHpPct > 0f;
+                bool dangerSnapActive = !liftTightSnap && !leaderHealthy && (aggroCornerSnap || baseFollowMax < Math.Max(settings.FollowDistance, settings.FollowMinDistance + 4));
                 _lastLeaderHealthPct = leaderHpPct > 0f ? leaderHpPct : _lastLeaderHealthPct;
 
                 if (dangerSnapActive && (!_dangerSnapLogSw.IsRunning || _dangerSnapLogSw.ElapsedMilliseconds >= 4000))
@@ -522,14 +1075,14 @@ namespace ForbiddenRitesSuite.Bot
                     }
                 }
 
-                if (dist <= followMax && !disconnectedFromLeader)
+                if (dist <= followMax && (!disconnectedFromLeader || (leaderHpPct <= 0f && hasEngageableHostileNearSelf)))
                 {
                     // Keep waiting flag set so LoopWatchdog does not fire false checkpoint respawns
                     // while the follower is parked beside an idle/stopped leader.
                     _farLeaderStallSw.Reset();
                     _farLeaderBestDist = float.MaxValue;
                     IsWaitingForLeaderOrInvite = true;
-                    return false; // Close enough — let CombatTask / LootTask run
+                    return false; // Close enough (or leader dead during active fight) — let CombatTask / LootTask run
                 }
 
                 // Track whether we are making progress closing distance to a far same-zone leader
@@ -652,6 +1205,16 @@ namespace ForbiddenRitesSuite.Bot
                                 Log.WarnFormat("[PartyFollowTask] Same-zone FastGoToZone fallback warning: {0}", ex.Message);
                             }
                         }
+                        if (ShouldYieldStalledFollowToCombat(moved, stepped, hasEngageableHostileNearSelf, leaderHpPct <= 0f, dist, followMax))
+                        {
+                            if (!_moveLogThrottleSw.IsRunning || _moveLogThrottleSw.ElapsedMilliseconds >= 4000)
+                            {
+                                _moveLogThrottleSw.Restart();
+                                Log.WarnFormat("[PartyFollowTask] Path to '{0}' stalled (dist={1:F1}, leaderHP={2:F0}%, engageableHostile={3}); yielding to CombatTask instead of starving the tick.",
+                                    leaderName, dist, leaderHpPct, hasEngageableHostileNearSelf);
+                            }
+                            return false;
+                        }
                         await Coroutine.Sleep(150);
                         return true;
                     }
@@ -704,25 +1267,80 @@ namespace ForbiddenRitesSuite.Bot
                 {
                     foreach (var p in LokiPoe.ObjectManager.GetObjectsByType<Portal>())
                     {
-                        if (p == null || !p.IsValid || !p.IsTargetable) continue;
+                        if (p == null) continue;
                         float dLeader = hasLastPos ? p.Position.Distance(_lastKnownLeaderPos) : float.MaxValue;
-                        float dSelf = p.Distance;
-                        if (ShouldTakeCombatZoneLeaderExit(false, hasLastPos, seenAgoSec, dLeader, dSelf, _crossZoneFastGoAttemptsInArea))
+                        if (TryScoreCombatZoneLeaderExitCandidate(
+                                CombatZoneExitKind.Portal,
+                                false,
+                                p.IsValid,
+                                p.IsTargetable,
+                                isExcludedEntityType: false,
+                                isRecentlyUsed: false,
+                                p.Name,
+                                p.Metadata,
+                                hasLastPos,
+                                seenAgoSec,
+                                dLeader,
+                                p.Distance,
+                                _crossZoneFastGoAttemptsInArea,
+                                out float score) &&
+                            score < bestScore)
                         {
-                            float score = hasLastPos ? dLeader : dSelf;
-                            if (score < bestScore) { bestScore = score; bestExit = p; }
+                            bestScore = score;
+                            bestExit = p;
                         }
                     }
                     foreach (var t in LokiPoe.ObjectManager.GetObjectsByType<AreaTransition>())
                     {
-                        if (t == null || !t.IsValid || !t.IsTargetable) continue;
-                        if (IsRecentlyUsedTransition(t.Position, _lastSubFloorTransPos, lastTransAge)) continue;
+                        if (t == null) continue;
+                        bool recentlyUsed = IsRecentlyUsedTransition(t.Position, _lastSubFloorTransPos, lastTransAge);
                         float dLeader = hasLastPos ? t.Position.Distance(_lastKnownLeaderPos) : float.MaxValue;
-                        float dSelf = t.Distance;
-                        if (ShouldTakeCombatZoneLeaderExit(false, hasLastPos, seenAgoSec, dLeader, dSelf, _crossZoneFastGoAttemptsInArea))
+                        if (TryScoreCombatZoneLeaderExitCandidate(
+                                CombatZoneExitKind.AreaTransition,
+                                false,
+                                t.IsValid,
+                                t.IsTargetable,
+                                isExcludedEntityType: false,
+                                recentlyUsed,
+                                t.Name,
+                                t.Metadata,
+                                hasLastPos,
+                                seenAgoSec,
+                                dLeader,
+                                t.Distance,
+                                _crossZoneFastGoAttemptsInArea,
+                                out float score) &&
+                            score < bestScore)
                         {
-                            float score = (hasLastPos ? dLeader : dSelf) + 2f;
-                            if (score < bestScore) { bestScore = score; bestExit = t; }
+                            bestScore = score;
+                            bestExit = t;
+                        }
+                    }
+                    foreach (var obj in LokiPoe.ObjectManager.Objects)
+                    {
+                        if (obj == null || obj is Portal || obj is AreaTransition) continue;
+                        bool isExcluded = obj is Monster || obj is Effect || obj is Npc || obj is WorldItem || obj is Player || obj is Chest;
+                        bool recentlyUsed = IsRecentlyUsedTransition(obj.Position, _lastSubFloorTransPos, lastTransAge);
+                        float dLeader = hasLastPos ? obj.Position.Distance(_lastKnownLeaderPos) : float.MaxValue;
+                        if (TryScoreCombatZoneLeaderExitCandidate(
+                                CombatZoneExitKind.NetworkObjectPortal,
+                                false,
+                                obj.IsValid,
+                                obj.IsTargetable,
+                                isExcluded,
+                                recentlyUsed,
+                                obj.Name,
+                                obj.Metadata,
+                                hasLastPos,
+                                seenAgoSec,
+                                dLeader,
+                                obj.Distance,
+                                _crossZoneFastGoAttemptsInArea,
+                                out float score) &&
+                            score < bestScore)
+                        {
+                            bestScore = score;
+                            bestExit = obj;
                         }
                     }
                 }
@@ -730,9 +1348,24 @@ namespace ForbiddenRitesSuite.Bot
 
                 if (bestExit != null)
                 {
-                    if (bestExit.Distance > 18f && PlayerMoverManager.Current != null)
+                    bool isNetworkObjPortal = !(bestExit is Portal) && !(bestExit is AreaTransition);
+                    float interactDist = isNetworkObjPortal ? 22f : 18f;
+                    if (bestExit.Distance > interactDist && PlayerMoverManager.Current != null)
                     {
-                        PlayerMoverManager.Current.MoveTowards(bestExit.Position);
+                        var walkPos = DreamPoeBot.Loki.Bot.Pathfinding.ExilePather.IsWalkable(bestExit.Position)
+                            ? bestExit.Position
+                            : DreamPoeBot.Loki.Bot.Pathfinding.ExilePather.FastWalkablePositionFor(bestExit.Position, 25, true);
+                        if (walkPos == DreamPoeBot.Common.Vector2i.Zero)
+                            walkPos = bestExit.Position;
+                        if (bestExit.Distance < _subZoneApproachBestDist - 15f || _subZoneApproachTargetPos != bestExit.Position)
+                        {
+                            _subZoneApproachTargetPos = bestExit.Position;
+                            _subZoneApproachBestDist = bestExit.Distance;
+                            _subZoneApproachProgressSw.Restart();
+                            if (_leaderAwayInMapSw.IsRunning)
+                                _leaderAwayInMapSw.Restart();
+                        }
+                        PlayerMoverManager.Current.MoveTowards(walkPos);
                         if (!_moveLogThrottleSw.IsRunning || _moveLogThrottleSw.ElapsedMilliseconds >= 3000)
                         {
                             _moveLogThrottleSw.Restart();
@@ -743,16 +1376,189 @@ namespace ForbiddenRitesSuite.Bot
                         return true;
                     }
 
-                    if (bestExit is AreaTransition)
+                    // Bounce guard: only suppress actual A <-> B ping-pong bounces, NOT legitimate one-way sub-zone chains
+                    // (e.g. Map -> Vaal Ruins -> Atziri's Temple -> Vaal Ruins -> Map).
+                    uint curHash = LokiPoe.LocalData.AreaHash;
+                    bool exitIsSubZone = IsMatchingSubZoneEntranceCandidate(bestExit.Name, bestExit.Metadata) ||
+                                         string.Equals(LokiPoe.CurrentWorldArea?.Id, "IncursionTemple", StringComparison.OrdinalIgnoreCase);
+                    if (_combatExitBounceSw.IsRunning &&
+                        ShouldSuppressCombatZoneExitForBounce(
+                            curHash,
+                            _combatExitPrevAreaHash,
+                            _combatExitBounceCount,
+                            _combatExitBounceSw.Elapsed.TotalSeconds,
+                            exitIsSubZone))
                     {
-                        _lastSubFloorTransPos = bestExit.Position;
-                        _lastSubFloorTransPosSw.Restart();
+                        Log.WarnFormat("[PartyFollowTask] Combat-zone exit bounce detected (AreaHash=0x{0:X}, bounces={1}) — suppressing transition '{2}' and using FastGoToZone/TownPortal instead.",
+                            curHash, _combatExitBounceCount, bestExit.Name);
+                        bestExit = null;
                     }
-                    Log.InfoFormat("[PartyFollowTask] Leader '{0}' left combat zone — taking exit '{1}' to follow.",
-                        leaderName, bestExit.Name);
-                    await Coroutines.InteractWith(bestExit, false);
-                    await Coroutine.Sleep(900);
-                    return true;
+                    else if (!_combatExitBounceSw.IsRunning || _combatExitBounceSw.Elapsed.TotalSeconds >= 25.0)
+                    {
+                        _combatExitBounceCount = 0;
+                    }
+
+                    if (bestExit != null)
+                    {
+                        _combatExitPrevAreaHash = _combatExitFromAreaHash;
+                        _combatExitFromAreaHash = curHash;
+                        _combatExitBounceCount++;
+                        _combatExitBounceSw.Restart();
+
+                        if (bestExit is AreaTransition)
+                        {
+                            _lastSubFloorTransPos = bestExit.Position;
+                            _lastSubFloorTransPosSw.Restart();
+                        }
+                        Log.InfoFormat("[PartyFollowTask] Leader '{0}' left combat zone — taking exit '{1}' (Type={2}) to follow.",
+                            leaderName, bestExit.Name, bestExit.GetType().Name);
+                        if (await ZoneExplorerTask.TryConfirmIncursionTempleLeaveDialogIfOpenAsync(curHash, "PartyFollowTask"))
+                            return true;
+                        await Coroutines.FinishCurrentAction(true);
+                        await Coroutines.InteractWith(bestExit, false);
+                        for (int w = 0; w < 6; w++)
+                        {
+                            await Coroutine.Sleep(150);
+                            if (await ZoneExplorerTask.TryConfirmIncursionTempleLeaveDialogIfOpenAsync(curHash, "PartyFollowTask"))
+                            {
+                                if (!LokiPoe.IsInGame || LokiPoe.StateManager.IsAreaLoadingStateActive || LokiPoe.LocalData.AreaHash != curHash)
+                                {
+                                    if (isNetworkObjPortal)
+                                    {
+                                        _lastSubFloorTransPos = bestExit.Position;
+                                        _lastSubFloorTransPosSw.Restart();
+                                    }
+                                    break;
+                                }
+                            }
+                            if (!LokiPoe.IsInGame || LokiPoe.StateManager.IsAreaLoadingStateActive || LokiPoe.LocalData.AreaHash != curHash)
+                            {
+                                if (isNetworkObjPortal)
+                                {
+                                    _lastSubFloorTransPos = bestExit.Position;
+                                    _lastSubFloorTransPosSw.Restart();
+                                }
+                                break;
+                            }
+                        }
+                        return true;
+                    }
+                }
+                else if (PlayerMoverManager.Current != null)
+                {
+                    // 3a-bis. When the sub-zone entrance is outside ObjectManager bubble (>260f), locate it via MinimapIcons or cross-slot LeaderSubZoneAnchor.
+                    Vector2i selfPos = LokiPoe.MyPosition;
+                    Vector2i subZoneDest = Vector2i.Zero;
+                    string subZoneSource = null;
+
+                    try
+                    {
+                        var rawIcons = LokiPoe.InstanceInfo.MinimapIcons;
+                        if (rawIcons != null && rawIcons.Count > 0)
+                        {
+                            var iconInfos = new List<SubZoneMinimapIconInfo>(rawIcons.Count);
+                            foreach (var mi in rawIcons)
+                            {
+                                if (mi?.MinimapIcon == null || mi.LastSeenPosition == Vector2i.Zero)
+                                    continue;
+                                iconInfos.Add(new SubZoneMinimapIconInfo
+                                {
+                                    Name = mi.MinimapIcon.Name ?? string.Empty,
+                                    Position = mi.LastSeenPosition
+                                });
+                            }
+
+                            if (TrySelectSubZoneEntranceIconPosition(
+                                    iconInfos,
+                                    selfPos,
+                                    _lastSubFloorTransPos,
+                                    lastTransAge,
+                                    out Vector2i iconTarget,
+                                    pos =>
+                                    {
+                                        if (_failedSubZoneApproachTargets.Any(f => f.Distance(pos) <= 40f))
+                                            return false;
+                                        var wp = DreamPoeBot.Loki.Bot.Pathfinding.ExilePather.IsWalkable(pos)
+                                            ? pos
+                                            : DreamPoeBot.Loki.Bot.Pathfinding.ExilePather.FastWalkablePositionFor(pos, 25, true);
+                                        return wp != Vector2i.Zero &&
+                                               DreamPoeBot.Loki.Bot.Pathfinding.ExilePather.PathExistsBetween(selfPos, wp);
+                                    }))
+                            {
+                                subZoneDest = iconTarget;
+                                subZoneSource = "MinimapIcon";
+                            }
+                        }
+                    }
+                    catch { }
+
+                    if (subZoneDest == Vector2i.Zero &&
+                        TryLoadLeaderSubZoneAnchor(leaderName, curAreaHash, out Vector2i anchorTarget, out string anchorName) &&
+                        !IsRecentlyUsedTransition(anchorTarget, _lastSubFloorTransPos, lastTransAge) &&
+                        !_failedSubZoneApproachTargets.Any(f => f.Distance(anchorTarget) <= 40f))
+                    {
+                        try
+                        {
+                            var wp = DreamPoeBot.Loki.Bot.Pathfinding.ExilePather.IsWalkable(anchorTarget)
+                                ? anchorTarget
+                                : DreamPoeBot.Loki.Bot.Pathfinding.ExilePather.FastWalkablePositionFor(anchorTarget, 25, true);
+                            if (wp != Vector2i.Zero &&
+                                DreamPoeBot.Loki.Bot.Pathfinding.ExilePather.PathExistsBetween(selfPos, wp))
+                            {
+                                subZoneDest = anchorTarget;
+                                subZoneSource = string.IsNullOrEmpty(anchorName) ? "LeaderAnchor" : $"LeaderAnchor:{anchorName}";
+                            }
+                        }
+                        catch { }
+                    }
+
+                    if (subZoneDest != Vector2i.Zero)
+                    {
+                        float curDist = selfPos.Distance(subZoneDest);
+                        if (_subZoneApproachTargetPos == Vector2i.Zero || _subZoneApproachTargetPos.Distance(subZoneDest) > 40f)
+                        {
+                            _subZoneApproachTargetPos = subZoneDest;
+                            _subZoneApproachBestDist = curDist;
+                            _subZoneApproachProgressSw.Restart();
+                        }
+                        else if (curDist < _subZoneApproachBestDist - 15f)
+                        {
+                            _subZoneApproachBestDist = curDist;
+                            _subZoneApproachProgressSw.Restart();
+                            if (_leaderAwayInMapSw.IsRunning)
+                                _leaderAwayInMapSw.Restart();
+                        }
+
+                        long noProgressMs = _subZoneApproachProgressSw.IsRunning ? _subZoneApproachProgressSw.ElapsedMilliseconds : 0;
+                        if (ShouldExtendSubZoneWalkGrace(curDist, _subZoneApproachBestDist, noProgressMs))
+                        {
+                            if (_leaderAwayInMapSw.IsRunning)
+                                _leaderAwayInMapSw.Restart();
+                            var walkDest = DreamPoeBot.Loki.Bot.Pathfinding.ExilePather.IsWalkable(subZoneDest)
+                                ? subZoneDest
+                                : DreamPoeBot.Loki.Bot.Pathfinding.ExilePather.FastWalkablePositionFor(subZoneDest, 25, true);
+                            if (walkDest == Vector2i.Zero)
+                                walkDest = subZoneDest;
+
+                            if (PlayerMoverManager.Current.MoveTowards(walkDest))
+                            {
+                                if (!_moveLogThrottleSw.IsRunning || _moveLogThrottleSw.ElapsedMilliseconds >= 3000)
+                                {
+                                    _moveLogThrottleSw.Restart();
+                                    Log.InfoFormat("[PartyFollowTask] Walking toward distant sub-zone entrance @ {0} (dist={1:F0}, source={2}) to follow '{3}'.",
+                                        subZoneDest, curDist, subZoneSource, leaderName);
+                                }
+                                await Coroutine.Sleep(150);
+                                return true;
+                            }
+                        }
+                        else if (curDist > 22f && noProgressMs >= 12_000)
+                        {
+                            _failedSubZoneApproachTargets.Add(subZoneDest);
+                            _subZoneApproachTargetPos = Vector2i.Zero;
+                            _subZoneApproachProgressSw.Reset();
+                        }
+                    }
                 }
 
                 // 3b. If FastGoToZone failed >= 3 times from this combat zone without changing AreaHash,
@@ -776,7 +1582,7 @@ namespace ForbiddenRitesSuite.Bot
                         {
                             var portalSkill = LokiPoe.InGameState.SkillBarHud.Skills?
                                 .FirstOrDefault(s => s != null && string.Equals(s.InternalId, "BasicTownPortal", StringComparison.OrdinalIgnoreCase));
-                            if (portalSkill != null)
+                            if (portalSkill != null && portalSkill.Slot >= 0)
                             {
                                 LokiPoe.ProcessHookManager.ClearAllKeyStates();
                                 var useRes = LokiPoe.InGameState.SkillBarHud.Use(portalSkill.Slot, false, false);
@@ -794,6 +1600,11 @@ namespace ForbiddenRitesSuite.Bot
                                     return true;
                                 }
                             }
+                            else if (portalSkill != null)
+                            {
+                                Log.DebugFormat("[PartyFollowTask] FastGoToZone stalled {0}x in combat zone — BasicTownPortal is not bound to a skill bar slot (slot={1}); skipping InvalidSlot cast.",
+                                    _crossZoneFastGoAttemptsInArea, portalSkill.Slot);
+                            }
                         }
                         catch (Exception ex)
                         {
@@ -803,42 +1614,129 @@ namespace ForbiddenRitesSuite.Bot
                 }
             }
 
-            if (_zoneSyncThrottleSw.IsRunning && _zoneSyncThrottleSw.ElapsedMilliseconds < 3500)
-                return false;
+            // Opsec/anti-spam backoff: never hammer FastGoToZone every 3.5s when it keeps returning None
+            long fastGoCooldownMs = _crossZoneFastGoAttemptsInArea >= 3 ? 25000 : (_crossZoneFastGoAttemptsInArea >= 1 ? 10000 : 3500);
 
             bool isHideout = LokiPoe.CurrentWorldArea != null && LokiPoe.CurrentWorldArea.IsHideoutArea;
             bool isTown = LokiPoe.CurrentWorldArea != null && LokiPoe.CurrentWorldArea.IsTown;
-            if (ShouldUsePortalBeforeFastGoToZone(isHideout, isTown, _crossZoneFastGoAttemptsInArea) &&
-                (!_portalThrottleSw.IsRunning || _portalThrottleSw.ElapsedMilliseconds >= 4000))
+            if (isHideout && !string.IsNullOrEmpty(_hideoutPortalPendingKey))
             {
+                if (ShouldRecordHideoutMapBounce(_hideoutPortalEnteredTargetMap, !_sawLeaderSinceHideoutPortalEntry))
+                {
+                    if (string.Equals(_hideoutPortalBounceKey, _hideoutPortalPendingKey, StringComparison.OrdinalIgnoreCase))
+                        _hideoutPortalBounceCount++;
+                    else
+                    {
+                        _hideoutPortalBounceKey = _hideoutPortalPendingKey;
+                        _hideoutPortalBounceCount = 1;
+                    }
+                    _hideoutPortalBounceSw.Restart();
+                    Log.WarnFormat("[PartyFollowTask] Bounced back to Hideout from '{0}' without locating leader '{1}' (bounce #{2}) — pausing Hideout->Map portal re-entry to prevent portal burn.",
+                        _hideoutPortalBounceKey, leaderName, _hideoutPortalBounceCount);
+                }
+                _hideoutPortalPendingKey = string.Empty;
+                _hideoutPortalEnteredTargetMap = false;
+            }
+
+            if (ShouldUsePortalBeforeFastGoToZone(isHideout, isTown, _crossZoneFastGoAttemptsInArea) &&
+                (!_portalThrottleSw.IsRunning || _portalThrottleSw.ElapsedMilliseconds >= 3500))
+            {
+                // Full network-bubble radius (260f): covers Ziggurat Refuge and Labyrinth Hideout spawn -> Map Device portals!
+                // Prefer portals explicitly owned by the leader ('Portal to <Map> - <LeaderName>').
                 var portal = LokiPoe.ObjectManager.GetObjectsByType<Portal>()
-                    .Where(p => p != null && p.IsValid && p.IsTargetable && p.Distance <= 55f)
-                    .OrderBy(p => p.Distance)
+                    .Where(p => p != null && p.IsValid && p.IsTargetable && p.Distance <= 260f)
+                    .OrderByDescending(p => !string.IsNullOrEmpty(p.Name) &&
+                                            p.Name.IndexOf(leaderName, StringComparison.OrdinalIgnoreCase) >= 0)
+                    .ThenBy(p => p.Distance)
                     .FirstOrDefault();
 
                 if (portal != null)
                 {
-                    _portalThrottleSw.Restart();
+                    string candidatePortalKey = NormalizeHideoutPortalKey(portal.Name);
+                    if (isHideout && ShouldSuppressHideoutPortalReentry(
+                            candidatePortalKey,
+                            _hideoutPortalBounceKey,
+                            _hideoutPortalBounceCount,
+                            _hideoutPortalBounceSw.ElapsedMilliseconds))
+                    {
+                        if (!_zoneSyncThrottleSw.IsRunning || _zoneSyncThrottleSw.ElapsedMilliseconds >= 10000)
+                        {
+                            _zoneSyncThrottleSw.Restart();
+                            Log.InfoFormat("[PartyFollowTask] Holding in Hideout — skipping re-entry into '{0}' (bounce #{1}, elapsed={2:F0}s) while leader '{3}' is in an unreachable sub-zone/temple.",
+                                candidatePortalKey, _hideoutPortalBounceCount, _hideoutPortalBounceSw.Elapsed.TotalSeconds, leaderName);
+                        }
+                        return false;
+                    }
+
                     if (portal.Distance > 16f && PlayerMoverManager.Current != null)
                     {
                         PlayerMoverManager.Current.MoveTowards(portal.Position);
+                        if (!_moveLogThrottleSw.IsRunning || _moveLogThrottleSw.ElapsedMilliseconds >= 3000)
+                        {
+                            _moveLogThrottleSw.Restart();
+                            Log.InfoFormat("[PartyFollowTask] Leader '{0}' in another zone — moving to portal '{1}' (dist={2:F1}).",
+                                leaderName, portal.Name, portal.Distance);
+                        }
                         await Coroutine.Sleep(150);
                         return true;
                     }
+                    _portalThrottleSw.Restart();
+                    if (isHideout)
+                    {
+                        _hideoutPortalPendingKey = candidatePortalKey;
+                        _hideoutPortalEnteredTargetMap = false;
+                        _sawLeaderSinceHideoutPortalEntry = false;
+                    }
                     // Staggered portal-entry jitter (600-2400 ms) so multiple followers don't click simultaneously
                     await Coroutine.Sleep(_jitterRng.Next(600, 2400));
+                    Log.InfoFormat("[PartyFollowTask] Entering portal '{0}' to join leader '{1}'.", portal.Name, leaderName);
                     await Coroutines.InteractWith(portal, false);
                     await Coroutine.Sleep(900);
                     return true;
                 }
             }
 
+            // Skip PartyHud.FastGoToZone from inside an Endgame Map for the first 25s so sub-zone portals (e.g. Abyssal Depths)
+            // don't cause an instant Hideout bounce loop. If the leader is still in another zone after 25s (e.g. finished the map
+            // and opened a new map while follower was stranded), allow FastGoToZone with backoff to rejoin!
+            if (LokiPoe.CurrentWorldArea != null &&
+                !LokiPoe.CurrentWorldArea.IsTown &&
+                !LokiPoe.CurrentWorldArea.IsHideoutArea &&
+                LokiPoe.CurrentWorldArea.IsMap)
+            {
+                if (!_leaderAwayInMapSw.IsRunning)
+                    _leaderAwayInMapSw.Restart();
+
+                if (_leaderAwayInMapSw.ElapsedMilliseconds < 25000)
+                {
+                    if (!_zoneSyncThrottleSw.IsRunning || _zoneSyncThrottleSw.ElapsedMilliseconds >= 10000)
+                    {
+                        _zoneSyncThrottleSw.Restart();
+                        Log.InfoFormat("[PartyFollowTask] In Endgame Map '{0}' — skipping FastGoToZone('{1}') to prevent Hideout bounce loop ({2:F0}s/25s grace for sub-zone portal or leader return).",
+                            LokiPoe.CurrentWorldArea.Name, leaderName, _leaderAwayInMapSw.ElapsedMilliseconds / 1000.0);
+                    }
+                    return false;
+                }
+
+                // Grace period expired — leader left this map for Hideout or another map; proceed to FastGoToZone with backoff below.
+                Log.InfoFormat("[PartyFollowTask] Leader '{0}' away from Endgame Map '{1}' for {2:F0}s — attempting FastGoToZone to rejoin.",
+                    leaderName, LokiPoe.CurrentWorldArea.Name, _leaderAwayInMapSw.ElapsedMilliseconds / 1000.0);
+            }
+            else
+            {
+                _leaderAwayInMapSw.Reset();
+            }
+
+            if (_zoneSyncThrottleSw.IsRunning && _zoneSyncThrottleSw.ElapsedMilliseconds < fastGoCooldownMs)
+                return false;
+
             _zoneSyncThrottleSw.Restart();
             _crossZoneFastGoAttemptsInArea++;
             try
             {
                 var res = LokiPoe.InGameState.PartyHud.FastGoToZone(leaderName);
-                Log.InfoFormat("[PartyFollowTask] Leader '{0}' in another zone — FastGoToZone returned {1}.", leaderName, res);
+                Log.InfoFormat("[PartyFollowTask] Leader '{0}' in another zone — FastGoToZone returned {1} (attempt {2}, next retry {3}s).",
+                    leaderName, res, _crossZoneFastGoAttemptsInArea, fastGoCooldownMs / 1000);
                 await Coroutine.Sleep(1200);
                 return true;
             }

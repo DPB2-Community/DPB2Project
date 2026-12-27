@@ -1,0 +1,506 @@
+# ==============================================================================
+# Path of Exile 2 (1.0.0+) — Shared_Lich_Squire_Meta_1_0.filter
+# Single Unified Filter for BOTH Bots + Meta/Tradeable Economy
+#
+#   1. Shared Economy & Crafting (Currency, Omens, Idols, Preserved Bones,
+#      Liquid Emotions, Essences, Runes, Pinnacle Keys, Waystones, Tablets)
+#   2. Bot 1 — Witch ED Lich (non-CI Eternal Life + Atziri's Disdain + ES/Spell)
+#   3. Bot 2 — Squirechair Player (Armour + Str + Aura + Sceptre + Shield)
+#   4. Squire Companion (Sinister/Bolting Quarterstaff 3-socket, 2-socket Gloves,
+#      Jewels, Duality, Crown of Eyes, Irongrasp)
+#   5. Meta / Tradeable Bases (Breach/Gold/Lazuli T5/Stellar/Heavy/Utility,
+#      ilvl 81+ meta weapons/armour, high-socket salvage & craft bases)
+#
+# Color Legend:
+#   Red/White / Orange : Jackpot Currency, High-Tier Craft Mats & Meta Uniques
+#   Purple / Blue      : Bot 1 (Witch ED Lich — ES / Wand / Focus / Staff)
+#   Crimson / Amber    : Bot 2 (Squirechair Player — Armour / Shield / Sceptre)
+#   Bright Magenta     : Squire Companion (Sinister/Bolting QStaff, 3-Socket, Gloves)
+#   Gold / Yellow      : Meta/Tradeable Bases, Jewellery, Charms & Exotic Drops
+#   Cyan               : Skill / Support / Spirit Gems
+#
+# Notes:
+#   - Font sizes strictly capped at 28-38 to prevent DPB2 ground-label occlusion.
+#   - Bounty II is removed in PoE2 1.0.0 and omitted from all Show rules.
+#   - Unid Tier 5 Lazuli Rings are intentionally KEPT visible (avoid Fub trap).
+#   - All Rarity = Unique stay visible so Poe2LootTriageEngine RenderArt decides.
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 1. QUEST ITEMS, PINNACLE KEYS, TRIAL KEYS, LOGBOOKS, SPLINTERS & RELICS
+# ------------------------------------------------------------------------------
+Show
+    Class "Quest" "Instance Local Items" "Inscribed Ultimatum"
+    SetFontSize 36
+    SetTextColor 74 230 58 255
+    SetBorderColor 74 230 58 255
+    SetBackgroundColor 0 40 0 245
+    PlayAlertSound 2 300
+    PlayEffect Green
+    MinimapIcon 0 Green Pentagon
+
+Show
+    BaseType "Barya" "Inscribed Ultimatum" "Relic" "Crisis Fragment" "Breachstone" "Simulacrum" "Audience with the King" "Call of the Shadows" "Arbiter's Ignition" "Cowardly Fate" "Deadly Fate" "Victorious Fate" "Expedition Logbook" "Reliquary Key" "Cryptic Key" "Splinter"
+    SetFontSize 36
+    SetTextColor 180 96 255 255
+    SetBorderColor 180 96 255 255
+    SetBackgroundColor 35 10 60 245
+    PlayAlertSound 2 300
+    PlayEffect Purple
+    MinimapIcon 0 Purple Diamond
+
+# ------------------------------------------------------------------------------
+# 2. PRIORITY GEMS (WITCH LICH + SQUIRE + UNCUT SPIRIT / HIGH-ILVL GEMS)
+# ------------------------------------------------------------------------------
+Show
+    BaseType "Soul Extraction" "Profane Ritual" "Convalescence" "Decay" "Decaying Hex" "Summon Squire" "Whirling Assault" "Engage" "Freezing Mark" "War Banner" "Kalguuran Standard" "Maraketh Standard" "Holyflame Link" "Enduring Legacy" "Heart of Ice" "Overwhelming Presence" "Eviscerate" "Blasphemy"
+    SetFontSize 38
+    SetTextColor 255 215 0 255
+    SetBorderColor 255 215 0 255
+    SetBackgroundColor 60 35 0 245
+    PlayAlertSound 1 300
+    PlayEffect Yellow
+    MinimapIcon 0 Yellow Star
+
+Show
+    BaseType "Uncut Spirit Gem" "Spirit Gem"
+    SetFontSize 38
+    SetTextColor 255 215 0 255
+    SetBorderColor 255 215 0 255
+    SetBackgroundColor 60 40 0 245
+    PlayAlertSound 1 300
+    PlayEffect Yellow
+    MinimapIcon 0 Yellow Star
+
+Show
+    BaseType "Uncut Skill Gem" "Uncut Support Gem"
+    ItemLevel >= 75
+    SetFontSize 35
+    SetTextColor 30 220 220 255
+    SetBorderColor 30 220 220 255
+    SetBackgroundColor 0 35 45 240
+    PlayAlertSound 2 300
+    PlayEffect Cyan
+    MinimapIcon 1 Cyan Triangle
+
+Show
+    BaseType "Uncut Skill Gem" "Uncut Support Gem" "Skill Gem" "Support Gem"
+    SetFontSize 31
+    SetTextColor 30 200 200 240
+    SetBorderColor 30 180 180 220
+    SetBackgroundColor 0 25 35 225
+
+# ------------------------------------------------------------------------------
+# 3. CURRENCY, OMENS, IDOLS, PRESERVED BONES, LIQUID EMOTIONS & ESSENCES
+# ------------------------------------------------------------------------------
+Show
+    BaseType "Mirror of Kalandra" "Divine Orb" "Perfect Jeweller's Orb" "Greater Jeweller's Orb" "Hinekora's Lock" "Fracturing Orb"
+    SetFontSize 38
+    SetTextColor 255 0 0 255
+    SetBorderColor 255 0 0 255
+    SetBackgroundColor 255 255 255 255
+    PlayAlertSound 6 300
+    PlayEffect Red
+    MinimapIcon 0 Red Star
+
+Show
+    BaseType "Exalted Orb" "Chaos Orb" "Orb of Annulment" "Orb of Chance" "Gemcutter's Prism" "Vaal Orb" "Orb of Alchemy" "Regal Orb" "Artificer's Orb" "Glassblower's Bauble" "Arcanist's Etcher"
+    SetFontSize 36
+    SetTextColor 255 170 0 255
+    SetBorderColor 255 170 0 255
+    SetBackgroundColor 45 25 0 240
+    PlayAlertSound 2 300
+    PlayEffect Orange
+    MinimapIcon 1 Orange Circle
+
+# High-value Squire + Lich crafting currencies, runes, idols & bones
+Show
+    BaseType "Rune of Liberation" "Body Rune" "Greatwolf" "Greater Robust Rune" "Boar Idol" "Bear Idol" "Ulaman's Gaze" "Idol of the" "Incurable Hide" "Mystic Alloy" "Passion of Aldur" "Bloodvial" "Mark of Silas" "Preserved Collarbone" "Preserved Jawbone" "Preserved Cranium" "Preserved Vertebrae" "Preserved Rib" "Ancient Jawbone" "Potent Liquid" "Liquid" "Essence of the Breach" "Essence of Command" "Essence of the Infinite" "Essence of Battle" "Greater Essence" "Perfect Essence" "Soul Core" "Exotic Coinage" "Black Scythe" "Broken Circle" "Order Artifact" "Sun Artifact"
+    SetFontSize 35
+    SetTextColor 255 210 90 255
+    SetBorderColor 255 170 0 255
+    SetBackgroundColor 40 25 5 245
+    PlayAlertSound 2 300
+    PlayEffect Orange
+    MinimapIcon 1 Orange Circle
+
+Show
+    Class "Omen" "Socketable"
+    SetFontSize 33
+    SetTextColor 235 200 135 255
+    SetBorderColor 220 185 120 245
+    SetBackgroundColor 30 22 12 235
+    MinimapIcon 2 Yellow Circle
+
+Show
+    Class "Stackable Currency"
+    BaseType "Lesser Jeweller's Orb" "Essence of" "Catalyst" "Shard" "Tablet" "Idol" "Jawbone" "Cranium" "Collarbone" "Ancient Rib"
+    SetFontSize 31
+    SetTextColor 210 180 120 255
+    SetBorderColor 180 150 95 230
+    SetBackgroundColor 20 16 12 225
+
+Show
+    BaseType "Scroll of Wisdom" "Orb of Transmutation" "Orb of Augmentation" "Scrap" "Whetstone"
+    AreaLevel <= 65
+    SetFontSize 29
+    SetTextColor 180 160 120 225
+    SetBorderColor 110 95 70 190
+    SetBackgroundColor 15 12 10 200
+
+Show
+    BaseType "Scroll of Wisdom" "Orb of Transmutation" "Orb of Augmentation" "Scrap" "Whetstone"
+    SetFontSize 28
+    SetTextColor 160 140 100 195
+    SetBorderColor 90 80 60 165
+    SetBackgroundColor 15 12 10 175
+
+# Catch-all: never hide new PoE2 1.0+ currencies, omens, or socketables
+Show
+    Class "Stackable Currency" "Socketable" "Omen"
+    SetFontSize 30
+    SetTextColor 210 180 120 255
+    SetBorderColor 170 145 95 225
+    SetBackgroundColor 20 16 12 220
+
+# ------------------------------------------------------------------------------
+# 4. GOLD (ALWAYS SHOW FOR VENDOR RESPECS, GAMBLING & FAUSTUS)
+# ------------------------------------------------------------------------------
+Show
+    BaseType "Gold"
+    SetFontSize 28
+    SetTextColor 255 215 100 220
+    SetBorderColor 110 90 35 185
+    SetBackgroundColor 18 16 10 185
+
+# ------------------------------------------------------------------------------
+# 5. CHARMS (6 CHARM SLOTS — GOLDEN CHARM, UNIQUE CHARMS & UTILITY CHARMS)
+# ------------------------------------------------------------------------------
+Show
+    Class "Charm"
+    Rarity = Unique
+    SetFontSize 37
+    SetTextColor 255 150 60 255
+    SetBorderColor 255 150 60 255
+    SetBackgroundColor 60 20 5 250
+    PlayAlertSound 3 300
+    PlayEffect Brown
+    MinimapIcon 0 Brown Star
+
+Show
+    BaseType "Golden Charm"
+    SetFontSize 36
+    SetTextColor 255 215 0 255
+    SetBorderColor 255 215 0 255
+    SetBackgroundColor 45 30 0 245
+    PlayAlertSound 2 300
+    PlayEffect Yellow
+    MinimapIcon 1 Yellow Diamond
+
+Show
+    Class "Charm"
+    BaseType "Antidote Charm" "Thawing Charm" "Grounding Charm" "Staunching Charm" "Stone Charm"
+    Rarity >= Magic
+    SetFontSize 30
+    SetTextColor 160 220 255 240
+    SetBorderColor 130 190 230 220
+    SetBackgroundColor 15 28 40 220
+
+# ------------------------------------------------------------------------------
+# 6. UNIQUES (HIGH-PRIORITY TARGETS + ALL UNIQUES FOR RENDERART TRIAGE)
+#    Witch: Gold Circlet (Atziri's Disdain), Feathered Sandals (Windscream),
+#           Pilgrim Vestments (Enfolding Dawn)
+#    Squire: Lavish Crown (Hallowed Monarch), Iron Cuirass (Fallen Formation /
+#            Edyrn's Tusks), Sanctuary Sword (Greentusk), Vampiric Longsword (Agnar),
+#            Featherweight Boots (Seven-League Step), Spired Greathelm (Thrillsteel),
+#            Stellar Amulet (Astramentis), Heavy Belt (Mageblood), Utility Belt
+#    Companion / Meta: Duality base, Crown of Eyes, Irongrasp
+# ------------------------------------------------------------------------------
+Show
+    Rarity = Unique
+    BaseType == "Gold Circlet" "Feathered Sandals" "Pilgrim Vestments" "Lavish Crown" "Iron Cuirass" "Sanctuary Sword" "Vampiric Longsword" "Featherweight Boots" "Spired Greathelm" "Stellar Amulet" "Heavy Belt" "Utility Belt" "Wide Belt" "Amethyst Ring" "Gold Ring"
+    SetFontSize 38
+    SetTextColor 255 150 60 255
+    SetBorderColor 255 215 0 255
+    SetBackgroundColor 65 20 5 250
+    PlayAlertSound 3 300
+    PlayEffect Brown
+    MinimapIcon 0 Brown Star
+
+Show
+    Rarity = Unique
+    SetFontSize 35
+    SetTextColor 175 96 37 255
+    SetBorderColor 175 96 37 255
+    SetBackgroundColor 40 15 5 245
+    PlayAlertSound 3 300
+    PlayEffect Brown
+    MinimapIcon 0 Brown Star
+
+# ------------------------------------------------------------------------------
+# 7. WAYSTONES, TABLETS & ALL JEWELS (RUBY / EMERALD / SAPPHIRE FOR SQUIRE!)
+# ------------------------------------------------------------------------------
+Show
+    Class "Waystone" "Map Fragments" "Tablet" "Jewel"
+    SetFontSize 35
+    SetTextColor 255 255 255 255
+    SetBorderColor 220 220 255 255
+    SetBackgroundColor 25 25 60 245
+    PlayEffect White
+    MinimapIcon 1 White Square
+
+# ------------------------------------------------------------------------------
+# 8. HIGH-VALUE EXOTIC, BREACH, CHANCE & CRAFT BASES (ALWAYS KEEP!)
+# ------------------------------------------------------------------------------
+Show
+    BaseType "Abyssal Signet" "Breach Ring" "Distorted Amulet" "Dusk Amulet" "Dusk Ring" "Gloam Amulet" "Gloam Ring" "Pearlescent Amulet" "Penumbra Amulet" "Penumbra Ring" "Tenebrous Amulet" "Tenebrous Ring" "Two-Stone Ring" "Grasping Mail" "Sacrificial Regalia" "Runemastered" "Runeforged"
+    SetFontSize 36
+    SetTextColor 255 215 0 255
+    SetBorderColor 255 120 0 255
+    SetBackgroundColor 50 22 10 245
+    PlayAlertSound 2 300
+    PlayEffect Orange
+    MinimapIcon 1 Orange Diamond
+
+# Gold Amulet ilvl 82+ (Squire T1 Rarity PREFIX fracture base!)
+Show
+    BaseType == "Gold Amulet"
+    ItemLevel >= 82
+    SetFontSize 36
+    SetTextColor 255 230 90 255
+    SetBorderColor 255 215 0 255
+    SetBackgroundColor 55 38 5 245
+    PlayEffect Yellow
+    MinimapIcon 1 Yellow Diamond
+
+# Never hide Lazuli Ring (avoids Fub filter trap hiding unid Tier 5!)
+Show
+    BaseType == "Lazuli Ring"
+    Rarity = Rare
+    SetFontSize 34
+    SetTextColor 255 230 100 255
+    SetBorderColor 255 200 60 255
+    SetBackgroundColor 40 32 8 240
+    MinimapIcon 2 Yellow Diamond
+
+# Chance Orb & Craft Bases (Normal/Magic/Rare)
+Show
+    Rarity = Normal
+    BaseType == "Utility Belt" "Heavy Belt" "Gold Ring" "Stellar Amulet" "Sanctuary Sword" "Lavish Crown" "Gold Circlet"
+    SetFontSize 34
+    SetTextColor 255 200 100 255
+    SetBorderColor 255 200 100 255
+    SetBackgroundColor 35 20 5 235
+    MinimapIcon 2 Yellow Diamond
+
+# All Rare Jewellery (Rings, Amulets, Belts — huge across ALL meta builds)
+Show
+    Class "Ring" "Amulet" "Belt"
+    Rarity = Rare
+    SetFontSize 33
+    SetTextColor 255 230 100 255
+    SetBorderColor 255 230 100 255
+    SetBackgroundColor 35 30 10 235
+    MinimapIcon 2 Yellow Diamond
+
+# ------------------------------------------------------------------------------
+# 9. SQUIRE COMPANION JACKPOT BASES (BRIGHT MAGENTA — TOP PRIORITY!)
+#    Sinister Quarterstaff (Rue 12/22 live base) & Bolting Quarterstaff (Stage 2)
+#    3-socket bases sell for HUGE currency or are direct Squire craft bases!
+# ------------------------------------------------------------------------------
+Show
+    BaseType "Sinister Quarterstaff" "Bolting Quarterstaff"
+    Sockets >= 3
+    SetFontSize 38
+    SetTextColor 255 120 255 255
+    SetBorderColor 255 215 0 255
+    SetBackgroundColor 65 0 65 250
+    PlayAlertSound 1 300
+    PlayEffect Pink
+    MinimapIcon 0 Pink Star
+
+Show
+    BaseType "Sinister Quarterstaff" "Bolting Quarterstaff"
+    ItemLevel >= 78
+    SetFontSize 35
+    SetTextColor 255 150 255 255
+    SetBorderColor 255 100 255 255
+    SetBackgroundColor 50 0 50 245
+    PlayEffect Pink
+    MinimapIcon 1 Pink Diamond
+
+Show
+    BaseType "Sinister Quarterstaff" "Bolting Quarterstaff"
+    Rarity = Rare
+    SetFontSize 34
+    SetTextColor 255 150 255 255
+    SetBorderColor 220 100 220 245
+    SetBackgroundColor 40 0 40 240
+    MinimapIcon 2 Pink Diamond
+
+# Any 3-socket Martial/Caster weapon (meta crafting / high-value trade fuel)
+Show
+    Sockets >= 3
+    SetFontSize 34
+    SetTextColor 255 170 255 255
+    SetBorderColor 230 120 230 245
+    SetBackgroundColor 45 10 45 240
+    PlayEffect Pink
+    MinimapIcon 1 Pink Circle
+
+# ------------------------------------------------------------------------------
+# 10. BOT 1 — WITCH ED LICH (PURPLE / BLUE)
+# ------------------------------------------------------------------------------
+Show
+    Class "Wand" "Foci" "Sceptre"
+    Rarity = Rare
+    SetFontSize 35
+    SetTextColor 210 130 255 255
+    SetBorderColor 210 130 255 255
+    SetBackgroundColor 40 15 55 240
+    PlayEffect Purple
+    MinimapIcon 1 Purple Circle
+
+Show
+    BaseType "Withered Wand" "Attuned Wand" "Siphoning Wand" "Volatile Wand" "Bone Wand" "Acrid Wand" "Rending Staff" "Tasalian Focus" "Sacred Focus" "Leyline Focus" "Druidic Focus" "Hallowed Focus" "Magus Focus"
+    ItemLevel >= 81
+    SetFontSize 33
+    SetTextColor 210 170 255 255
+    SetBorderColor 200 160 255 245
+    SetBackgroundColor 30 15 50 235
+    MinimapIcon 2 Purple Circle
+
+Show
+    BaseType "Vile Robe" "Sacramental Robe" "Feathered Raiment" "Flowing Raiment" "Enlightened Robe" "Havoc Raiment" "Arcane Raiment" "Ceremonial Robe" "Adherent's Raiment" "Ancestral Tiara" "Kamasan Tiara" "Sorcerous Tiara" "Skycrown Tiara" "Magus Tiara" "Sekhema Sandals" "Sandsworn Sandals" "Luxurious Slippers" "Bound Sandals" "Elaborate Sandals" "Sirenscale Gloves" "Vaal Gloves" "Opulent Gloves" "Adorned Gloves" "Grim Gloves"
+    Rarity = Rare
+    SetFontSize 35
+    SetTextColor 160 225 255 255
+    SetBorderColor 140 205 255 255
+    SetBackgroundColor 20 40 70 245
+    PlayEffect Blue
+    MinimapIcon 1 Blue Circle
+
+Show
+    BaseType "Vile Robe" "Sacramental Robe" "Feathered Raiment" "Flowing Raiment" "Enlightened Robe" "Ancestral Tiara" "Kamasan Tiara" "Sorcerous Tiara" "Sekhema Sandals" "Sandsworn Sandals" "Luxurious Slippers" "Sirenscale Gloves" "Vaal Gloves" "Opulent Gloves"
+    ItemLevel >= 78
+    SetFontSize 32
+    SetTextColor 145 205 255 255
+    SetBorderColor 120 180 245 235
+    SetBackgroundColor 15 25 45 230
+
+# ------------------------------------------------------------------------------
+# 11. BOT 2 — SQUIRECHAIR PLAYER & HIGH-VALUE ARMOUR / SHIELD BASES (CRIMSON)
+#     Gloves double-scale Armour via Iron Reflexes + Leather Bound Gauntlets.
+#     Squire companion also wants +2 melee skills / 2-socket Gloves!
+# ------------------------------------------------------------------------------
+Show
+    Class "Shield" "Gloves" "Boots" "Body Armour" "Helmet"
+    BaseType "Plate" "Cuirass" "Greaves" "Sabatons" "Gauntlets" "Mitts" "Greathelm" "Tower Shield" "Crest Shield" "Buckler" "Targe"
+    Rarity = Rare
+    ItemLevel >= 65
+    SetFontSize 34
+    SetTextColor 255 155 120 255
+    SetBorderColor 225 90 65 250
+    SetBackgroundColor 50 18 12 240
+    MinimapIcon 2 Red Circle
+
+Show
+    Class "Shield" "Gloves" "Boots" "Body Armour" "Helmet"
+    BaseType "Plate" "Cuirass" "Greaves" "Sabatons" "Gauntlets" "Greathelm" "Tower Shield"
+    ItemLevel >= 81
+    SetFontSize 32
+    SetTextColor 255 165 130 245
+    SetBorderColor 200 85 60 235
+    SetBackgroundColor 38 14 10 230
+
+# 2-socket Gloves (Squire companion Mystic Alloy / +2 melee skill bases!)
+Show
+    Class "Gloves"
+    Sockets >= 2
+    SetFontSize 33
+    SetTextColor 255 160 255 255
+    SetBorderColor 235 120 235 245
+    SetBackgroundColor 48 12 48 240
+    MinimapIcon 2 Pink Circle
+
+# ------------------------------------------------------------------------------
+# 12. META / TRADEABLE HIGH-ILVL RARE & CRAFT BASES (ANY META BUILD!)
+#     Keeps ilvl 81+ meta weapons/armour & all high-tier rares visible for Trade2
+# ------------------------------------------------------------------------------
+Show
+    Class "Sceptre" "Quarterstaff" "Bow" "Crossbow" "Spear" "One Hand Sword" "Two Hand Sword"
+    ItemLevel >= 81
+    Rarity >= Magic
+    SetFontSize 31
+    SetTextColor 220 220 150 245
+    SetBorderColor 180 180 100 220
+    SetBackgroundColor 28 26 14 225
+
+Show
+    Class "Boots" "Gloves" "Helmet" "Body Armour" "Shield"
+    Rarity = Rare
+    ItemLevel >= 75
+    SetFontSize 30
+    SetTextColor 235 235 120 245
+    SetBorderColor 190 190 95 215
+    SetBackgroundColor 22 22 10 215
+
+# High-value salvage fuel (2+ sockets or quality 15%+ on compact gear)
+Show
+    Class "Wand" "Foci" "Sceptre" "Boots" "Gloves" "Helmet"
+    Sockets >= 2
+    SetFontSize 30
+    SetBorderColor 110 185 235 220
+    SetBackgroundColor 15 22 30 220
+
+Show
+    Class "Wand" "Foci" "Sceptre" "Boots" "Gloves" "Helmet"
+    Quality >= 15
+    SetFontSize 30
+    SetBorderColor 110 185 235 220
+    SetBackgroundColor 15 22 30 220
+
+# ------------------------------------------------------------------------------
+# 13. HIGH-ILVL / QUALITY FLASKS
+# ------------------------------------------------------------------------------
+Show
+    Class "Life Flasks" "Mana Flasks"
+    ItemLevel >= 60
+    SetFontSize 30
+    SetTextColor 120 190 255 240
+    SetBorderColor 90 150 220 220
+    SetBackgroundColor 15 25 45 220
+
+Show
+    Class "Life Flasks" "Mana Flasks"
+    Quality >= 15
+    SetFontSize 30
+    SetTextColor 120 190 255 240
+    SetBorderColor 90 150 220 220
+    SetBackgroundColor 15 25 45 220
+
+# ------------------------------------------------------------------------------
+# 14. CAMPAIGN LEVELING FALLBACK (AREALEVEL <= 64 — SMOOTH FOR BOTH BOTS)
+# ------------------------------------------------------------------------------
+Show
+    AreaLevel <= 64
+    Rarity = Rare
+    SetFontSize 31
+    SetTextColor 235 215 100 240
+    SetBorderColor 180 165 80 215
+    SetBackgroundColor 25 22 10 220
+
+Show
+    AreaLevel <= 64
+    Class "Boots" "Gloves" "Helmet" "Body Armour" "Shield" "Sceptre" "Wand" "Foci" "Quarterstaff" "One Hand Sword" "Two Hand Sword"
+    Rarity = Magic
+    SetFontSize 28
+    SetTextColor 140 180 255 220
+    SetBorderColor 90 120 180 190
+    SetBackgroundColor 14 18 28 195
+
+# ------------------------------------------------------------------------------
+# 15. HIDE ALL OTHER CLUTTER (OFF-ARCHETYPE NORMAL/MAGIC/LOW ENDGAME RARES)
+# ------------------------------------------------------------------------------
+Hide
+    Rarity <= Rare

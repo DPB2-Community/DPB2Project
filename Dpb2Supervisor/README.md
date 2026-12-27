@@ -44,7 +44,7 @@ Edit `PlaySchedule` in `appsettings.json` to match your local timezone:
 
 ## Web Dashboard & HTTP Control API (`:5150`)
 
-When `Dpb2Supervisor.App` is running, open **`http://localhost:5150`** in your browser for the live status dashboard, or call its local REST endpoints:
+When `Dpb2Supervisor.App` is running, open **`http://localhost:5150`** in your browser for the live 12-tab portal (see [`docs/SUPERVISOR_PORTAL_GUIDE.md`](../docs/SUPERVISOR_PORTAL_GUIDE.md) for screenshots and explanations of every section), or call its local REST endpoints:
 
 | Method & Path | Purpose |
 | :--- | :--- |

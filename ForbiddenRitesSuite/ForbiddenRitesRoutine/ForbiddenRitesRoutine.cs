@@ -645,6 +645,22 @@ namespace ForbiddenRitesSuite.Routine
                 }
                 if (safeSpot != Vector2i.Zero && !IsSafeFromViperSpearWall(safeSpot))
                     safeSpot = Vector2i.Zero;
+                if (safeSpot != Vector2i.Zero && !urgentExplosion && !hasActiveBeamOrGroundDegen)
+                {
+                    bool hasNearbyCombatHostile = HasNearbyEngageableHostileForHazard(myPos, settings.CombatRange);
+                    if (ShouldYieldNonUrgentGroundHazardDuringTraversal(
+                            urgentExplosion,
+                            hasActiveBeamOrGroundDegen,
+                            hasNearbyCombatHostile,
+                            isCiHazard,
+                            LokiPoe.Me.HealthPercent,
+                            LokiPoe.Me.EnergyShieldMax,
+                            LokiPoe.Me.EnergyShieldPercent,
+                            decayConfig))
+                    {
+                        safeSpot = Vector2i.Zero;
+                    }
+                }
                 bool healthyNonCiPools = !isCiHazard && !hasActiveBeamOrGroundDegen && LokiPoe.Me.HealthPercent >= 75f &&
                     (LokiPoe.Me.EnergyShieldMax <= 0 || LokiPoe.Me.EnergyShieldPercent >= 55f);
                 bool shouldDodgeHazard = (urgentExplosion && !healthyNonCiPools) ||
@@ -2268,7 +2284,7 @@ namespace ForbiddenRitesSuite.Routine
                                         myPos.Distance(_lastSigilPos) > 46f;
             long sigilCooldownMs = outsidePreviousSigil ? 15000 : 28000;
             bool hasSigilBuff = HasPlayerAura("sigil_of_power", "circle_of_power", "Sigil of Power");
-            int nearbyRareOrBossCount = hostiles.Count(m => m != null && m.IsValid && !m.IsDead && m.Rarity >= Rarity.Rare && m.Distance <= 85f);
+            int nearbyRareOrBossCount = hostiles.Count(m => m != null && m.IsValid && !m.IsDead && m.Rarity >= Rarity.Rare && m.Distance <= 42f);
             bool anyMeleeDangerForSigil = !HasProximalIntangibility(primaryTarget) &&
                                           hostiles.Any(m => m != null && m.IsValid && !m.IsDead && m.Distance <= 24f);
             bool lowEsForSigil = LokiPoe.Me.EnergyShieldMax >= 300 && LokiPoe.Me.EnergyShieldPercent < 30f;

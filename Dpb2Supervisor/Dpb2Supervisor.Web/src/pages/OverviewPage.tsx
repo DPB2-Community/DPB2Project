@@ -149,7 +149,7 @@ export function OverviewPage({
           }
         />
 
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <StatusTile
             label="PathOfExile.exe"
             value={status?.poeRunning ? "Running" : "Stopped"}
@@ -412,8 +412,8 @@ export function OverviewPage({
             </span>
             <ArrowRight className="h-3.5 w-3.5 text-[var(--text-muted)] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--accent-gold)]" />
           </div>
-          <div className="mb-1 font-mono text-lg font-semibold tabular-nums text-[var(--text-primary)]">
-            {learner?.available ? "Active" : "Offline"}
+          <div className="mb-1 font-mono text-lg font-semibold text-[var(--text-primary)]">
+            {learner?.available || learner?.waystone || learner?.market ? "Active" : "Offline"}
           </div>
           <p className="font-mono text-xs tabular-nums text-[var(--text-secondary)]">
             {learner?.waystone?.atlasBaselineSamples ?? 0} Atlas ·{" "}

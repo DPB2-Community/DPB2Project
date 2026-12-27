@@ -532,5 +532,18 @@ namespace ForbiddenRitesSuite.Tests
                 AppDomain.CurrentDomain.SetData("ForbiddenRites_ActiveBuildProfileName", prev);
             }
         }
+
+        [Fact]
+        public void PartyFollowLeader_DisablesGemAuditAndGemTabWithdrawals()
+        {
+            Assert.False(TownVendorAndStashTask.ShouldRunGemAuditAndWithdraw(BotOperatingMode.PartyFollowLeader));
+            Assert.True(TownVendorAndStashTask.ShouldRunGemAuditAndWithdraw(BotOperatingMode.SoloCampaignAndMaps));
+            Assert.True(TownVendorAndStashTask.ShouldRunGemAuditAndWithdraw(BotOperatingMode.HideoutTradeOnly));
+
+            string root = SuiteTestHelpers.ResolveRepoRoot();
+            string stashSrc = SuiteTestHelpers.ReadPartialSources(System.IO.Path.Combine(root, "ForbiddenRitesSuite", "ForbiddenRitesBot"), "Task.TownVendorAndStash");
+            Assert.Contains("ShouldRunGemAuditAndWithdraw(ForbiddenRitesSettings.Instance.BotOperatingMode)", stashSrc);
+            Assert.Contains("_pulledUncutGemsThisVisit = true;", stashSrc);
+        }
     }
 }

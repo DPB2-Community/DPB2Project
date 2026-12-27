@@ -1095,6 +1095,39 @@ namespace ForbiddenRitesSuite.Bot
         /// Compact Endgame Chase Bases (iLvl >= 80 meta Wands/Sceptres/Rings/Amulets/Belts/Compact ES Armour)
         /// and Normal/Magic Basic &amp; Time-Lost Jewels — always looted even when Gold >= 25k!
         /// </summary>
+        /// <summary>
+        /// Pure-static helper identifying high-value Squire Companion / Meta crafting bases that
+        /// must bypass the 4-cell backpack footprint cap (e.g., 2x4 3-socket Sinister/Bolting Quarterstaves).
+        /// </summary>
+        public static bool IsSquireOrMetaHighSocketChaseBase(string itemClass, string baseName, int itemLevel, int socketCount)
+        {
+            string cls = itemClass ?? string.Empty;
+            string name = baseName ?? string.Empty;
+
+            if (itemLevel >= 82 && name.Equals("Gold Amulet", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            if (itemLevel >= 65 && socketCount >= 2 && cls.Contains("Gloves", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            if (itemLevel >= 65 && socketCount >= 3 &&
+                (name.Contains("Sinister Quarterstaff", StringComparison.OrdinalIgnoreCase) ||
+                 name.Contains("Bolting Quarterstaff", StringComparison.OrdinalIgnoreCase) ||
+                 cls.Contains("Quarterstaff", StringComparison.OrdinalIgnoreCase) ||
+                 cls.Contains("Bow", StringComparison.OrdinalIgnoreCase) ||
+                 cls.Contains("Crossbow", StringComparison.OrdinalIgnoreCase) ||
+                 cls.Contains("Spear", StringComparison.OrdinalIgnoreCase) ||
+                 cls.Contains("Sword", StringComparison.OrdinalIgnoreCase) ||
+                 cls.Contains("Mace", StringComparison.OrdinalIgnoreCase) ||
+                 cls.Contains("Axe", StringComparison.OrdinalIgnoreCase) ||
+                 cls.Contains("Staff", StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+
+            return false;
+        }
+
         public static bool IsHighIlvlChaseCraftingBase(Item item, ForbiddenRitesSettings settings = null)
         {
             if (item == null || !item.IsValid || item.IsCorrupted || item.IsMirrored)
@@ -1112,6 +1145,17 @@ namespace ForbiddenRitesSuite.Bot
             // Basic & Time-Lost Jewels (1x1 compact, tierless iLvl 1 mod pool — always high-EV craft targets!)
             if (cls.Contains("Jewel", StringComparison.OrdinalIgnoreCase) ||
                 baseName.Contains("Time-Lost", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            // High-value Squire / Meta bases exempt from the 4-cell footprint cap:
+            //   • 3+ socket Sinister/Bolting Quarterstaves (2x4 = 8 cells!) and any 3+ socket weapon
+            //   • 2+ socket Gloves (Squire companion Mystic Alloy / +2 melee skills)
+            //   • iLvl 82+ Gold Amulet (T1 rarity prefix fracture base)
+            int socketCount = 0;
+            try { socketCount = Math.Max(0, item.SocketCount); } catch { }
+            if (IsSquireOrMetaHighSocketChaseBase(cls, baseName, item.ItemLevel, socketCount))
             {
                 return true;
             }
@@ -1189,7 +1233,8 @@ namespace ForbiddenRitesSuite.Bot
             if (s != null && !s.EnableAutoCrafting)
                 return false;
 
-            if (!Poe2LootTriageEngine.IsWitchEquipCandidate(item))
+            bool isSquirechair = string.Equals(DreamPoeBot.Loki.Bot.RoutineManager.Current?.Name, "SquirechairRoutine", StringComparison.OrdinalIgnoreCase);
+            if (!isSquirechair && !Poe2LootTriageEngine.IsWitchEquipCandidate(item))
                 return false;
 
             int playerLvl = 1;
@@ -1203,8 +1248,24 @@ namespace ForbiddenRitesSuite.Bot
             // Check if the candidate's target slot is empty or meaningfully weaker/older iLvl
             try
             {
+                string itemClass = item.Class ?? string.Empty;
+                if (itemClass.Contains("Map", StringComparison.OrdinalIgnoreCase) ||
+                    itemClass.Contains("Waystone", StringComparison.OrdinalIgnoreCase) ||
+                    itemClass.Contains("Currency", StringComparison.OrdinalIgnoreCase) ||
+                    itemClass.Contains("Gem", StringComparison.OrdinalIgnoreCase) ||
+                    itemClass.Contains("Tablet", StringComparison.OrdinalIgnoreCase) ||
+                    itemClass.Contains("Fragment", StringComparison.OrdinalIgnoreCase) ||
+                    itemClass.Contains("Relic", StringComparison.OrdinalIgnoreCase) ||
+                    itemClass.Contains("Quest", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+
                 var ctrl = AutoIdentifyAndEquipTask.GetTargetEquipmentControl(item, out _);
-                var eq = ctrl?.Inventory?.Items?.FirstOrDefault();
+                if (ctrl == null)
+                    return false;
+
+                var eq = ctrl.Inventory?.Items?.FirstOrDefault();
                 if (eq == null || !eq.IsValid)
                     return true;
 
@@ -2177,16 +2238,19 @@ namespace ForbiddenRitesSuite.Bot
                 return true;
             }
 
-            if (LokiPoe.IsInGame && !IsEndgameCraftingContext())
+            if (LokiPoe.IsInGame)
             {
                 try
                 {
                     var bpItems = LokiPoe.InGameState.InventoryUi.InventoryControl_Main?.Inventory?.Items;
                     if (bpItems != null && bpItems.Any(i => i != null && i.IsValid &&
                         !ProcessedBatchItemIds.Contains(i.LocalId) &&
-                        IsCampaignWeakSlotCraftCandidate(i, s)))
+                        ((!IsEndgameCraftingContext() && IsCampaignWeakSlotCraftCandidate(i, s)) ||
+                         IsWeakSlotSelfUpgradeCraftCandidate(i, s))))
                     {
-                        triggerReason = "Campaign weak-slot self-upgrade candidate in backpack";
+                        triggerReason = IsEndgameCraftingContext()
+                            ? "Endgame weak-slot self-upgrade candidate in backpack"
+                            : "Campaign weak-slot self-upgrade candidate in backpack";
                         return true;
                     }
                 }
@@ -2207,11 +2271,14 @@ namespace ForbiddenRitesSuite.Bot
                             triggerReason = $"CRAFT tab holds {count} >= {s.CraftingBatchMinCandidates} candidates";
                             return true;
                         }
-                        if (!IsEndgameCraftingContext() && tabItems != null && tabItems.Any(i => i != null && i.IsValid &&
+                        if (tabItems != null && tabItems.Any(i => i != null && i.IsValid &&
                             !ProcessedBatchItemIds.Contains(i.LocalId) &&
-                            IsCampaignWeakSlotCraftCandidate(i, s)))
+                            ((!IsEndgameCraftingContext() && IsCampaignWeakSlotCraftCandidate(i, s)) ||
+                             IsWeakSlotSelfUpgradeCraftCandidate(i, s))))
                         {
-                            triggerReason = "Campaign weak-slot self-upgrade candidate in CRAFT tab";
+                            triggerReason = IsEndgameCraftingContext()
+                                ? "Endgame weak-slot self-upgrade candidate in CRAFT tab"
+                                : "Campaign weak-slot self-upgrade candidate in CRAFT tab";
                             return true;
                         }
                     }

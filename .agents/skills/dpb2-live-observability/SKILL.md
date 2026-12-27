@@ -37,6 +37,13 @@ description: >-
   - `LokiPoe.InstanceInfo.MinimapIcons`: use `mi.LastSeenPosition` (NOT `mi.Position` or `mi.IsHidden`).
   - `Npc`: use `HasNpcFloatingIcon` (NO `HasQuest`).
   - `Skill`: use `Supports` (NOT `LinkedSupportGems`).
+  - `Skill.LinkedDisplayString`: returns formatted active + linked support names in one read.
+  - `LokiPoe.Me.Spirit` (`SpiritData` struct): use `Total`, `Reserved`, `Available`, `ReservedFlat`, `ReservedPercent` (NO `Current` / `Maximum`).
+  - `InventorySlot` (for `InstanceInfo.GetPlayerInventoryBySlot`): gear slots are `LeftHand`, `RightHand`, `OffLeftHand`, `OffRightHand`, `Head`, `Chest`, `Gloves`, `Boots`, `Belt`, `Neck`, `LeftRing`, `RightRing` (NO `LeftFlask` / `RightFlask`).
+  - `Item`: use `FullName` and `Name` (NO `BaseName`).
+  - `PlayerComponent`: exposes `Strength`, `Dexterity`, `Intelligence`, `Level` (NO `CharacterClass`).
+  - `RewardUi`: static class — read rewards from `LokiPoe.InGameState.RewardUi.InventoryControls` (`List<InventoryControlWrapper>`).
+  - `SkillGemPanelUi.Gems`: uses `SkillGemEntry` (`Item`, `Element`, `CanToggle`, `IsActive`, `SetActive`). `Element` does **not** expose checked/texture state for `"Used with weapon set:"` checkboxes — verify visually in-game after clicking.
   - `NPCBuyWindowUi`: use `InventoryControl` (NOT `PurchaseUi`).
   - `WorldItem`: use `HasVisibleHighlightLabel` (NOT `WorldItemLabel.IsVisible`).
   - `ExilePather`: namespace is `DreamPoeBot.Loki.Bot.Pathfinding`.

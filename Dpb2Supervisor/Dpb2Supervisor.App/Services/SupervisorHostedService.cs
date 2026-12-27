@@ -92,6 +92,7 @@ public sealed class SupervisorHostedService : BackgroundService
         _logTailer = new LogFileTailer(Path.Combine(config.Dpb2Dir, "Logs"), startAtEndOfExisting: true, searchPattern: "DreamPoeBot *.txt");
         _reportService = new IncidentReportService(config.ReportsDir);
         _scheduler = new PlayScheduler(config.PlaySchedule);
+        _manualPause = config.StartPaused;
     }
 
     public PlayScheduleStatus GetScheduleStatus() => _scheduler.GetStatus();
@@ -284,7 +285,7 @@ public sealed class SupervisorHostedService : BackgroundService
         return incident == null ? null : _reportService.FormatAntigravityPrompt(incident);
     }
 
-    public async Task<string> ExecuteControlAsync(string action, CancellationToken ct = default)
+    public async Task<string> ExecuteControlAsync(string action, CancellationToken ct = default, string? slot = null)
     {
         await _controlLock.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -300,13 +301,21 @@ public sealed class SupervisorHostedService : BackgroundService
                     await _lifecycle.StopBotAsync(ct).ConfigureAwait(false);
                     return "Bot stopped and auto-healing paused.";
                 case "restart-dpb2":
-                    _manualPause = false;
+                    // Preserve _manualPause on single-slot hot-reloads (?slot=mule|main) so StartPaused / manual Stop
+                    // sessions never get silently re-armed into aggressive auto-heal RestartAll.
+                    if (string.IsNullOrWhiteSpace(slot))
+                        _manualPause = false;
                     _policy.Reset();
                     _consecutiveFailures = 0;
                     _consecutiveMcpFailures = 0;
                     _wasDead = false;
                     _lastSnapshot = null;
                     _evaluator.ResetTimers(resetBotStarted: true);
+                    if (!string.IsNullOrWhiteSpace(slot))
+                    {
+                        await _lifecycle.RestartDpb2SlotAsync(slot, ct).ConfigureAwait(false);
+                        return $"DPB2 slot '{slot}' restarted.";
+                    }
                     await _lifecycle.RestartDpb2Async(ct).ConfigureAwait(false);
                     return "DPB2 restarted.";
                 case "restart-all":

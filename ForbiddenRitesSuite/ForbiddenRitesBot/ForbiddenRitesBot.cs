@@ -174,9 +174,10 @@ namespace ForbiddenRitesSuite.Bot
             {
                 AddTimed(new AutoAllocatePassivesTask());
                 AddTimed(new AutoBindSkillBarTask());
-                AddTimed(new EngraveUncutGemTask());
+                // Skip EngraveUncutGemTask on PartyFollowLeader so curated follower links (e.g. Squirechair) are never modified.
                 AddTimed(new NpcDialogTask());
                 AddTimed(new AutoIdentifyAndEquipTask());
+                AddTimed(new TownVendorAndStashTask());
                 AddTimed(new WaypointTaxiTask());
                 AddTimed(new PartyFollowTask());
                 if (ForbiddenRitesSettings.Instance.EnableCombat)
@@ -197,7 +198,7 @@ namespace ForbiddenRitesSuite.Bot
                 }
                 if (ForbiddenRitesSettings.Instance.FollowLootEnabled)
                     AddTimed(new LootAndInteractTask());
-                Log.InfoFormat("[ForbiddenRitesBot] OperatingMode=PartyFollowLeader (Leader='{0}', FollowDist={1}, Combat={2}, Loot={3}, Upgrades=True, Quests=True, TownTasks=Off).",
+                Log.InfoFormat("[ForbiddenRitesBot] OperatingMode=PartyFollowLeader (Leader='{0}', FollowDist={1}, Combat={2}, Loot={3}, Upgrades=True, Quests=True, TownTasks=InTownOnly).",
                     ForbiddenRitesSettings.Instance.PartyLeaderCharacterName,
                     ForbiddenRitesSettings.Instance.FollowDistance,
                     ForbiddenRitesSettings.Instance.EnableCombat,
@@ -205,13 +206,13 @@ namespace ForbiddenRitesSuite.Bot
             }
             else
             {
+                AddTimed(new TeamTaxiClientTask());
                 AddTimed(new AutoAllocatePassivesTask());
                 AddTimed(new AutoBindSkillBarTask());
                 AddTimed(new EngraveUncutGemTask());
                 AddTimed(new NpcDialogTask());
                 AddTimed(new AutoIdentifyAndEquipTask());
                 AddTimed(new TownVendorAndStashTask());
-                AddTimed(new TeamTaxiClientTask());
                 AddTimed(new TownQuestTask());
                 AddTimed(new VaalTempleTask());
                 AddTimed(new EndgameHubUnlockTask());

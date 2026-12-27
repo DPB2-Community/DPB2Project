@@ -142,7 +142,12 @@ export function App() {
         />
       )}
       {page === "learning" && (
-        <LearningPage learner={data.learner} onRefresh={data.refreshLearner} />
+        <LearningPage
+          learner={data.learner}
+          slot={data.learnerSlot}
+          onSelectSlot={data.selectLearnerSlot}
+          onRefresh={() => data.refreshLearner(true)}
+        />
       )}
       {page === "copilot" && <CoPilotPage status={data.status} onNotify={data.notify} />}
       {page === "regex" && <RegexPage onNotify={data.notify} />}

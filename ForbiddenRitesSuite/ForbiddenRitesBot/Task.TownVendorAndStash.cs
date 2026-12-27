@@ -86,6 +86,8 @@ namespace ForbiddenRitesSuite.Bot
         private bool _boughtDoryaniWaystonesThisVisit;
         private bool _needEmergencyDoryaniWaystones;
         private int _reforgeBenchOpenAttempts;
+        private DateTime _reforgeBenchHighlightCooldownUntilUtc = DateTime.MinValue;
+        private uint _reforgeBenchHighlightCooldownAreaHash;
         private static bool _protectReforgeIngredientsInStash;
         private int _uncutGemPullCountThisVisit;
         private bool _didStartupSkillSyncPortal;
@@ -467,6 +469,18 @@ namespace ForbiddenRitesSuite.Bot
             bool allTownChoresComplete = _identifiedAtHoodedOneThisVisit && _stashedThisVisit && _reforgedEndgameThisVisit && _vendoredThisVisit;
             if (isTown)
             {
+                if (ForbiddenRitesSettings.Instance.BotOperatingMode == BotOperatingMode.PartyFollowLeader)
+                {
+                    // Follower only identifies, vendors junk, and deposits backpack items in Hideout/Town;
+                    // never run GemAudit / withdraw gems, withdraw waystones/tablets, craft tablets, buy from Doryani, reforge, or clean Dump/CRAFT tabs.
+                    _pulledUncutGemsThisVisit = true;
+                    _replenishedEndgameSuppliesThisVisit = true;
+                    _auditedSimulacrumThisVisit = true;
+                    _instilledWaystonesThisVisit = true;
+                    _reforgedEndgameThisVisit = true;
+                    _boughtDoryaniWaystonesThisVisit = true;
+                    _cleanedDumpThisVisit = true;
+                }
                 bool allowWorldUiYield = false;
                 if (LokiPoe.InGameState.WorldUi.IsOpened && !LokiPoe.InGameState.InstanceManagerUi.IsOpened)
                 {
@@ -550,6 +564,11 @@ namespace ForbiddenRitesSuite.Bot
                 ClearPendingVendorDialog();
                 _stashOpenFailAttempts = 0;
                 IsTownChoresDoneThisVisit = false;
+
+                // In the field: PartyFollowLeader never opens a field Town Portal away from the leader;
+                // it only runs vendor/stash chores while already in Town or Hideout.
+                if (ForbiddenRitesSettings.Instance.BotOperatingMode == BotOperatingMode.PartyFollowLeader)
+                    return false;
 
                 // In the field: check if backpack is full of junk / valuable currencies that warrant a town trip
                 var fieldItems = LokiPoe.InGameState.InventoryUi.InventoryControl_Main?.Inventory?.Items;
@@ -1028,8 +1047,18 @@ namespace ForbiddenRitesSuite.Bot
                         Poe2CampaignSpeedrunRouter.IsAreaBehindSpeedrunTarget(returnPortal.Name);
                     bool portalIsClearedAbyssalDepths = !string.IsNullOrEmpty(returnPortal.Name) &&
                         returnPortal.Name.Contains("Abyssal Depths", StringComparison.OrdinalIgnoreCase);
+                    // In unmapped Act 5-6 towns (e.g. G5_town The Hideaway), speedTarget falls back to the current town itself.
+                    // Never skip a live return portal (e.g. Blighted Crypt, Plaza of Patrons) just because of that town fallback!
+                    var curTownArea = LokiPoe.CurrentWorldArea;
+                    bool isAct56CurrentTownFallback =
+                        curTownArea != null &&
+                        curTownArea.Act >= 5 &&
+                        speedTarget != null &&
+                        speedTarget.IsTown &&
+                        string.Equals(speedTarget.AreaId, curTownArea.Id, StringComparison.OrdinalIgnoreCase) &&
+                        !hasTownFloatingQuestNpc;
                     bool portalIsCompletedZone = !farmSkipPortal &&
-                        (portalShouldSkipForWp || portalMismatchWithTownTarget || portalIsBehindTarget || hasTownFloatingQuestNpc || portalIsClearedAbyssalDepths);
+                        (portalShouldSkipForWp || (!isAct56CurrentTownFallback && portalMismatchWithTownTarget) || portalIsBehindTarget || hasTownFloatingQuestNpc || portalIsClearedAbyssalDepths);
 
                     if ((FarmFallbackCoordinator.IsFarmModeActive || ForbiddenRitesSettings.Instance.EnableDedicatedFarm) &&
                         !string.Equals(returnPortal.Name, "Arastas", StringComparison.OrdinalIgnoreCase) &&
@@ -1861,14 +1890,17 @@ namespace ForbiddenRitesSuite.Bot
                 }
                 else
                 {
-                    if (!_pulledUncutGemsThisVisit && _uncutGemPullCountThisVisit < 6)
+                    if (ShouldRunGemAuditAndWithdraw(ForbiddenRitesSettings.Instance.BotOperatingMode) &&
+                        !_pulledUncutGemsThisVisit &&
+                        _uncutGemPullCountThisVisit < 6)
                     {
                         _pulledUncutGemsThisVisit = true;
                         int pulled = await TryWithdrawNeededUncutGemsFromStashAsync();
                         if (pulled > 0)
                         {
                             _uncutGemPullCountThisVisit += pulled;
-                            _pulledUncutGemsThisVisit = false;
+                            // Do NOT reset _pulledUncutGemsThisVisit = false here; otherwise an un-engraveable gem
+                            // (e.g. Lv 56+ Summon Squire at Lv 52) loops Withdraw -> Re-stash -> Withdraw 6x per visit.
                             await UiEscapeGuard.SafeCloseUiAsync(() => LokiPoe.InGameState.StashUi.IsOpened, 250, 1, "TownVendorAndStashTask.PostGemPullStash");
                             return true;
                         }
@@ -2081,10 +2113,14 @@ namespace ForbiddenRitesSuite.Bot
                         var benchObj = LokiPoe.ObjectManager.Objects
                             .Where(o => o != null && o.IsValid && o.IsTargetable && o.Distance <= 280f &&
                                         Poe2CraftingAndTownLogistics.IsForgemasterOrReforgingBench(o.Name, o.Metadata))
-                            .OrderBy(o => o.Distance)
+                            .OrderByDescending(o => (o.Name ?? string.Empty).Contains("Reforging Bench", StringComparison.OrdinalIgnoreCase) ||
+                                                    (o.Metadata ?? string.Empty).Contains("CraftingBenchConquerors", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+                            .ThenBy(o => o.Distance)
                             .FirstOrDefault();
 
-                        if (benchObj == null || _reforgeBenchOpenAttempts >= 2)
+                        if (benchObj == null || _reforgeBenchOpenAttempts >= 2 ||
+                            (DateTime.UtcNow < _reforgeBenchHighlightCooldownUntilUtc &&
+                             _reforgeBenchHighlightCooldownAreaHash == LokiPoe.LocalData.AreaHash))
                         {
                             _reforgedEndgameThisVisit = true;
                             _protectReforgeIngredientsInStash = false;
@@ -2112,10 +2148,19 @@ namespace ForbiddenRitesSuite.Bot
                             _reforgeBenchOpenAttempts++;
                             Log.InfoFormat("[TownVendorAndStashTask] Interacting with '{0}' for 3-to-1 reforging ({1}, attempt {2}/2)...",
                                 benchObj.Name, reforgeReason, _reforgeBenchOpenAttempts);
-                            await Coroutines.InteractWith(benchObj, false);
+                            bool interactOk = await Coroutines.InteractWith(benchObj, false);
                             await Coroutine.Sleep(550);
                             if (!Poe2CraftingAndTownLogistics.IsForgemasterOrReforgingBenchUiOpened())
                             {
+                                if (!interactOk)
+                                {
+                                    Log.WarnFormat("[TownVendorAndStashTask] InteractWith('{0}') failed (could not highlight/open); skipping bench reforge in this area instance for 10m.", benchObj.Name);
+                                    _reforgeBenchHighlightCooldownAreaHash = LokiPoe.LocalData.AreaHash;
+                                    _reforgeBenchHighlightCooldownUntilUtc = DateTime.UtcNow.AddMinutes(10);
+                                    _reforgeBenchOpenAttempts = 2;
+                                    _reforgedEndgameThisVisit = true;
+                                    _protectReforgeIngredientsInStash = false;
+                                }
                                 await CloseBlockingTownUisAsync(TownInteractionContext.ReforgingBench, "TownVendorAndStashTask.ReforgePostInteractFail");
                             }
                             return true;

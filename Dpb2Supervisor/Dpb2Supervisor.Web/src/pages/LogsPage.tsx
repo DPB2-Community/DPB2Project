@@ -9,6 +9,10 @@ interface LogsPageProps {
 
 type LogLevelFilter = "ALL" | "INFO" | "WARN" | "ERROR";
 
+function sanitizeLogLine(line: string): string {
+  return line.replace(/([A-Za-z]:\\Users\\)([^\\/\s"']+)/gi, "$1<User>");
+}
+
 function detectSeverity(line: string): "ERROR" | "WARN" | "DEBUG" | "INFO" {
   const upper = line.toUpperCase();
   if (upper.includes("FATAL") || upper.includes("ERROR") || upper.includes("[ERR]")) {
@@ -60,14 +64,16 @@ export function LogsPage({ logs, onClearLogs }: LogsPageProps) {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return logs.filter((line) => {
-      const sev = detectSeverity(line);
-      if (level === "ERROR" && sev !== "ERROR") return false;
-      if (level === "WARN" && sev !== "ERROR" && sev !== "WARN") return false;
-      if (level === "INFO" && sev === "DEBUG") return false;
-      if (q && !line.toLowerCase().includes(q)) return false;
-      return true;
-    });
+    return logs
+      .map(sanitizeLogLine)
+      .filter((line) => {
+        const sev = detectSeverity(line);
+        if (level === "ERROR" && sev !== "ERROR") return false;
+        if (level === "WARN" && sev !== "ERROR" && sev !== "WARN") return false;
+        if (level === "INFO" && sev === "DEBUG") return false;
+        if (q && !line.toLowerCase().includes(q)) return false;
+        return true;
+      });
   }, [logs, query, level]);
 
   useEffect(() => {

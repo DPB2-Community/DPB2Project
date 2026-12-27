@@ -16,6 +16,7 @@ Use with **`--routine:ForbiddenRitesRoutine`**.
 ### 2. Duelist — Squirechair Autobomber (`SquirechairRoutine`)
 Use with **`--routine:SquirechairRoutine`** ([`SquirechairRoutine.cs`](../ForbiddenRitesSuite/SquirechairRoutine/SquirechairRoutine.cs)), completely separate from `ForbiddenRitesRoutine`.
 
+- **Profile**: [`Squirechair_Autobomber_1_0.json`](Squirechair_Autobomber_1_0.json) (synced `2026-12-24` from Ruetoo's Mobalytics guide `ruetoo-whirling-assault-squire-knight`).
 - **Stages**: Leveling 1–40 (`Bloodied Blade` / `Charged Slash`) → 41–55 (`Eviscerate`) → 56+ (`Summon Squire` + `Holyflame Link` + Banners + `Engage` / `Freezing Mark` boss burst).
 
 ### 3. Other Class & Archetype Profiles

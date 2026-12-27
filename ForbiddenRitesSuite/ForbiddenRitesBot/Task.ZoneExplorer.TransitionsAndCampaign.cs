@@ -44,6 +44,57 @@ namespace ForbiddenRitesSuite.Bot
             return isForwardExit ? 20000L : 120000L;
         }
 
+        private static bool IsQuestOrBossLandmarkPathReachable(Vector2i origin, Vector2i target)
+        {
+            if (target == Vector2i.Zero)
+                return false;
+            try
+            {
+                return ExilePather.PathExistsBetween(origin, target);
+            }
+            catch
+            {
+                // Fail open if ExilePather is not yet initialized for the current AreaHash.
+                return true;
+            }
+        }
+
+        public static bool ShouldSuppressAct6DreamReturnLandmark(string areaId, string landmarkLabel, bool dreamQuestComplete)
+        {
+            if (dreamQuestComplete || string.IsNullOrWhiteSpace(areaId) || string.IsNullOrWhiteSpace(landmarkLabel))
+                return false;
+            bool isDreamZone =
+                string.Equals(areaId, "G6_2", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(areaId, "G6_3", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(areaId, "G6_4", StringComparison.OrdinalIgnoreCase);
+            if (!isDreamZone)
+                return false;
+            return landmarkLabel.Contains("Dream Cocoon", StringComparison.OrdinalIgnoreCase) ||
+                   landmarkLabel.Contains("(Return)", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsAct6DreamReturnBlocked(string areaId, string landmarkLabel)
+        {
+            if (string.IsNullOrWhiteSpace(areaId) || string.IsNullOrWhiteSpace(landmarkLabel))
+                return false;
+            string questKey =
+                string.Equals(areaId, "G6_2", StringComparison.OrdinalIgnoreCase) ? "A6Asala" :
+                string.Equals(areaId, "G6_3", StringComparison.OrdinalIgnoreCase) ? "A6Doryani" :
+                string.Equals(areaId, "G6_4", StringComparison.OrdinalIgnoreCase) ? "A6Tavakai" :
+                null;
+            if (questKey == null)
+                return false;
+            bool complete = false;
+            try
+            {
+                var states = LokiPoe.InGameState.GetCurrentQuestStates();
+                if (states != null && states.TryGetValue(questKey, out var kv) && kv.Value != null)
+                    complete = kv.Value.Id == 0;
+            }
+            catch { }
+            return ShouldSuppressAct6DreamReturnLandmark(areaId, landmarkLabel, complete);
+        }
+
         public static bool ShouldAllowBehindTargetFastExit(
             int fieldStepIndex,
             int targetWpStepIndex,
@@ -62,7 +113,9 @@ namespace ForbiddenRitesSuite.Bot
             if (string.IsNullOrEmpty(metadata))
                 return false;
             return metadata.Contains("DarknessBlocker", StringComparison.OrdinalIgnoreCase) ||
-                   metadata.Contains("DreamBarrierBlocking", StringComparison.OrdinalIgnoreCase);
+                   metadata.Contains("DreamBarrierBlocking", StringComparison.OrdinalIgnoreCase) ||
+                   metadata.Contains("RoomArenaBlocker", StringComparison.OrdinalIgnoreCase) ||
+                   metadata.Contains("RoomMonsterBlocker", StringComparison.OrdinalIgnoreCase);
         }
 
         public static bool DoesPathCrossClosedBarrier(
@@ -600,6 +653,11 @@ namespace ForbiddenRitesSuite.Bot
 
             Vector2i beforePos = LokiPoe.MyPosition;
             uint beforeHash = LokiPoe.LocalData.AreaHash;
+            if (LokiPoe.CurrentWorldArea?.IsMap == true &&
+                PartyFollowTask.IsSubZoneEntranceForAnchor(transition.Name, transition.Metadata))
+            {
+                PartyFollowTask.RecordLeaderSubZoneEntryAnchor(beforeHash, transition.Position, transition.Name);
+            }
             Log.InfoFormat("[ZoneExplorerTask] Taking {0} (attempt {1}/4, targetable={2})...", description, attempts, transition.IsTargetable);
             bool ok;
             if (!transition.IsTargetable)

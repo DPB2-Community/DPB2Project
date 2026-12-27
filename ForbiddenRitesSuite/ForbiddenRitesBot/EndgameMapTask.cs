@@ -60,6 +60,7 @@ namespace ForbiddenRitesSuite.Bot
         private readonly Stopwatch _silentExitHoldLogSw = new Stopwatch();
         private uint _mapContentHoldTimeoutLoggedHash;
         private uint _frontierExhaustedReleaseLoggedHash;
+        private uint _retriedBossCooldownAreaHash;
         private uint _silentExitTimeoutLoggedHash;
         private int _portalCastFailCount;
         private static uint _postBossAreaHash;
@@ -109,6 +110,7 @@ namespace ForbiddenRitesSuite.Bot
             _silentExitHoldSw.Reset();
             _silentExitHoldLogSw.Reset();
             _frontierExhaustedReleaseLoggedHash = 0;
+            _retriedBossCooldownAreaHash = 0;
             _silentExitTimeoutLoggedHash = 0;
             SetBossBeelineActive(false);
         }
@@ -288,6 +290,7 @@ namespace ForbiddenRitesSuite.Bot
             _lastScorecardMapHash = 0;
             _lastScorecardMapName = string.Empty;
                     _portalCastFailCount = 0;
+                    _retriedBossCooldownAreaHash = 0;
                     _mapContentHoldDurationSw.Reset();
                 }
 
@@ -447,9 +450,12 @@ namespace ForbiddenRitesSuite.Bot
                         _bossKilledLogged = false;
                     }
                     _lastBossPos = boss.Position;
-                    _bossKillSettleSw.Restart();
-                    _sawBossDropsMaterialized = false;
-                    _bossDropsSettled = false;
+                    if (boss.Health > 0)
+                    {
+                        _bossKillSettleSw.Restart();
+                        _sawBossDropsMaterialized = false;
+                        _bossDropsSettled = false;
+                    }
                 }
 
                 // Azmeri Wisp Tether Leash: never abandon an active Wisp trail to beeline to a distant (> 55f) map boss!
@@ -542,7 +548,7 @@ namespace ForbiddenRitesSuite.Bot
                     _sawBossDropsMaterialized = false;
                     _bossDropsSettled = false;
                     _postBossAreaHash = currentHash;
-                    Log.InfoFormat("[EndgameMapTask] Unique map boss defeated in '{0}' — holding 4.8s at {1} for delayed boss loot fountain.",
+                    Log.InfoFormat("[EndgameMapTask] Unique map boss defeated in '{0}' — holding 8.5s at {1} for delayed boss loot fountain.",
                         area.Name, _lastBossPos);
                 }
             }
@@ -554,26 +560,41 @@ namespace ForbiddenRitesSuite.Bot
                 await TryFinishAndVerifyDeliriumAsync(currentHash);
             }
 
-            // Active Boss-Death Loot-Settle Guard (before hasUncompletedMapContent / ZoneExplorerTask can sprint away!):
-            // Hold position at _lastBossPos while the boss death animation plays; immediately yield to LootAndInteractTask
-            // whenever boss drops materialize within <= 55f, and release immediately once materialized drops are looted.
-            if (_bossKilledLogged && !_bossDropsSettled && _bossKillSettleSw.IsRunning && _bossKillSettleSw.ElapsedMilliseconds < 4800)
-            {
-                bool bossDropsMaterialized = LokiPoe.ObjectManager.GetObjectsByType<WorldItem>()
-                    .Any(w => w != null && w.IsValid && w.IsTargetable && w.Distance <= 55f &&
-                              (w.HasVisibleHighlightLabel || LootAndInteractTask.IsAlwaysLootableEvenWhenLabelHidden(w.Item)) &&
-                              LootAndInteractTask.ShouldPickUpItem(w.Item, ForbiddenRitesSettings.Instance));
-                if (bossDropsMaterialized)
-                {
-                    _sawBossDropsMaterialized = true;
-                    return false;
-                }
+            // Active Boss Death-Animation & Loot-Settle Guard (before Precursor Relay / ZoneExplorerTask can sprint away!):
+            // 1) While a tracked Unique boss near _lastBossPos is in its death animation (!IsTargetable || Health <= 0, !IsDead),
+            //    hold at _lastBossPos for up to 8.5s from last seen alive so we never flee before the loot fountain drops.
+            // 2) Once _bossKilledLogged is set, hold up to 8.5s before first drop and >= 6.0s total settle after first drop
+            //    so staggered Waystone/boss drops never get abandoned, yielding to LootAndInteractTask whenever drops materialize.
+            bool hasDyingBossNearLastPos = _sawBossInMap && !_bossKilledLogged &&
+                LokiPoe.ObjectManager.GetObjectsByType<Monster>()
+                    .Any(m => m != null && m.IsValid && !m.IsDead && m.IsHostile && m.Rarity == Rarity.Unique &&
+                              (!m.IsTargetable || m.Health <= 0) &&
+                              !ForbiddenRitesSuite.Routine.ForbiddenRitesRoutine.IsIgnoredDaemonEntity(m) &&
+                              (!_sawActualMapBossInMap || IsActualMapBoss(m)) &&
+                              (_lastBossPos != Vector2i.Zero ? m.Position.Distance(_lastBossPos) <= 120f : m.Distance <= 120f));
 
-                if (_sawBossDropsMaterialized && _bossKillSettleSw.ElapsedMilliseconds >= 2500)
-                {
-                    _bossDropsSettled = true;
-                }
-                else
+            if ((_sawBossInMap && !_bossKilledLogged && hasDyingBossNearLastPos) ||
+                (_bossKilledLogged && !_bossDropsSettled))
+            {
+                if (!_bossKillSettleSw.IsRunning)
+                    _bossKillSettleSw.Start();
+
+                bool bossDropsMaterialized = _bossKilledLogged &&
+                    LokiPoe.ObjectManager.GetObjectsByType<WorldItem>()
+                        .Any(w => w != null && w.IsValid && w.IsTargetable && w.Distance <= 95f &&
+                                  (w.HasVisibleHighlightLabel || LootAndInteractTask.IsAlwaysLootableEvenWhenLabelHidden(w.Item)) &&
+                                  LootAndInteractTask.ShouldPickUpItem(w.Item, ForbiddenRitesSettings.Instance));
+                if (bossDropsMaterialized)
+                    _sawBossDropsMaterialized = true;
+
+                if (ShouldHoldForBossDeathOrLootSettle(
+                        _sawBossInMap,
+                        _bossKilledLogged,
+                        hasDyingBossNearLastPos,
+                        _bossDropsSettled,
+                        bossDropsMaterialized,
+                        _sawBossDropsMaterialized,
+                        _bossKillSettleSw.ElapsedMilliseconds))
                 {
                     if (_lastBossPos != Vector2i.Zero && LokiPoe.MyPosition.Distance(_lastBossPos) > 16f && PlayerMoverManager.Current != null)
                     {
@@ -585,6 +606,12 @@ namespace ForbiddenRitesSuite.Bot
                     await Coroutine.Sleep(120);
                     return true;
                 }
+
+                if (bossDropsMaterialized)
+                    return false;
+
+                if (_bossKilledLogged && !_bossDropsSettled)
+                    _bossDropsSettled = true;
             }
 
             // Post-Boss Precursor Relay (AtlasPointDoodad) Guard:
@@ -698,7 +725,18 @@ namespace ForbiddenRitesSuite.Bot
                 catch { }
             }
 
+            bool rawMapComplete = false;
+            try
+            {
+                string rawDesc = LokiPoe.InstanceInfo.RawZoneDescription;
+                rawMapComplete = monstersRemaining == 0 &&
+                                 !string.IsNullOrEmpty(rawDesc) &&
+                                 rawDesc.IndexOf("Map Complete", StringComparison.OrdinalIgnoreCase) >= 0;
+            }
+            catch { }
+
             bool isObjectiveComplete = nativeIsMapCompleted ||
+                                       rawMapComplete ||
                                        (area.Name != null && area.Name.Contains("(Completed)", StringComparison.OrdinalIgnoreCase)) ||
                                        atlasNodeCompleted ||
                                        precursorTowerQuestDone ||
@@ -706,6 +744,15 @@ namespace ForbiddenRitesSuite.Bot
 
             if (frontierExhausted && !isObjectiveComplete)
             {
+                bool hasUnvisitedBossArena = ZoneExplorerTask.HasUnvisitedMapBossArenaLandmark(out _);
+                if (!nativeIsMapCompleted &&
+                    hasUnvisitedBossArena &&
+                    ShouldRetryBossLandmarkCooldown(_retriedBossCooldownAreaHash, currentHash))
+                {
+                    _retriedBossCooldownAreaHash = currentHash;
+                    ZoneExplorerTask.ClearBossLandmarkCooldownsForRetry();
+                }
+
                 bool hasPendingRareOrMechanic = LokiPoe.ObjectManager.GetObjectsByType<Monster>()
                     .Any(m => m != null && m.IsValid && !m.IsDead && m.IsHostile && m.Rarity >= Rarity.Rare &&
                               !_bossApproachTimedOutIds.Contains(m.Id) &&
@@ -719,17 +766,21 @@ namespace ForbiddenRitesSuite.Bot
                           !ExpeditionRuneshapeTask.IsClassicExpeditionCompletedNear(o.Position)))) ||
                     LootAndInteractTask.HasActiveBreachEncounter(currentHash, LokiPoe.Me.Position, out _) ||
                     LootAndInteractTask.HasActiveAbyssEncounter(currentHash, LokiPoe.Me.Position, out _);
-                long frontierHoldCapMs = hasPendingRareOrMechanic ? 45000 : 25000;
+                long frontierHoldCapMs = hasUnvisitedBossArena ? 90000L : (hasPendingRareOrMechanic ? 45000L : 25000L);
 
                 if (!_frontierExhaustedHoldSw.IsRunning)
                     _frontierExhaustedHoldSw.Start();
-                if (_frontierExhaustedHoldSw.ElapsedMilliseconds >= frontierHoldCapMs)
+                if (ShouldExitMapAfterFrontierExhaustion(
+                        nativeIsMapCompleted,
+                        hasUnvisitedBossArena,
+                        _frontierExhaustedHoldSw.ElapsedMilliseconds,
+                        frontierHoldCapMs))
                 {
                     if (_frontierExhaustedReleaseLoggedHash != currentHash)
                     {
                         _frontierExhaustedReleaseLoggedHash = currentHash;
-                        Log.WarnFormat("[EndgameMapTask] Frontier exhausted for {0}s in '{1}' with IsMapCompleted=False (MonstersRemaining={2}) — releasing map exit to prevent STATIONARY_STALL.",
-                            frontierHoldCapMs / 1000, area.Name, monstersRemaining);
+                        Log.WarnFormat("[EndgameMapTask] Frontier exhausted for {0}s in '{1}' with IsMapCompleted=False (MonstersRemaining={2}, UnvisitedBoss={3}) — releasing map exit to prevent STATIONARY_STALL.",
+                            frontierHoldCapMs / 1000, area.Name, monstersRemaining, hasUnvisitedBossArena);
                     }
                     isObjectiveComplete = true;
                 }
@@ -878,15 +929,14 @@ namespace ForbiddenRitesSuite.Bot
                     if (!_silentExitHoldSw.IsRunning)
                         _silentExitHoldSw.Start();
 
-                    long holdTimeoutMs = (string.Equals(exitHoldReason, "UnactivatedTowerBeacon", StringComparison.Ordinal) ||
-                                          string.Equals(exitHoldReason, "QuestDoryaniDialog", StringComparison.Ordinal)) ? 15000 : 10000;
+                    long holdTimeoutMs = GetExitHoldTimeoutMs(exitHoldReason);
                     if (frontierExhausted && _silentExitHoldSw.ElapsedMilliseconds >= holdTimeoutMs)
                     {
                         if (_silentExitTimeoutLoggedHash != currentHash)
                         {
                             _silentExitTimeoutLoggedHash = currentHash;
-                            Log.WarnFormat("[EndgameMapTask] Exit hold '{0}' timed out after 10s with frontier exhausted in '{1}' — releasing map exit to prevent STATIONARY_STALL.",
-                                exitHoldReason, area.Name);
+                            Log.WarnFormat("[EndgameMapTask] Exit hold '{0}' timed out after {1}s with frontier exhausted in '{2}' — releasing map exit to prevent STATIONARY_STALL.",
+                                exitHoldReason, holdTimeoutMs / 1000, area.Name);
                         }
                     }
                     else
@@ -1152,6 +1202,24 @@ namespace ForbiddenRitesSuite.Bot
             catch { }
         }
 
+        public static bool ShouldRetryBossLandmarkCooldown(uint retriedAreaHash, uint currentAreaHash)
+        {
+            return currentAreaHash != 0 && retriedAreaHash != currentAreaHash;
+        }
+
+        public static bool ShouldExitMapAfterFrontierExhaustion(
+            bool nativeIsMapCompleted,
+            bool hasUnvisitedBossArenaLandmark,
+            long frontierHoldElapsedMs,
+            long frontierHoldCapMs)
+        {
+            if (nativeIsMapCompleted)
+                return true;
+            if (hasUnvisitedBossArenaLandmark && frontierHoldElapsedMs < Math.Max(frontierHoldCapMs, 90000L))
+                return false;
+            return frontierHoldElapsedMs >= frontierHoldCapMs;
+        }
+
         public static bool ShouldHoldExitForDeliriumRetry(
             uint currentHash, uint finishedAreaHash, int attemptCount, int maxAttempts = MaxDeliriumFinishAttempts)
         {
@@ -1229,6 +1297,42 @@ namespace ForbiddenRitesSuite.Bot
             Log.WarnFormat("[EndgameMapTask] Delirium encounter still active after attempt {0}/{1} — will retry after {2}ms cooldown without latching.",
                 _deliriumFinishAttemptCount, MaxDeliriumFinishAttempts, DeliriumFinishRetryCooldownMs);
             return false;
+        }
+
+        public static bool ShouldHoldForBossDeathOrLootSettle(
+            bool sawBossInMap,
+            bool bossKilledLogged,
+            bool hasDyingBossNearLastPos,
+            bool bossDropsSettled,
+            bool bossDropsMaterialized,
+            bool sawBossDropsMaterialized,
+            long elapsedMs)
+        {
+            if (sawBossInMap && !bossKilledLogged)
+            {
+                return hasDyingBossNearLastPos && elapsedMs < 8500;
+            }
+
+            if (bossKilledLogged && !bossDropsSettled)
+            {
+                if (bossDropsMaterialized)
+                    return false;
+
+                long settleCapMs = sawBossDropsMaterialized ? 6000 : 8500;
+                return elapsedMs < settleCapMs;
+            }
+
+            return false;
+        }
+
+        public static long GetExitHoldTimeoutMs(string exitHoldReason)
+        {
+            if (string.Equals(exitHoldReason, "UninspectedRitualFavors", StringComparison.Ordinal))
+                return 25000;
+            if (string.Equals(exitHoldReason, "UnactivatedTowerBeacon", StringComparison.Ordinal) ||
+                string.Equals(exitHoldReason, "QuestDoryaniDialog", StringComparison.Ordinal))
+                return 15000;
+            return 10000;
         }
     }
 }

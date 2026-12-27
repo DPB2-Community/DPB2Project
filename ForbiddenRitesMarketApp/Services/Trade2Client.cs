@@ -203,6 +203,35 @@ namespace ForbiddenRitesMarketApp.Services
         }
 
         /// <summary>
+        /// Dispatches an authenticated Instant Buyout hideout teleport request via
+        /// POST https://www.pathofexile.com/api/trade2/whisper using the synced WebView2 cookies.
+        /// Never returns or logs raw session secrets.
+        /// </summary>
+        public async Task<JObject> SendWhisperTokenAsync(string hideoutToken, CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(hideoutToken))
+                throw new ArgumentException("Missing 'token' (hideout_token).");
+
+            if (!HasSessionCookie)
+                return new JObject { ["ok"] = false, ["statusCode"] = 401, ["error"] = "No POESESSID synced in MarketApp." };
+
+            await _limiter.WaitTurnAsync("trade-whisper-request-limit", ct).ConfigureAwait(false);
+            var client = GetOrCreateHttpClient();
+            string payload = JsonConvert.SerializeObject(new { token = hideoutToken.Trim() });
+            using var content = new StringContent(payload, Encoding.UTF8, "application/json");
+            using var resp = await client.PostAsync("https://www.pathofexile.com/api/trade2/whisper", content, ct).ConfigureAwait(false);
+            _limiter.RecordResponse("trade-whisper-request-limit", resp.Headers, (int)resp.StatusCode);
+
+            string body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            return new JObject
+            {
+                ["ok"] = resp.IsSuccessStatusCode,
+                ["statusCode"] = (int)resp.StatusCode,
+                ["body"] = body.Length > 300 ? body[..300] : body
+            };
+        }
+
+        /// <summary>
         /// Performs a Tier 3 2nd/3rd-floor price check for a found Unique or Rare item,
         /// trimming Rare stat filters to at most the top 3 value-driving affixes (with automatic
         /// fallback to 2 or 0 filters if GGG returns HTTP 400).

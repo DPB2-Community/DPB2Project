@@ -134,6 +134,7 @@ function Test-BenignLogLineForLoop {
     return ($Line -match '\[NearbyAlert\]|\[Academy\] Player position|\[MoverTelemetry\]|\[FinishCurrentAction\]|Started Spacebar Sprint|Stopped Spacebar Sprint|frontier waypoints for AreaHash|Discovered GroundLoot|\[MechanicTracker\] (Discovered|Completed|Arrived at)|Escorting free-roaming Azmeri Wisp|ThirdPartyLoader\s+-|Logger\s+-\s+Resetting\s+\d+|\[InjectKeyEvent\d+\]|Yielding combat to LootAndInteractTask') -or
            ($Line -match '\[LootAndInteractTask\] (Seeking unactivated Waypoint|Moving to )|\[LootAndInteractTask\] Looting .*try=1/') -or
            ($Line -match '\[ForbiddenRitesRoutine\] (Applied Contagion|Combo Essence Drain|Boss/Rare Essence Drain|Cast Unearth|Post-pack Unearth|Cast Frost Bomb|Cursed |Culling Strike|Cast Entangle|Cast Bone Blast|Deployed Dark Effigy|Orbiting Unique Boss|Proactive Boss Kiting|Triggered Convalescence)') -or
+           ($Line -match '\[SquirechairRoutine\] (Cast |Closing to )') -or
            ($Line -match '\[FlaskAndDefenseTask\] (Used (Life|Mana) Flask|Activated Convalescence)') -or
            ($Line -match 'CoroutineStoppedException|\(recovering\)|BotManager - \[Stop\]|Suppressing .*exception') -or
            ($Line -match 'CoroutineUnhandledException' -and $Line -match 'NormalTermination')
@@ -219,7 +220,8 @@ function Step-LogLineCheck {
         }
     }
 
-    if ($Line -match "\[ForbiddenRitesRoutine\] (Applied Contagion|Combo Essence Drain|Boss/Rare Essence Drain|Cast Unearth|Cast Frost Bomb|Cursed |Culling Strike|Cast Entangle|Cast Bone Blast|Deployed Dark Effigy)") {
+    if ($Line -match "\[ForbiddenRitesRoutine\] (Applied Contagion|Combo Essence Drain|Boss/Rare Essence Drain|Cast Unearth|Cast Frost Bomb|Cursed |Culling Strike|Cast Entangle|Cast Bone Blast|Deployed Dark Effigy)" -or
+        $Line -match "\[SquirechairRoutine\] Cast ") {
         $Tracker.LastOffensiveCastSec = $NowSec
     }
 

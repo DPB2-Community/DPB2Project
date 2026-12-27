@@ -299,11 +299,14 @@ namespace ForbiddenRitesSuite.Bot
             _autoInviteSw.Restart();
             try
             {
-                var err = LokiPoe.InGameState.SocialUi.InviteToParty(peerName.Trim());
-                Log.InfoFormat("[TeamTaxiClientTask] Auto-invited peer '{0}' to party (PartyMembers={1}, Result={2}).",
-                    peerName.Trim(), partyCount, err);
+                string trimmedPeer = peerName.Trim();
+                // PoE2 1.0: SocialUi.InviteToParty silently returns None without sending when SocialUi is closed;
+                // ChatPanel.Chat("/invite <name>") works reliably regardless of UI state.
+                var chatErr = LokiPoe.InGameState.ChatPanel.Chat("/invite " + trimmedPeer);
+                Log.InfoFormat("[TeamTaxiClientTask] Auto-invited peer '{0}' to party via /invite (PartyMembers={1}, Result={2}).",
+                    trimmedPeer, partyCount, chatErr);
                 await Coroutine.Sleep(300);
-                return err == LokiPoe.InGameState.InviteToPartyResult.None;
+                return chatErr == LokiPoe.InGameState.ChatResult.None;
             }
             catch (Exception ex)
             {

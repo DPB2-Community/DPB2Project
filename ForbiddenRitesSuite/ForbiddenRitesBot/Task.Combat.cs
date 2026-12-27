@@ -135,6 +135,96 @@ namespace ForbiddenRitesSuite.Bot
         private static readonly ILog Log = Logger.GetLoggerInstanceForType();
         private readonly HashSet<int> _usedArenaMechanismIds = new HashSet<int>();
         private uint _lastAreaHash;
+        private readonly Stopwatch _reverseBodyguardLogSw = new Stopwatch();
+        private const float ReverseBodyguardHpThreshold = 70f;
+        private const float ReverseBodyguardDetectRange = 120f;
+        private const float ReverseBodyguardPeelStopDist = 24f;
+        private const float ReverseBodyguardSprintDist = 36f;
+
+        private static Player FindDownedPartyAlly(float maxRange = 180f)
+        {
+            var area = LokiPoe.CurrentWorldArea;
+            if (area == null || area.IsTown || area.IsHideoutArea)
+                return null;
+            var me = LokiPoe.Me;
+            if (me == null || !me.IsValid)
+                return null;
+
+            int selfId = me.Id;
+            string selfName = me.Name?.Trim() ?? string.Empty;
+            Player best = null;
+            float bestDist = float.MaxValue;
+
+            foreach (var p in LokiPoe.ObjectManager.GetObjectsByType<Player>())
+            {
+                try
+                {
+                    if (p == null || !p.IsValid || !p.IsDead || p.Id == selfId)
+                        continue;
+                    string pName = p.Name?.Trim() ?? string.Empty;
+                    if (!string.IsNullOrEmpty(selfName) &&
+                        string.Equals(pName, selfName, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    float dist = p.Distance;
+                    if (dist <= maxRange && dist < bestDist)
+                    {
+                        best = p;
+                        bestDist = dist;
+                    }
+                }
+                catch (Exception ex) when (ex is InvalidDataException || ex is NullReferenceException)
+                {
+                    continue;
+                }
+            }
+            return best;
+        }
+
+        private static Player FindEndangeredPartyAlly()
+        {
+            var area = LokiPoe.CurrentWorldArea;
+            if (area == null || area.IsTown || area.IsHideoutArea)
+                return null;
+            var me = LokiPoe.Me;
+            if (me == null || !me.IsValid)
+                return null;
+
+            int selfId = me.Id;
+            string selfName = me.Name?.Trim() ?? string.Empty;
+            Player best = null;
+            float bestHp = float.MaxValue;
+            float bestDist = float.MaxValue;
+
+            foreach (var p in LokiPoe.ObjectManager.GetObjectsByType<Player>())
+            {
+                try
+                {
+                    if (p == null || !p.IsValid || p.IsDead || p.Id == selfId)
+                        continue;
+                    string pName = p.Name?.Trim() ?? string.Empty;
+                    if (!string.IsNullOrEmpty(selfName) &&
+                        string.Equals(pName, selfName, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    float dist = p.Distance;
+                    if (dist > ReverseBodyguardDetectRange)
+                        continue;
+                    float hp = p.HealthPercent;
+                    if (hp >= ReverseBodyguardHpThreshold)
+                        continue;
+                    if (hp < bestHp || (Math.Abs(hp - bestHp) < 1f && dist < bestDist))
+                    {
+                        best = p;
+                        bestHp = hp;
+                        bestDist = dist;
+                    }
+                }
+                catch (Exception ex) when (ex is InvalidDataException || ex is NullReferenceException)
+                {
+                    continue;
+                }
+            }
+            return best;
+        }
 
         internal readonly struct ClosedBlockageSnapshot
         {
@@ -309,6 +399,11 @@ namespace ForbiddenRitesSuite.Bot
             return false;
         }
 
+        public static bool ShouldInterruptCombatForReverseBodyguard(float allyDist, float nearestHostileDist)
+        {
+            return allyDist > 65f || nearestHostileDist > 45f;
+        }
+
         public string Name => "CombatTask";
         public string Description => "Invokes RoutineManager.Current.Logic('hook_combat') and fires Boss Arena Ballistas when required.";
         public string Author => "Antigravity";
@@ -354,6 +449,8 @@ namespace ForbiddenRitesSuite.Bot
             _ballistaCooldownUntilMs.Clear();
             _lastPrisonerHp = 100f;
             _prisonerRegenWindowUntilMs = 0;
+            _lastPrisonerHp = 100f;
+            _prisonerRegenWindowUntilMs = 0;
         }
         public void Tick()
         {
@@ -364,6 +461,8 @@ namespace ForbiddenRitesSuite.Bot
                 _lastAreaHash = hash;
                 _usedArenaMechanismIds.Clear();
                 _ballistaCooldownUntilMs.Clear();
+                _lastPrisonerHp = 100f;
+                _prisonerRegenWindowUntilMs = 0;
                 _lastPrisonerHp = 100f;
                 _prisonerRegenWindowUntilMs = 0;
             }
@@ -434,26 +533,28 @@ namespace ForbiddenRitesSuite.Bot
                     return false;
             }
 
-            // Mid-Combat Boss Arena Mechanism Check (The Prisoner in Solitary Confinement, Act 4 G4_):
-            // At ~50%, ~25%, and ~10% HP (or whenever actively regenerating up to ~80%), impale The Prisoner with a targetable Ballista!
+            // Mid-Combat Boss Arena Mechanism Check (The Prisoner in Solitary Confinement G4_ AND Endgame Map variant
+            // "The Shackled Horror" / PrisonerBossMAP_ in MapStronghold etc.):
+            // At ~50%, ~25%, and ~10% HP (or whenever actively regenerating up to ~85%), impale with a targetable Ballista!
             string prisonerName = null;
             float prisonerHp = 0f;
             long nowBallistaMs = _ballistaClockSw.ElapsedMilliseconds;
             string combatAreaId = LokiPoe.CurrentWorldArea?.Id ?? string.Empty;
-            if (combatAreaId.StartsWith("G4_", StringComparison.OrdinalIgnoreCase))
+            if (combatAreaId.StartsWith("G4_", StringComparison.OrdinalIgnoreCase) || LokiPoe.CurrentWorldArea?.IsMap == true)
             {
                 foreach (var m in LokiPoe.ObjectManager.GetObjectsByType<Monster>())
                 {
                     try
                     {
                         if (m != null && m.IsValid && m.IsAliveHostile && m.Rarity == Rarity.Unique &&
-                            m.Name != null && m.Name.Contains("Prisoner", StringComparison.OrdinalIgnoreCase))
+                            ((m.Name != null && m.Name.Contains("Prisoner", StringComparison.OrdinalIgnoreCase)) ||
+                             (m.Metadata != null && m.Metadata.Contains("PrisonerBoss", StringComparison.OrdinalIgnoreCase))))
                         {
                             prisonerName = m.Name;
                             prisonerHp = m.HealthPercent;
-                            if (prisonerHp > _lastPrisonerHp + 0.15f)
-                                _prisonerRegenWindowUntilMs = nowBallistaMs + 5000L;
-                            else if (prisonerHp < _lastPrisonerHp - 0.5f)
+                            if (_lastPrisonerHp > 0f && prisonerHp > _lastPrisonerHp + 0.05f)
+                                _prisonerRegenWindowUntilMs = nowBallistaMs + 6000L;
+                            else if (prisonerHp < _lastPrisonerHp - 1.0f)
                                 _prisonerRegenWindowUntilMs = 0;
                             _lastPrisonerHp = prisonerHp;
                             break;
@@ -465,10 +566,12 @@ namespace ForbiddenRitesSuite.Bot
 
             bool useBallistaPromptActive = prisonerName != null &&
                 Poe2CampaignSpeedrunRouter.GetActiveQuestTrackerTexts().Any(q =>
-                    q.Contains("Use a Ballista", StringComparison.OrdinalIgnoreCase));
+                    q.Contains("Ballista", StringComparison.OrdinalIgnoreCase));
 
-            bool prisonerNeedsBallista = prisonerName != null &&
-                (useBallistaPromptActive || (prisonerHp <= 85f && nowBallistaMs < _prisonerRegenWindowUntilMs));
+            bool prisonerAtBallistaPhase = prisonerName != null && prisonerHp <= 55f;
+            bool prisonerRegenerating = prisonerName != null && prisonerHp <= 85f && nowBallistaMs < _prisonerRegenWindowUntilMs;
+            bool prisonerNeedsBallista = useBallistaPromptActive || prisonerAtBallistaPhase || prisonerRegenerating;
+            string ballistaReason = useBallistaPromptActive ? "prompt" : (prisonerRegenerating ? "regen" : "phase<=55%");
 
             if (prisonerNeedsBallista)
             {
@@ -520,12 +623,12 @@ namespace ForbiddenRitesSuite.Bot
                         return true;
                     }
 
-                    _ballistaCooldownUntilMs[ballistaId] = nowBallistaMs + (useBallistaPromptActive ? 3500L : 8000L);
+                    _ballistaCooldownUntilMs[ballistaId] = nowBallistaMs + (useBallistaPromptActive ? 2500L : 5000L);
                     _prisonerRegenWindowUntilMs = 0;
-                    Log.InfoFormat("[CombatTask] Firing Arena Ballista '{0}' (Id={1}, Dist={2:F0}) to interrupt '{3}' regeneration at {4:F1}% HP!",
-                        ballistaName, ballistaId, ballistaDist, prisonerName, prisonerHp);
+                    Log.InfoFormat("[CombatTask] Firing Arena Ballista '{0}' (Id={1}, reason={2}, Dist={3:F0}) against '{4}' at {5:F1}% HP!",
+                        ballistaName, ballistaId, ballistaReason, ballistaDist, prisonerName, prisonerHp);
                     await Coroutines.InteractWith(ballista, false);
-                    await Coroutine.Sleep(250);
+                    await Coroutine.Sleep(200);
                     return true;
                 }
             }
@@ -689,7 +792,46 @@ namespace ForbiddenRitesSuite.Bot
                 catch { }
             }
 
-            if (speedrunRush && prisonerName == null)
+            bool isPartyBodyguard = ForbiddenRitesSettings.Instance.BotOperatingMode == BotOperatingMode.PartyFollowLeader;
+            bool inEndgameMap = LokiPoe.CurrentWorldArea?.IsMap == true;
+            Player endangeredAlly = !isPartyBodyguard ? FindEndangeredPartyAlly() : null;
+            Player downedAlly = !isPartyBodyguard ? FindDownedPartyAlly(180f) : null;
+            float nearestHostileDist = liveMonsters.Count > 0
+                ? liveMonsters.Min(m => m.Monster != null && m.Monster.IsValid ? m.Distance : float.MaxValue)
+                : float.MaxValue;
+            if (endangeredAlly != null)
+            {
+                Vector2i allyPos = endangeredAlly.Position;
+                float allyDist = endangeredAlly.Distance;
+                float allyHp = endangeredAlly.HealthPercent;
+                string allyName = endangeredAlly.Name ?? "Ally";
+                if (!_reverseBodyguardLogSw.IsRunning || _reverseBodyguardLogSw.ElapsedMilliseconds >= 2000L)
+                {
+                    _reverseBodyguardLogSw.Restart();
+                    Log.InfoFormat("[ReverseBodyguard] Peeling back to protect '{0}' (HP={1:F0}%, dist={2:F1}, monsters={3}, nearestHostile={4:F1}).",
+                        allyName, allyHp, allyDist, liveMonsters.Count, nearestHostileDist);
+                }
+
+                // Sprint back into aura/peel range only when truly separated (>65f) or no hostiles are within 45f;
+                // when hostiles are already right on us (<=45f) and ally is within 65f, stay and kill the pack instead of interrupting casts.
+                if (allyDist > ReverseBodyguardSprintDist &&
+                    ShouldInterruptCombatForReverseBodyguard(allyDist, nearestHostileDist) &&
+                    PlayerMoverManager.Current != null)
+                {
+                    Vector2i walkableAlly = ExilePather.IsWalkable(allyPos)
+                        ? allyPos
+                        : ExilePather.FastWalkablePositionFor(allyPos, 24, true);
+                    if (walkableAlly != Vector2i.Zero &&
+                        ExilePather.PathExistsBetween(myPos, walkableAlly) &&
+                        PlayerMoverManager.Current.MoveTowards(walkableAlly))
+                    {
+                        await Coroutine.Sleep(45);
+                        return true;
+                    }
+                }
+            }
+
+            if (speedrunRush && prisonerName == null && endangeredAlly == null)
             {
                 bool freythornRitualActive = false;
                 if (IsFreythornQuestZone())
@@ -749,8 +891,6 @@ namespace ForbiddenRitesSuite.Bot
                 }
             }
 
-            bool isPartyBodyguard = ForbiddenRitesSettings.Instance.BotOperatingMode == BotOperatingMode.PartyFollowLeader;
-            bool inEndgameMap = LokiPoe.CurrentWorldArea?.IsMap == true;
             bool inCampaignTransit = !isPartyBodyguard &&
                 !inEndgameMap &&
                 !inFarmZone &&
@@ -782,6 +922,8 @@ namespace ForbiddenRitesSuite.Bot
                 o != null && o.IsValid && o.Distance <= 50f &&
                 (o.Metadata ?? string.Empty).Contains("RitualBlocker", StringComparison.OrdinalIgnoreCase));
             if (inEndgameMap &&
+                endangeredAlly == null &&
+                downedAlly == null &&
                 !ZoneExplorerTask.IsActiveRitualArena(myPos) &&
                 !inActiveAbyss &&
                 !hasNearbyRitualBlocker &&
@@ -812,6 +954,8 @@ namespace ForbiddenRitesSuite.Bot
             // Dot-and-Dash Rush: when <= 5 Normal/Magic mobs remain (> 14f away, no Rare/Unique, outside Ritual/Abyss/RitualBlocker/boss gate),
             // do not walk back to pull them after ForbiddenRitesRoutine yielded Unprovided.
             if (inEndgameMap &&
+                endangeredAlly == null &&
+                downedAlly == null &&
                 !ZoneExplorerTask.IsActiveRitualArena(myPos) &&
                 !inActiveAbyss &&
                 !hasNearbyRitualBlocker &&
@@ -925,6 +1069,13 @@ namespace ForbiddenRitesSuite.Bot
                                             (entry.Monster.Metadata ?? string.Empty).Contains("Exile", StringComparison.OrdinalIgnoreCase);
                         bool eligible;
                         bool threatensPartyLeader = false;
+                        bool threatensEndangeredAlly = endangeredAlly != null &&
+                            endangeredAlly.Position.Distance(entry.Position) <= 45f;
+                        bool nearDownedAlly = downedAlly != null &&
+                            downedAlly.Position.Distance(entry.Position) <= 55f;
+                        // When a teammate is down, keep combat anchored around them so we clear their body and revive immediately.
+                        if (downedAlly != null && downedAlly.Position.Distance(entry.Position) > 70f && entry.Distance > 25f)
+                            continue;
                         if (isPartyBodyguard)
                         {
                             // Bodyguard carry mode: actively step into LoS/range for EVERY hostile (including 1-2 Normal mobs)
@@ -934,6 +1085,10 @@ namespace ForbiddenRitesSuite.Bot
                                 : 0f;
                             threatensPartyLeader = partyLeaderObj != null && !partyLeaderObj.IsDead && distToLeader <= 45f;
                             eligible = partyLeaderObj == null || partyLeaderObj.IsDead || distToLeader <= 95f || entry.Distance <= 40f;
+                        }
+                        else if (threatensEndangeredAlly || nearDownedAlly)
+                        {
+                            eligible = true;
                         }
                         else
                         {
@@ -963,7 +1118,8 @@ namespace ForbiddenRitesSuite.Bot
                             continue;
 
                         int tier = (entry.Rarity >= Rarity.Rare ? 2 : (entry.Rarity == Rarity.Magic ? 1 : 0)) +
-                                   (threatensPartyLeader ? 1 : 0);
+                                   (threatensPartyLeader ? 1 : 0) +
+                                   ((threatensEndangeredAlly || nearDownedAlly) ? 2 : 0);
                         if (tier < bestTier || (tier == bestTier && entry.Distance >= bestDist))
                             continue;
 
@@ -988,6 +1144,22 @@ namespace ForbiddenRitesSuite.Bot
                     if (moveDest == Vector2i.Zero)
                         moveDest = pullTargetPos;
                     if (PlayerMoverManager.Current.MoveTowards(moveDest))
+                    {
+                        await Coroutine.Sleep(45);
+                        return true;
+                    }
+                }
+                else if (endangeredAlly != null &&
+                         endangeredAlly.Distance > ReverseBodyguardPeelStopDist &&
+                         ShouldInterruptCombatForReverseBodyguard(endangeredAlly.Distance, nearestHostileDist))
+                {
+                    Vector2i allyPos = endangeredAlly.Position;
+                    Vector2i walkableAlly = ExilePather.IsWalkable(allyPos)
+                        ? allyPos
+                        : ExilePather.FastWalkablePositionFor(allyPos, 24, true);
+                    if (walkableAlly != Vector2i.Zero &&
+                        ExilePather.PathExistsBetween(myPos, walkableAlly) &&
+                        PlayerMoverManager.Current.MoveTowards(walkableAlly))
                     {
                         await Coroutine.Sleep(45);
                         return true;

@@ -64,6 +64,7 @@ namespace ForbiddenRitesSuite.Routine
     {
         private const long SlotCacheTtlMs = 25;
         private const long GeometryCacheTtlMs = 60;
+        private const long HazardCacheTtlMs = 110;
         private const long SkillsFallbackCacheTtlMs = 500;
 
         private static readonly Stopwatch Clock = Stopwatch.StartNew();
@@ -244,10 +245,10 @@ namespace ForbiddenRitesSuite.Routine
             catch { }
         }
 
-        public void EnsureGroundHazardsFresh(string[] groundSubstrings, string[] explosionSubstrings)
+        public void EnsureGroundHazardsFresh(string[] groundSubstrings, string[] explosionSubstrings, bool forceRefresh = false)
         {
             long now = Clock.ElapsedMilliseconds;
-            if (now - _hazardsCapturedMs < GeometryCacheTtlMs)
+            if (!forceRefresh && now - _hazardsCapturedMs < HazardCacheTtlMs)
                 return;
             _hazardsCapturedMs = now;
             GroundHazards.Clear();

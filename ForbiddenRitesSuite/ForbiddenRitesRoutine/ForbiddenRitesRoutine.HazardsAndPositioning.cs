@@ -746,6 +746,8 @@ namespace ForbiddenRitesSuite.Routine
             "ViperLegionnaireShieldNapuatzi",
             "OfferingSpike",
             "MachinariumArenaPillar",
+            "Flame Sentry",
+            "FlameSentry",
             // ExiledBot2 v0.9.4f - v0.11.0b discovered invincible / non-attackable entities
             "CaptainRothBossCannon",
             "Azmerian",
@@ -856,6 +858,12 @@ namespace ForbiddenRitesSuite.Routine
             "ExplodesOnDeath",
             "VolatileOnDeath",
             "AnomalyOnDeath",
+            "OnDeathFireExplosion",
+            "OnDeathColdExplosion",
+            "OnDeathLightningExplosion",
+            "OnDeathChaosExplosion",
+            "OnDeathPhysicalExplosion",
+            "OnDeathExplosion",
             "DrowningOrb",
             "WaterOrb",
             "WaterSphere",
@@ -923,6 +931,35 @@ namespace ForbiddenRitesSuite.Routine
         {
             if (obj == null) return true;
             return IsIgnoredDaemonNameOrMetadata(obj.Name, obj.Metadata);
+        }
+
+        public static bool IsVolatileOrOnDeathExplosionMetadata(string name, string metadata)
+        {
+            string n = name ?? string.Empty;
+            string m = metadata ?? string.Empty;
+            if (string.IsNullOrEmpty(n) && string.IsNullOrEmpty(m))
+                return false;
+
+            if (n.Contains("Volatile Core", StringComparison.OrdinalIgnoreCase) ||
+                n.Contains("VolatileCore", StringComparison.OrdinalIgnoreCase) ||
+                m.Contains("VolatileCore", StringComparison.OrdinalIgnoreCase) ||
+                m.Contains("volatile_explode", StringComparison.OrdinalIgnoreCase) ||
+                m.Contains("flameblood_volatile", StringComparison.OrdinalIgnoreCase) ||
+                m.Contains("VolatileOnDeath", StringComparison.OrdinalIgnoreCase) ||
+                m.Contains("ExplodesOnDeath", StringComparison.OrdinalIgnoreCase) ||
+                m.Contains("BearerOnDeath", StringComparison.OrdinalIgnoreCase) ||
+                m.Contains("BeaconOnDeath", StringComparison.OrdinalIgnoreCase) ||
+                m.Contains("AnomalyOnDeath", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            bool hasOnDeathExplosion =
+                (m.Contains("OnDeath", StringComparison.OrdinalIgnoreCase) &&
+                 m.Contains("Explosion", StringComparison.OrdinalIgnoreCase)) ||
+                (n.Contains("OnDeath", StringComparison.OrdinalIgnoreCase) &&
+                 n.Contains("Explosion", StringComparison.OrdinalIgnoreCase));
+            return hasOnDeathExplosion;
         }
 
         private static int CountFriendlyBoneMinions()
@@ -1118,6 +1155,49 @@ namespace ForbiddenRitesSuite.Routine
                 healthPercent >= 90f;
 
             return healthy || fullPoolsForNonUrgent || castsSinceLastKite == 0 || (hasHealthyEsBuffer && isExternalPoiInteractionActive);
+        }
+
+        public static bool ShouldYieldNonUrgentGroundHazardDuringTraversal(
+            bool urgentExplosion,
+            bool hasActiveBeamOrGroundDegen,
+            bool hasNearbyHostiles,
+            bool isCiHazard,
+            float healthPercent,
+            int energyShieldMax,
+            float energyShieldPercent,
+            LichDecayRoutineConfig config = null)
+        {
+            if (urgentExplosion || hasActiveBeamOrGroundDegen || hasNearbyHostiles)
+                return false;
+
+            config ??= LichDecayRoutineConfig.Current;
+            float minSafeEs = Math.Max(50f, config.EnergyShieldEscapePercent + 10f);
+            bool healthyEs = energyShieldMax <= 0 || energyShieldPercent >= minSafeEs;
+            bool healthyHp = isCiHazard || healthPercent >= 75f;
+            return healthyEs && healthyHp;
+        }
+
+        private static bool HasNearbyEngageableHostileForHazard(Vector2i myPos, float combatRange)
+        {
+            try
+            {
+                var rawMonsters = LokiPoe.ObjectManager.GetObjectsByType<Monster>();
+                if (rawMonsters == null)
+                    return false;
+                float range = Math.Max(45f, combatRange);
+                foreach (var m in rawMonsters)
+                {
+                    if (m == null || !m.IsValid || !m.IsAliveHostile || !m.IsTargetable || m.CannotDie)
+                        continue;
+                    if (m.Position.Distance(myPos) > range)
+                        continue;
+                    if (IsIgnoredDaemonEntity(m) || IsDamageImmune(m))
+                        continue;
+                    return true;
+                }
+            }
+            catch (InvalidDataException) { }
+            return false;
         }
 
         public static void EvaluateEsDefenseTrigger(
@@ -1558,27 +1638,35 @@ namespace ForbiddenRitesSuite.Routine
 
             if (distance <= explosionCheckRadius)
             {
-                for (int i = 0; i < ThreatSenseExplosionSubstrings.Length; i++)
+                bool matchedExplosion = IsVolatileOrOnDeathExplosionMetadata(objName, meta);
+                if (!matchedExplosion)
                 {
-                    string token = ThreatSenseExplosionSubstrings[i];
-                    if (meta.Contains(token, StringComparison.OrdinalIgnoreCase) ||
-                        objName.Contains(token, StringComparison.OrdinalIgnoreCase))
+                    for (int i = 0; i < ThreatSenseExplosionSubstrings.Length; i++)
                     {
-                        bool isUrgentHazard = distance <= urgentExplosionRadius;
-                        if (TryResolveHazardEscapeWithWallFallback(
-                                myPos,
-                                hazardPos,
-                                24,
-                                20,
-                                isUrgentHazard,
-                                tryKite,
-                                tryWiggle,
-                                out safeSpot,
-                                out urgentExplosion))
+                        string token = ThreatSenseExplosionSubstrings[i];
+                        if (meta.Contains(token, StringComparison.OrdinalIgnoreCase) ||
+                            objName.Contains(token, StringComparison.OrdinalIgnoreCase))
                         {
-                            return true;
+                            matchedExplosion = true;
+                            break;
                         }
-                        break;
+                    }
+                }
+                if (matchedExplosion)
+                {
+                    bool isUrgentHazard = distance <= urgentExplosionRadius;
+                    if (TryResolveHazardEscapeWithWallFallback(
+                            myPos,
+                            hazardPos,
+                            24,
+                            20,
+                            isUrgentHazard,
+                            tryKite,
+                            tryWiggle,
+                            out safeSpot,
+                            out urgentExplosion))
+                    {
+                        return true;
                     }
                 }
             }
@@ -1736,7 +1824,8 @@ namespace ForbiddenRitesSuite.Routine
                         // Never treat dead monster corpses (e.g. Drowned Crawler) as ThreatSense hazards
                         continue;
                     }
-                    else if ((mon.Metadata == null || (!mon.Metadata.Contains("Volatile", StringComparison.OrdinalIgnoreCase) &&
+                    else if (!IsVolatileOrOnDeathExplosionMetadata(mon.Name, mon.Metadata) &&
+                             (mon.Metadata == null || (!mon.Metadata.Contains("Volatile", StringComparison.OrdinalIgnoreCase) &&
                                                        !mon.Metadata.Contains("Crystal", StringComparison.OrdinalIgnoreCase) &&
                                                        !mon.Metadata.Contains("Bearer", StringComparison.OrdinalIgnoreCase) &&
                                                        !mon.Metadata.Contains("FungalBurstDaemon", StringComparison.OrdinalIgnoreCase) &&

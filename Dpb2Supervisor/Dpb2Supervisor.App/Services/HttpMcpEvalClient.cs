@@ -94,7 +94,7 @@ public sealed class HttpMcpEvalClient : IMcpEvalClient
                 .Replace("\n", "\\n") + "\"";
 
         string charSelection = !string.IsNullOrWhiteSpace(characterName)
-            ? $"  var target = LokiPoe.SelectCharacterState.Characters.FirstOrDefault(c => string.Equals(c.Name, {ToCSharpLiteral(characterName.Trim())}, System.StringComparison.OrdinalIgnoreCase)) ?? LokiPoe.SelectCharacterState.Characters.FirstOrDefault(); "
+            ? $"  var target = LokiPoe.SelectCharacterState.Characters.FirstOrDefault(c => string.Equals(c.Name, {ToCSharpLiteral(characterName.Trim())}, System.StringComparison.OrdinalIgnoreCase)); "
             : "  var target = LokiPoe.SelectCharacterState.Characters.FirstOrDefault(); ";
 
         string loginCall = !string.IsNullOrWhiteSpace(email) && !string.IsNullOrEmpty(password)
@@ -114,7 +114,7 @@ public sealed class HttpMcpEvalClient : IMcpEvalClient
             "  if (target != null) { LokiPoe.SelectCharacterState.SelectCharacter(target.Name); return true; } " +
             "  return false; " +
             "} " +
-            "if (!LokiPoe.LoginState.IsConnecting) { " + loginCall + " return true; } " +
+            "if (LokiPoe.IsInLoginScreen && !LokiPoe.LoginState.IsConnecting) { " + loginCall + " return true; } " +
             "return false; } }";
     }
 

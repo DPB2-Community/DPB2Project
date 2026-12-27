@@ -261,7 +261,7 @@ namespace ForbiddenRitesSuite.Routine
             int set2SwapWaitMs = (castTimeMs > 0 && castTimeMs < 5000)
                 ? Math.Max(55, (int)Math.Ceiling(castTimeMs) + 35)
                 : 285;
-            return set2SwapWaitMs > 55 ? Math.Min(set2SwapWaitMs - 55, 140) : 0;
+            return set2SwapWaitMs > 55 ? Math.Min(set2SwapWaitMs - 55, 95) : 0;
         }
 
         private static bool CanUseSkillSlotWithManaCheck(int slot)
@@ -492,7 +492,7 @@ namespace ForbiddenRitesSuite.Routine
                     _pendingWeaponSet2Return = false;
                     Log.DebugFormat("[ForbiddenRitesRoutine] Active weapon set swapped 1->2 after skill cast (wait={0}ms). Returning to Weapon Set 1 (Key X)...", postCastDelayMs);
                     LokiPoe.Input.SimulateKeyEvent(Keys.X, true, false, false);
-                    await Coroutine.Sleep(80);
+                    await Coroutine.Sleep(45);
                 }
             }
             catch { }

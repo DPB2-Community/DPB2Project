@@ -13,6 +13,7 @@ public sealed class SupervisorConfig
     public int Poe2ToDpb2AttachDelaySeconds { get; set; } = 25;
     public string MarketAppExePath { get; set; } = string.Empty;
     public bool AutoLaunchMarketApp { get; set; } = false;
+    public bool StartPaused { get; set; } = false;
     public string McpEvalBaseUrl { get; set; } = "http://localhost:5100";
     public string MarketBridgeBaseUrl { get; set; } = "http://127.0.0.1:17889";
     public int SupervisorPort { get; set; } = 5150;

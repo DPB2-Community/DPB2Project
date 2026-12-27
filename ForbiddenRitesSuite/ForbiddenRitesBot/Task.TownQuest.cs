@@ -436,7 +436,9 @@ namespace ForbiddenRitesSuite.Bot
                             Log.InfoFormat("[TownQuestTask] Interacting with quest NPC '{0}'...", questNpc.Name);
                             await Coroutines.InteractWith(questNpc, false);
                             await Coroutine.Sleep(400);
-                            if (LokiPoe.InGameState.NpcDialogUi.IsOpened || LokiPoe.InGameState.RewardUi.IsOpened)
+                            if (LokiPoe.InGameState.NpcDialogUi.IsOpened ||
+                                LokiPoe.InGameState.RewardUi.IsOpened ||
+                                LokiPoe.InGameState.WorldUi.IsOpened)
                             {
                                 _interactedFloatingNpcIdsThisVisit.Add(questNpc.Id);
                             }
@@ -529,7 +531,9 @@ namespace ForbiddenRitesSuite.Bot
                                 "Hooded One", "Una", "Renly", "Finn",
                                 "Asala", "Zarka", "Shambrin",
                                 "Alva", "Doryani", "Servi", "Oswald",
-                                "Makoru", "Kanu", "Ange", "Rog", "Tujen", "Dannig"
+                                "Makoru", "Kanu", "Ange", "Rog", "Tujen", "Dannig",
+                                // Act 5 The Hideaway (G5_town): +5% Max Life vial & Veronica +2 passive book turn-ins
+                                "Elwynian", "Cedrus"
                             };
                             var hookVendors = Poe2CampaignSpeedrunRouter.Loaded1_0Hooks?.Acts5And6VendorNames;
                             if (hookVendors != null && hookVendors.Count > 0)
@@ -660,7 +664,11 @@ namespace ForbiddenRitesSuite.Bot
                       (area.Id.StartsWith("P2_", StringComparison.OrdinalIgnoreCase) && (string.IsNullOrEmpty(act2Wp) || (!act2Wp.StartsWith("P1_", StringComparison.OrdinalIgnoreCase) && !act2Wp.StartsWith("P2_", StringComparison.OrdinalIgnoreCase) && !act2Wp.StartsWith("P3_", StringComparison.OrdinalIgnoreCase)))) ||
                       (area.Id.StartsWith("P3_", StringComparison.OrdinalIgnoreCase) && (string.IsNullOrEmpty(act2Wp) || (!act2Wp.StartsWith("P1_", StringComparison.OrdinalIgnoreCase) && !act2Wp.StartsWith("P2_", StringComparison.OrdinalIgnoreCase) && !act2Wp.StartsWith("P3_", StringComparison.OrdinalIgnoreCase)))))) ||
                     (string.Equals(area.Id, "G4_town", StringComparison.OrdinalIgnoreCase) &&
-                     (string.IsNullOrEmpty(act2Wp) || (!act2Wp.StartsWith("G4_", StringComparison.OrdinalIgnoreCase) && (act2Target == null || act2Target.Act < 5))));
+                     (string.IsNullOrEmpty(act2Wp) || (!act2Wp.StartsWith("G4_", StringComparison.OrdinalIgnoreCase) && (act2Target == null || act2Target.Act < 5)))) ||
+                    (string.Equals(area.Id, "G5_town", StringComparison.OrdinalIgnoreCase) &&
+                     (string.IsNullOrEmpty(act2Wp) || (!act2Wp.StartsWith("G5_", StringComparison.OrdinalIgnoreCase) && (act2Target == null || act2Target.Act < 6)))) ||
+                    (string.Equals(area.Id, "G6_town", StringComparison.OrdinalIgnoreCase) &&
+                     (string.IsNullOrEmpty(act2Wp) || !act2Wp.StartsWith("G6_", StringComparison.OrdinalIgnoreCase)));
                 bool wpMatchesTargetOrParent = Poe2CampaignSpeedrunRouter.IsUnlockedWaypointOnTargetBranch(act2Target, act2Wp);
                 if (!TrialOfChaosTask.IsActivelySeekingTempleOfChaos() &&
                     !SekhemasTrialTask.IsActivelySeekingSekhemas() &&
@@ -977,8 +985,10 @@ namespace ForbiddenRitesSuite.Bot
                 bool targetWpAlreadyUnlocked = act2Target != null &&
                     !string.IsNullOrEmpty(act2Target.AreaId) &&
                     LokiPoe.InstanceInfo.AvailableWaypoints?.ContainsKey(act2Target.AreaId) == true &&
+                    !string.Equals(act2Target.AreaId, area.Id, StringComparison.OrdinalIgnoreCase) &&
                     !string.Equals(act2Target.AreaId, "G3_town", StringComparison.OrdinalIgnoreCase) &&
-                    !string.Equals(act2Target.AreaId, "G3_1", StringComparison.OrdinalIgnoreCase);
+                    !string.Equals(act2Target.AreaId, "G3_1", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(act2Target.AreaId, "G6_town", StringComparison.OrdinalIgnoreCase);
                 bool wantsTimePortalForG3 = act2Target != null &&
                     (string.Equals(act2Target.AreaId, "G3_14", StringComparison.OrdinalIgnoreCase) ||
                      string.Equals(act2Target.AreaId, "G3_16", StringComparison.OrdinalIgnoreCase) ||
@@ -1430,7 +1440,8 @@ namespace ForbiddenRitesSuite.Bot
                     (Poe2CampaignSpeedrunRouter.IsConfiguredAct5Or6Town(area.Id) ||
                      (area.Act >= 5 && area.IsTown && !Poe2CampaignSpeedrunRouter.IsLegacyInterludeAreaId(area.Id)) ||
                      (string.Equals(area.Id, "G4_town", StringComparison.OrdinalIgnoreCase) && act2Target != null && act2Target.Act >= 5));
-                if (inAct5Or6TownHook && (allowFallbackTownFootExit || string.Equals(act2Wp, area.Id, StringComparison.OrdinalIgnoreCase)))
+                if (inAct5Or6TownHook &&
+                    (allowFallbackTownFootExit || wpCrossesBackFromCurrentAct || string.Equals(act2Wp, area.Id, StringComparison.OrdinalIgnoreCase)))
                 {
                     var act56Exit = LokiPoe.ObjectManager.GetObjectsByType<AreaTransition>()
                         .Where(t => t != null && t.IsValid && t.IsTargetable &&
@@ -1464,6 +1475,31 @@ namespace ForbiddenRitesSuite.Bot
                         }
                         Log.InfoFormat("[TownQuestTask] Taking 1.0.0 Acts 5-6 town exit '{0}'...", act56Exit.Name);
                         await Coroutines.InteractWith(act56Exit, false);
+                        await Coroutine.Sleep(800);
+                        return true;
+                    }
+
+                    // Multi-floor town sub-level climb (e.g. G5_town The Hideaway lower dock -> upper town square via LadderTransitionUp).
+                    // Only climb UP when no non-local town exit is visible yet, never taking LadderTransitionDown back to the dock.
+                    var localUpLadder = LokiPoe.ObjectManager.GetObjectsByType<AreaTransition>()
+                        .Where(t => t != null && t.IsValid && t.IsTargetable &&
+                                    t.TransitionType == TransitionTypes.Local &&
+                                    (t.Metadata ?? string.Empty).Contains("LadderTransitionUp", StringComparison.OrdinalIgnoreCase))
+                        .OrderBy(t => t.Distance)
+                        .FirstOrDefault();
+                    if (localUpLadder != null)
+                    {
+                        await UiEscapeGuard.SafeCloseUiAsync(() => LokiPoe.InGameState.WorldUi.IsOpened, 250, 1, "TownQuestTask.Act56LocalUp");
+                        if (myPos.Distance(localUpLadder.Position) > 16f)
+                        {
+                            Log.InfoFormat("[TownQuestTask] Climbing local town transition '{0}' ({1}) at {2} (dist={3:F1})...",
+                                localUpLadder.Name, localUpLadder.Metadata, localUpLadder.Position, localUpLadder.Distance);
+                            PlayerMoverManager.Current?.MoveTowards(localUpLadder.Position);
+                            await Coroutine.Sleep(50);
+                            return true;
+                        }
+                        Log.InfoFormat("[TownQuestTask] Interacting with local town transition '{0}'...", localUpLadder.Name);
+                        await Coroutines.InteractWith(localUpLadder, false);
                         await Coroutine.Sleep(800);
                         return true;
                     }

@@ -23,10 +23,10 @@ namespace ForbiddenRitesSuite.Tests
         [InlineData("wp cemetery", PartyChatCommandKind.GoToWaypoint, "cemetery")]
         [InlineData("wp G1_7", PartyChatCommandKind.GoToWaypoint, "G1_7")]
         [InlineData("%wp ogham", PartyChatCommandKind.GoToWaypoint, "ogham")]
-        [InlineData("%ExcelSquire: wp status", PartyChatCommandKind.Status, "")]
-        [InlineData("%ExcelSquire: next wp", PartyChatCommandKind.NextWaypoint, "")]
-        [InlineData("%ExcelSquire: wp cemetery", PartyChatCommandKind.GoToWaypoint, "cemetery")]
-        [InlineData("@From ExcelSquire: next wp", PartyChatCommandKind.NextWaypoint, "")]
+        [InlineData("%LeaderChar: wp status", PartyChatCommandKind.Status, "")]
+        [InlineData("%LeaderChar: next wp", PartyChatCommandKind.NextWaypoint, "")]
+        [InlineData("%LeaderChar: wp cemetery", PartyChatCommandKind.GoToWaypoint, "cemetery")]
+        [InlineData("@From LeaderChar: next wp", PartyChatCommandKind.NextWaypoint, "")]
         public void TryParseCommand_RecognizesValidCommands(
             string raw,
             PartyChatCommandKind expectedKind,
@@ -41,7 +41,7 @@ namespace ForbiddenRitesSuite.Tests
         [Theory]
         [InlineData("")]
         [InlineData("   ")]
-        [InlineData("@To ExcelSquire: next wp")]
+        [InlineData("@To LeaderChar: next wp")]
         [InlineData("wp ")]
         [InlineData("hello there")]
         [InlineData("where is the wp?")]
@@ -53,14 +53,14 @@ namespace ForbiddenRitesSuite.Tests
         }
 
         [Theory]
-        [InlineData(LokiPoe.InGameState.ChatPanel.MessageType.Party, "ExcelSquire", "ExcelWitchMe", "ExcelSquire", "next wp", true)]
-        [InlineData(LokiPoe.InGameState.ChatPanel.MessageType.Whisper, "excelsquire", "ExcelWitchMe", "ExcelSquire", "wp cemetery", true)]
-        [InlineData(LokiPoe.InGameState.ChatPanel.MessageType.Party, "RandomGuy", "ExcelWitchMe", "ExcelSquire", "next wp", false)]
-        [InlineData(LokiPoe.InGameState.ChatPanel.MessageType.Party, "ExcelWitchMe", "ExcelWitchMe", "ExcelWitchMe", "next wp", false)]
-        [InlineData(LokiPoe.InGameState.ChatPanel.MessageType.Local, "ExcelSquire", "ExcelWitchMe", "ExcelSquire", "next wp", false)]
-        [InlineData(LokiPoe.InGameState.ChatPanel.MessageType.Global, "ExcelSquire", "ExcelWitchMe", "ExcelSquire", "next wp", false)]
-        [InlineData(LokiPoe.InGameState.ChatPanel.MessageType.Guild, "ExcelSquire", "ExcelWitchMe", "ExcelSquire", "next wp", false)]
-        [InlineData(LokiPoe.InGameState.ChatPanel.MessageType.Party, "ExcelSquire", "ExcelWitchMe", "", "next wp", false)]
+        [InlineData(LokiPoe.InGameState.ChatPanel.MessageType.Party, "LeaderChar", "FollowerChar", "LeaderChar", "next wp", true)]
+        [InlineData(LokiPoe.InGameState.ChatPanel.MessageType.Whisper, "leaderchar", "FollowerChar", "LeaderChar", "wp cemetery", true)]
+        [InlineData(LokiPoe.InGameState.ChatPanel.MessageType.Party, "RandomGuy", "FollowerChar", "LeaderChar", "next wp", false)]
+        [InlineData(LokiPoe.InGameState.ChatPanel.MessageType.Party, "FollowerChar", "FollowerChar", "FollowerChar", "next wp", false)]
+        [InlineData(LokiPoe.InGameState.ChatPanel.MessageType.Local, "LeaderChar", "FollowerChar", "LeaderChar", "next wp", false)]
+        [InlineData(LokiPoe.InGameState.ChatPanel.MessageType.Global, "LeaderChar", "FollowerChar", "LeaderChar", "next wp", false)]
+        [InlineData(LokiPoe.InGameState.ChatPanel.MessageType.Guild, "LeaderChar", "FollowerChar", "LeaderChar", "next wp", false)]
+        [InlineData(LokiPoe.InGameState.ChatPanel.MessageType.Party, "LeaderChar", "FollowerChar", "", "next wp", false)]
         public void TryAcceptMessage_EnforcesLeaderSenderAndChannelFilters(
             LokiPoe.InGameState.ChatPanel.MessageType channel,
             string sender,
@@ -398,7 +398,7 @@ namespace ForbiddenRitesSuite.Tests
                     RequestId = "req-1",
                     Kind = TeamCommandKind.TaxiToWaypoint,
                     AreaId = "G2_3",
-                    LeaderName = "ExcelSquire"
+                    LeaderName = "LeaderChar"
                 };
                 Assert.True(MarketBridgeService.EnqueueTeamCommand(cmd, out _));
                 Assert.True(MarketBridgeService.TryDequeueTeamCommand(out var dequeued));
@@ -410,7 +410,7 @@ namespace ForbiddenRitesSuite.Tests
                 Assert.NotNull(mapped);
                 Assert.Equal(PartyChatCommandKind.GoToWaypoint, mapped.Kind);
                 Assert.Equal("G2_3", mapped.Argument);
-                Assert.Equal("ExcelSquire", mapped.SenderName);
+                Assert.Equal("LeaderChar", mapped.SenderName);
             }
             finally
             {
@@ -432,14 +432,14 @@ namespace ForbiddenRitesSuite.Tests
                 MarketBridgeService.UpdatePeerHeartbeat(new TeamPeerState
                 {
                     Role = "Leader",
-                    CharacterName = "ExcelSquire",
+                    CharacterName = "LeaderChar",
                     AreaId = "G2_5_1",
                     BotRunning = true
                 });
                 var hb = MarketBridgeService.GetLastPeerHeartbeat();
                 Assert.NotNull(hb);
                 Assert.True(hb.PeerOnline);
-                Assert.Equal("ExcelSquire", hb.CharacterName);
+                Assert.Equal("LeaderChar", hb.CharacterName);
                 Assert.Equal("G2_5_1", hb.AreaId);
             }
             finally
@@ -488,7 +488,7 @@ namespace ForbiddenRitesSuite.Tests
                 PeerOnline = true,
                 BotRunning = true,
                 IsInGame = true,
-                CharacterName = "ExcelWitchMe",
+                CharacterName = "FollowerChar",
                 TaxiState = nameof(WaypointTaxiState.WaitingForPassenger),
                 TaxiTargetAreaId = "G2_3",
                 TaxiRequestId = "req-42",
@@ -582,16 +582,16 @@ namespace ForbiddenRitesSuite.Tests
         }
 
         [Theory]
-        [InlineData(true, true, false, 0, "ExcelSquire", "ExcelWitchMe", true, false, true, true)]
-        [InlineData(true, true, false, 1, "ExcelSquire", "ExcelWitchMe", true, false, true, true)]
-        [InlineData(true, true, false, 2, "ExcelSquire", "ExcelWitchMe", true, false, true, false)]
-        [InlineData(false, true, false, 0, "ExcelSquire", "ExcelWitchMe", true, false, true, false)]
-        [InlineData(true, false, false, 0, "ExcelSquire", "ExcelWitchMe", true, false, true, false)]
-        [InlineData(true, true, true, 0, "ExcelSquire", "ExcelWitchMe", true, false, true, false)]
-        [InlineData(true, true, false, 0, "ExcelSquire", "ExcelWitchMe", false, false, true, false)]
-        [InlineData(true, true, false, 0, "ExcelSquire", "ExcelWitchMe", true, true, true, false)]
-        [InlineData(true, true, false, 0, "ExcelSquire", "ExcelWitchMe", true, false, false, false)]
-        [InlineData(true, true, false, 0, "ExcelSquire", "ExcelSquire", true, false, true, false)]
+        [InlineData(true, true, false, 0, "LeaderChar", "FollowerChar", true, false, true, true)]
+        [InlineData(true, true, false, 1, "LeaderChar", "FollowerChar", true, false, true, true)]
+        [InlineData(true, true, false, 2, "LeaderChar", "FollowerChar", true, false, true, false)]
+        [InlineData(false, true, false, 0, "LeaderChar", "FollowerChar", true, false, true, false)]
+        [InlineData(true, false, false, 0, "LeaderChar", "FollowerChar", true, false, true, false)]
+        [InlineData(true, true, true, 0, "LeaderChar", "FollowerChar", true, false, true, false)]
+        [InlineData(true, true, false, 0, "LeaderChar", "FollowerChar", false, false, true, false)]
+        [InlineData(true, true, false, 0, "LeaderChar", "FollowerChar", true, true, true, false)]
+        [InlineData(true, true, false, 0, "LeaderChar", "FollowerChar", true, false, false, false)]
+        [InlineData(true, true, false, 0, "LeaderChar", "LeaderChar", true, false, true, false)]
         public void ShouldAutoInvitePeer_GuardsLeaderModePartyHostilesAndCooldown(
             bool enableTeamIpc,
             bool isLeaderMode,
@@ -733,6 +733,301 @@ namespace ForbiddenRitesSuite.Tests
             Assert.False(PartyFollowTask.ShouldAttemptSubFloorTransition(
                 distToLeader: 45f, directMoveFailed: true, noProgressSeconds: 0.0,
                 sinceLastTransitionSeconds: 10.0, hasRanTransitionBefore: false, hasPreferredArenaOrStairsNearby: false));
+        }
+
+        [Fact]
+        public void PartyFollow_MatchesVaalTempleNetworkObjectPortal_AndRejectsNonPortalHideoutAndFarObjects()
+        {
+            // Positive: plain NetworkObject 'Atziri's Temple' (Metadata/.../Incursion/Objects/HubTransition) in Vaal Ruins within 300f
+            Assert.True(PartyFollowTask.IsVaalTempleOrIncursionNetworkObjectPortal(
+                isValid: true,
+                isTargetable: true,
+                isExcludedEntityType: false,
+                name: "Atziri's Temple",
+                metadata: "Metadata/MiscellaneousObjects/Incursion/Objects/HubTransition"));
+            Assert.True(PartyFollowTask.TryScoreCombatZoneLeaderExitCandidate(
+                PartyFollowTask.CombatZoneExitKind.NetworkObjectPortal,
+                inHideoutOrTown: false,
+                isValid: true,
+                isTargetable: true,
+                isExcludedEntityType: false,
+                isRecentlyUsed: false,
+                name: "Atziri's Temple",
+                metadata: "Metadata/MiscellaneousObjects/Incursion/Objects/HubTransition",
+                hasLastKnownLeaderPos: true,
+                leaderSeenAgoSeconds: 5.0,
+                distToLastLeaderPos: 120f,
+                distToSelf: 210f,
+                failedFastGoAttemptsInArea: 0,
+                out float templeScore));
+            Assert.True(templeScore < 100f);
+
+            // Negative: Temple Console, non-portal Monster/NPC, Hideout/TownPortal, recently used, Hideout/Town, and far (>300f) objects
+            Assert.False(PartyFollowTask.TryScoreCombatZoneLeaderExitCandidate(
+                PartyFollowTask.CombatZoneExitKind.NetworkObjectPortal,
+                inHideoutOrTown: false,
+                isValid: true,
+                isTargetable: true,
+                isExcludedEntityType: false,
+                isRecentlyUsed: false,
+                name: "Temple Console",
+                metadata: "Metadata/MiscellaneousObjects/Incursion/TempleConsole",
+                hasLastKnownLeaderPos: true,
+                leaderSeenAgoSeconds: 2.0,
+                distToLastLeaderPos: 10f,
+                distToSelf: 25f,
+                failedFastGoAttemptsInArea: 0,
+                out _));
+
+            Assert.False(PartyFollowTask.TryScoreCombatZoneLeaderExitCandidate(
+                PartyFollowTask.CombatZoneExitKind.NetworkObjectPortal,
+                inHideoutOrTown: false,
+                isValid: true,
+                isTargetable: true,
+                isExcludedEntityType: true,
+                isRecentlyUsed: false,
+                name: "Atziri's Temple",
+                metadata: "Metadata/Monsters/IncursionTempleBoss",
+                hasLastKnownLeaderPos: true,
+                leaderSeenAgoSeconds: 2.0,
+                distToLastLeaderPos: 10f,
+                distToSelf: 25f,
+                failedFastGoAttemptsInArea: 0,
+                out _));
+
+            Assert.False(PartyFollowTask.TryScoreCombatZoneLeaderExitCandidate(
+                PartyFollowTask.CombatZoneExitKind.NetworkObjectPortal,
+                inHideoutOrTown: false,
+                isValid: true,
+                isTargetable: true,
+                isExcludedEntityType: false,
+                isRecentlyUsed: false,
+                name: "Portal to Shoreline Hideout",
+                metadata: "Metadata/MiscellaneousObjects/MultiplexPortal",
+                hasLastKnownLeaderPos: true,
+                leaderSeenAgoSeconds: 2.0,
+                distToLastLeaderPos: 10f,
+                distToSelf: 25f,
+                failedFastGoAttemptsInArea: 0,
+                out _));
+
+            Assert.False(PartyFollowTask.TryScoreCombatZoneLeaderExitCandidate(
+                PartyFollowTask.CombatZoneExitKind.NetworkObjectPortal,
+                inHideoutOrTown: true,
+                isValid: true,
+                isTargetable: true,
+                isExcludedEntityType: false,
+                isRecentlyUsed: false,
+                name: "Atziri's Temple",
+                metadata: "Metadata/MiscellaneousObjects/Incursion/Objects/HubTransition",
+                hasLastKnownLeaderPos: true,
+                leaderSeenAgoSeconds: 2.0,
+                distToLastLeaderPos: 10f,
+                distToSelf: 25f,
+                failedFastGoAttemptsInArea: 0,
+                out _));
+
+            Assert.False(PartyFollowTask.TryScoreCombatZoneLeaderExitCandidate(
+                PartyFollowTask.CombatZoneExitKind.NetworkObjectPortal,
+                inHideoutOrTown: false,
+                isValid: true,
+                isTargetable: true,
+                isExcludedEntityType: false,
+                isRecentlyUsed: true,
+                name: "Atziri's Temple",
+                metadata: "Metadata/MiscellaneousObjects/Incursion/Objects/HubTransition",
+                hasLastKnownLeaderPos: true,
+                leaderSeenAgoSeconds: 2.0,
+                distToLastLeaderPos: 10f,
+                distToSelf: 25f,
+                failedFastGoAttemptsInArea: 0,
+                out _));
+
+            // Sub-zone 'Atziri's Temple' remains navigable even past 300f in the same map;
+            // unrelated non-sub-zone far objects (>140f from self / >42f from leader) remain rejected.
+            Assert.True(PartyFollowTask.TryScoreCombatZoneLeaderExitCandidate(
+                PartyFollowTask.CombatZoneExitKind.NetworkObjectPortal,
+                inHideoutOrTown: false,
+                isValid: true,
+                isTargetable: true,
+                isExcludedEntityType: false,
+                isRecentlyUsed: false,
+                name: "Atziri's Temple",
+                metadata: "Metadata/MiscellaneousObjects/Incursion/Objects/HubTransition",
+                hasLastKnownLeaderPos: true,
+                leaderSeenAgoSeconds: 2.0,
+                distToLastLeaderPos: 250f,
+                distToSelf: 360f,
+                failedFastGoAttemptsInArea: 0,
+                out _));
+
+            Assert.False(PartyFollowTask.TryScoreCombatZoneLeaderExitCandidate(
+                PartyFollowTask.CombatZoneExitKind.AreaTransition,
+                inHideoutOrTown: false,
+                isValid: true,
+                isTargetable: true,
+                isExcludedEntityType: false,
+                isRecentlyUsed: false,
+                name: "The Assembly",
+                metadata: "Metadata/Terrain/AreaTransition",
+                hasLastKnownLeaderPos: true,
+                leaderSeenAgoSeconds: 2.0,
+                distToLastLeaderPos: 250f,
+                distToSelf: 360f,
+                failedFastGoAttemptsInArea: 0,
+                out _));
+        }
+
+        [Fact]
+        public void PartyFollow_HideoutPortalBurnGuard_PausesRepeatedReentryForSameMapUntilCooldownOrZoneChange()
+        {
+            Assert.Equal("Azmerian Ranges", PartyFollowTask.NormalizeHideoutPortalKey("Portal to Azmerian Ranges - FollowerChar"));
+            Assert.Equal("Azmerian Ranges", PartyFollowTask.NormalizeHideoutPortalKey("Azmerian Ranges (Completed)"));
+            Assert.Equal("Reservoir", PartyFollowTask.NormalizeHideoutPortalKey("Reservoir"));
+
+            // Bounce #1 pauses Hideout->Map re-entry for the same map during the 60s cooldown
+            Assert.True(PartyFollowTask.ShouldSuppressHideoutPortalReentry(
+                candidatePortalKey: "Azmerian Ranges",
+                pausedPortalKey: "Azmerian Ranges",
+                bounceCountForKey: 1,
+                msSinceLastBounce: 5_000));
+
+            // After 60s cooldown on bounce #1, allow one retry
+            Assert.False(PartyFollowTask.ShouldSuppressHideoutPortalReentry(
+                candidatePortalKey: "Azmerian Ranges",
+                pausedPortalKey: "Azmerian Ranges",
+                bounceCountForKey: 1,
+                msSinceLastBounce: 60_000));
+
+            // Bounce #2 for the same map locks re-entry even past cooldown so remaining map portals are not burned
+            Assert.True(PartyFollowTask.ShouldSuppressHideoutPortalReentry(
+                candidatePortalKey: "Azmerian Ranges",
+                pausedPortalKey: "Azmerian Ranges",
+                bounceCountForKey: 2,
+                msSinceLastBounce: 120_000));
+
+            // Opening a new map (portal name changed) immediately clears suppression
+            Assert.False(PartyFollowTask.ShouldSuppressHideoutPortalReentry(
+                candidatePortalKey: "Reservoir",
+                pausedPortalKey: "Azmerian Ranges",
+                bounceCountForKey: 2,
+                msSinceLastBounce: 1_000));
+        }
+
+        [Fact]
+        public void PartyFollow_SubZoneEntrancesWorkAcrossWholeMapViaTransitionsMinimapIconsAndLeaderAnchor()
+        {
+            // 1. AreaTransition 'Vaal Ruins' (TemplePortal) scores even at 1150f (>300f) when in combat map
+            Assert.True(PartyFollowTask.TryScoreCombatZoneLeaderExitCandidate(
+                PartyFollowTask.CombatZoneExitKind.AreaTransition,
+                inHideoutOrTown: false,
+                isValid: true,
+                isTargetable: true,
+                isExcludedEntityType: false,
+                isRecentlyUsed: false,
+                name: "Vaal Ruins",
+                metadata: "Metadata/Terrain/Gallows/Leagues/Incursion/Objects/TemplePortal",
+                hasLastKnownLeaderPos: false,
+                leaderSeenAgoSeconds: 120.0,
+                distToLastLeaderPos: float.MaxValue,
+                distToSelf: 1150f,
+                failedFastGoAttemptsInArea: 0,
+                out float vaalRuinsScore));
+            Assert.True(vaalRuinsScore > 0f && vaalRuinsScore < 400f);
+
+            // NetworkObject 'Atziri's Temple' also works at >300f; Hideout/Console remain rejected
+            Assert.True(PartyFollowTask.TryScoreCombatZoneLeaderExitCandidate(
+                PartyFollowTask.CombatZoneExitKind.NetworkObjectPortal,
+                inHideoutOrTown: false,
+                isValid: true,
+                isTargetable: true,
+                isExcludedEntityType: false,
+                isRecentlyUsed: false,
+                name: "Atziri's Temple",
+                metadata: "Metadata/MiscellaneousObjects/Incursion/Objects/HubTransition",
+                hasLastKnownLeaderPos: false,
+                leaderSeenAgoSeconds: 120.0,
+                distToLastLeaderPos: float.MaxValue,
+                distToSelf: 950f,
+                failedFastGoAttemptsInArea: 0,
+                out _));
+            Assert.False(PartyFollowTask.TryScoreCombatZoneLeaderExitCandidate(
+                PartyFollowTask.CombatZoneExitKind.NetworkObjectPortal,
+                inHideoutOrTown: false,
+                isValid: true,
+                isTargetable: true,
+                isExcludedEntityType: false,
+                isRecentlyUsed: false,
+                name: "Portal to Shoreline Hideout",
+                metadata: "Metadata/MiscellaneousObjects/MultiplexPortal",
+                hasLastKnownLeaderPos: false,
+                leaderSeenAgoSeconds: 120.0,
+                distToLastLeaderPos: float.MaxValue,
+                distToSelf: 50f,
+                failedFastGoAttemptsInArea: 0,
+                out _));
+
+            // 2. MinimapIcon sub-zone selector prefers 'Entrance' near 'IncursionEncounterComplete' and rejects 'Checkpoint' & used pos
+            var icons = new[]
+            {
+                new PartyFollowTask.SubZoneMinimapIconInfo { Name = "Checkpoint", Position = new DreamPoeBot.Common.Vector2i(5190, 1340) },
+                new PartyFollowTask.SubZoneMinimapIconInfo { Name = "IncursionEncounterComplete", Position = new DreamPoeBot.Common.Vector2i(5209, 1345) },
+                new PartyFollowTask.SubZoneMinimapIconInfo { Name = "Entrance", Position = new DreamPoeBot.Common.Vector2i(5208, 1336) },
+                new PartyFollowTask.SubZoneMinimapIconInfo { Name = "Entrance", Position = new DreamPoeBot.Common.Vector2i(4000, 1000) }
+            };
+            Assert.True(PartyFollowTask.TrySelectSubZoneEntranceIconPosition(
+                icons,
+                selfPos: new DreamPoeBot.Common.Vector2i(3900, 1000),
+                lastUsedTransitionPos: DreamPoeBot.Common.Vector2i.Zero,
+                secondsSinceLastTransitionUse: 999.0,
+                out var chosenEntrance));
+            Assert.Equal(new DreamPoeBot.Common.Vector2i(5208, 1336), chosenEntrance);
+
+            // Recently used (5208, 1336) is excluded; standalone distant Entrance still works when not recently used
+            Assert.True(PartyFollowTask.TrySelectSubZoneEntranceIconPosition(
+                icons,
+                selfPos: new DreamPoeBot.Common.Vector2i(3900, 1000),
+                lastUsedTransitionPos: new DreamPoeBot.Common.Vector2i(5208, 1336),
+                secondsSinceLastTransitionUse: 3.0,
+                out var fallbackEntrance));
+            Assert.NotEqual(new DreamPoeBot.Common.Vector2i(5208, 1336), fallbackEntrance);
+
+            // 3. Cross-slot LeaderSubZoneAnchor matches LeaderCharacterName + ParentAreaHash + staleness expiry
+            string tempAnchorPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"leader_anchor_test_{Guid.NewGuid():N}.json");
+            try
+            {
+                PartyFollowTask.RecordLeaderSubZoneEntryAnchor(
+                    parentAreaHash: 0x1234ABCDu,
+                    transitionPos: new DreamPoeBot.Common.Vector2i(5208, 1336),
+                    transitionName: "Vaal Ruins",
+                    leaderNameOverride: "FollowerChar",
+                    filePathOverride: tempAnchorPath);
+
+                Assert.True(PartyFollowTask.TryLoadLeaderSubZoneAnchor(
+                    "FollowerChar", 0x1234ABCDu, out var loadedPos, out var loadedName,
+                    utcNowOverride: DateTime.UtcNow, filePathOverride: tempAnchorPath));
+                Assert.Equal(new DreamPoeBot.Common.Vector2i(5208, 1336), loadedPos);
+                Assert.Equal("Vaal Ruins", loadedName);
+
+                // Wrong hash, wrong leader, or stale (>15m) must reject
+                Assert.False(PartyFollowTask.TryLoadLeaderSubZoneAnchor(
+                    "FollowerChar", 0x99999999u, out _, out _,
+                    utcNowOverride: DateTime.UtcNow, filePathOverride: tempAnchorPath));
+                Assert.False(PartyFollowTask.TryLoadLeaderSubZoneAnchor(
+                    "OtherLeader", 0x1234ABCDu, out _, out _,
+                    utcNowOverride: DateTime.UtcNow, filePathOverride: tempAnchorPath));
+                Assert.False(PartyFollowTask.TryLoadLeaderSubZoneAnchor(
+                    "FollowerChar", 0x1234ABCDu, out _, out _,
+                    utcNowOverride: DateTime.UtcNow.AddMinutes(20), filePathOverride: tempAnchorPath));
+            }
+            finally
+            {
+                try { if (System.IO.File.Exists(tempAnchorPath)) System.IO.File.Delete(tempAnchorPath); } catch { }
+            }
+
+            // 4. Grace extension keeps walking across the map while making progress, stops when stalled
+            Assert.True(PartyFollowTask.ShouldExtendSubZoneWalkGrace(800f, 850f, noProgressElapsedMs: 1000));
+            Assert.False(PartyFollowTask.ShouldExtendSubZoneWalkGrace(800f, 800f, noProgressElapsedMs: 12000));
         }
     }
 }

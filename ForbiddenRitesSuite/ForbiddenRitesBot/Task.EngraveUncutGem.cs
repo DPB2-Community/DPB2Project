@@ -61,6 +61,116 @@ namespace ForbiddenRitesSuite.Bot
                 return true;
             }
         }
+        public readonly struct SupportGemCapacitySnapshot
+        {
+            public int UsedStr { get; }
+            public int CapStr { get; }
+            public int UsedDex { get; }
+            public int CapDex { get; }
+            public int UsedInt { get; }
+            public int CapInt { get; }
+            public bool IsOverCap => UsedStr > CapStr || UsedDex > CapDex || UsedInt > CapInt;
+            public bool AllFull => UsedStr >= CapStr && UsedDex >= CapDex && UsedInt >= CapInt;
+
+            public SupportGemCapacitySnapshot(int usedStr, int capStr, int usedDex, int capDex, int usedInt, int capInt)
+            {
+                UsedStr = usedStr;
+                CapStr = capStr;
+                UsedDex = usedDex;
+                CapDex = capDex;
+                UsedInt = usedInt;
+                CapInt = capInt;
+            }
+
+            public override string ToString() => $"Str ({UsedStr}/{CapStr}), Dex ({UsedDex}/{CapDex}), Int ({UsedInt}/{CapInt})";
+        }
+
+        public static bool IsSupportGemItem(Item gem)
+        {
+            if (gem == null) return false;
+            string cls = gem.Class ?? string.Empty;
+            if (cls.Contains("Active", StringComparison.OrdinalIgnoreCase))
+                return false;
+            string meta = gem.Metadata ?? string.Empty;
+            return cls.Contains("Support", StringComparison.OrdinalIgnoreCase) ||
+                   meta.Contains("/Gems/SupportGem", StringComparison.OrdinalIgnoreCase) ||
+                   meta.Contains("Support", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static SupportGemCapacitySnapshot GetSupportGemCapacitySnapshot()
+        {
+            var pc = LokiPoe.Me?.Components?.PlayerComponent;
+            int capStr = pc != null ? Math.Max(0, pc.Strength / 5) : 0;
+            int capDex = pc != null ? Math.Max(0, pc.Dexterity / 5) : 0;
+            int capInt = pc != null ? Math.Max(0, pc.Intelligence / 5) : 0;
+            int usedStr = 0, usedDex = 0, usedInt = 0;
+
+            try
+            {
+                var inv = LokiPoe.InstanceInfo.GetPlayerInventoryBySlot(InventorySlot.SkillGemSlots);
+                var hostItems = inv?.Items;
+                if (hostItems == null || hostItems.Count == 0)
+                {
+                    hostItems = LokiPoe.InGameState.SkillGemPanelUi.InventoryControl?.Inventory?.Items;
+                }
+                if (hostItems != null)
+                {
+                    foreach (var host in hostItems)
+                    {
+                        var socketed = host?.SocketedGems;
+                        if (socketed == null) continue;
+                        foreach (var sg in socketed)
+                        {
+                            if (!IsSupportGemItem(sg)) continue;
+                            if (sg.RequiredStr > 0) usedStr++;
+                            if (sg.RequiredDex > 0) usedDex++;
+                            if (sg.RequiredInt > 0) usedInt++;
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            return new SupportGemCapacitySnapshot(usedStr, capStr, usedDex, capDex, usedInt, capInt);
+        }
+
+        public static bool CanSocketSupportUnderCapacity(Item candidateSupport, Item replacedSupport, out string reason)
+        {
+            reason = string.Empty;
+            if (candidateSupport == null || !IsSupportGemItem(candidateSupport))
+                return true;
+
+            var cap = GetSupportGemCapacitySnapshot();
+            if (cap.CapStr == 0 && cap.CapDex == 0 && cap.CapInt == 0)
+                return true; // Player attributes unavailable
+
+            int addStr = candidateSupport.RequiredStr > 0 ? 1 : 0;
+            int addDex = candidateSupport.RequiredDex > 0 ? 1 : 0;
+            int addInt = candidateSupport.RequiredInt > 0 ? 1 : 0;
+
+            int remStr = (replacedSupport != null && IsSupportGemItem(replacedSupport) && replacedSupport.RequiredStr > 0) ? 1 : 0;
+            int remDex = (replacedSupport != null && IsSupportGemItem(replacedSupport) && replacedSupport.RequiredDex > 0) ? 1 : 0;
+            int remInt = (replacedSupport != null && IsSupportGemItem(replacedSupport) && replacedSupport.RequiredInt > 0) ? 1 : 0;
+
+            int dStr = addStr - remStr;
+            int dDex = addDex - remDex;
+            int dInt = addInt - remInt;
+
+            int postStr = cap.UsedStr + dStr;
+            int postDex = cap.UsedDex + dDex;
+            int postInt = cap.UsedInt + dInt;
+
+            // Block adding a support attribute requirement that pushes it over cap (or worsens an existing overflow)
+            if ((dStr > 0 && postStr > cap.CapStr) ||
+                (dDex > 0 && postDex > cap.CapDex) ||
+                (dInt > 0 && postInt > cap.CapInt))
+            {
+                reason = $"Support Gem Capacity exceeded: '{candidateSupport.Name}' would move usage from {cap} to Str ({postStr}/{cap.CapStr}), Dex ({postDex}/{cap.CapDex}), Int ({postInt}/{cap.CapInt}).";
+                return false;
+            }
+            return true;
+        }
+
         private static readonly HashSet<string> _cachedSocketedGemNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly HashSet<string> _cachedSocketedSupportGemNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private sealed class CachedHostGemInfo
@@ -1086,17 +1196,25 @@ namespace ForbiddenRitesSuite.Bot
                 await TryActivateSocketedSpiritBuffs();
             }
 
-            // Unlock 3rd/4th/5th support sockets (Lesser/Greater/Perfect Jeweller's Orb) and Quality (Gemcutter's Prism) on Core Lich skills in Town/Hideout!
+            // Unlock 3rd/4th/5th support sockets (Lesser/Greater/Perfect Jeweller's Orb) and Quality (Gemcutter's Prism) on Core skills in Town/Hideout.
+            // Never auto-spend Greater/Perfect Jeweller's Orbs on SquirechairRoutine without explicit user approval.
             if (inTownOrHideout)
             {
+                bool allowHighTierJewellers = !string.Equals(RoutineManager.Current?.Name, "SquirechairRoutine", StringComparison.OrdinalIgnoreCase);
                 var mainItemsForOrbs = LokiPoe.InstanceInfo.GetPlayerInventoryBySlot(InventorySlot.Main)?.Items?.Where(i => i != null && i.IsValid).ToList();
-                var upgradeOrbSpecs = new (string OrbName, int TargetMinSockets, int TargetMinQuality)[]
-                {
-                    ("Lesser Jeweller's Orb", 3, 0),
-                    ("Greater Jeweller's Orb", 4, 0),
-                    ("Perfect Jeweller's Orb", 5, 0),
-                    ("Gemcutter's Prism", 0, 20)
-                };
+                var upgradeOrbSpecs = allowHighTierJewellers
+                    ? new (string OrbName, int TargetMinSockets, int TargetMinQuality)[]
+                    {
+                        ("Lesser Jeweller's Orb", 3, 0),
+                        ("Greater Jeweller's Orb", 4, 0),
+                        ("Perfect Jeweller's Orb", 5, 0),
+                        ("Gemcutter's Prism", 0, 20)
+                    }
+                    : new (string OrbName, int TargetMinSockets, int TargetMinQuality)[]
+                    {
+                        ("Lesser Jeweller's Orb", 3, 0),
+                        ("Gemcutter's Prism", 0, 20)
+                    };
 
                 var matchingOrbs = mainItemsForOrbs?
                     .Where(i => upgradeOrbSpecs.Any(s => string.Equals(i.Name, s.OrbName, StringComparison.OrdinalIgnoreCase)))
@@ -1117,7 +1235,14 @@ namespace ForbiddenRitesSuite.Bot
                         openedPanelThisRun = true;
                     }
 
-                    string[] jewellerTargets = { "Essence Drain", "Dark Effigy", "Despair", "Profane Ritual", "Contagion", "Ravenous Swarm", "Convalescence", "Blasphemy" };
+                    string[] jewellerTargets = allowHighTierJewellers
+                        ? new[] { "Essence Drain", "Dark Effigy", "Despair", "Profane Ritual", "Contagion", "Ravenous Swarm", "Convalescence", "Blasphemy" }
+                        : GetEffectiveBuildGemPlan()
+                            .Where(p => p != null && !string.IsNullOrWhiteSpace(p.SkillName))
+                            .OrderByDescending(p => p.Priority)
+                            .Select(p => p.SkillName)
+                            .Distinct(StringComparer.OrdinalIgnoreCase)
+                            .ToArray();
                     foreach (var spec in upgradeOrbSpecs)
                     {
                         var orbItem = matchingOrbs.FirstOrDefault(i => string.Equals(i.Name, spec.OrbName, StringComparison.OrdinalIgnoreCase));
@@ -1137,6 +1262,11 @@ namespace ForbiddenRitesSuite.Bot
                                 int sockets = Math.Max(e.Item.SocketCount, e.SupportSockets?.Count ?? 0);
                                 if (spec.TargetMinSockets > 0)
                                     return sockets < spec.TargetMinSockets && (spec.TargetMinSockets == 3 || sockets == spec.TargetMinSockets - 1);
+                                // Only spend Gemcutter's Prism on gems that are actually active (skip failing/inactive Spirit toggles).
+                                if (_failedSpiritToggleBudgets.ContainsKey(e.Item.LocalId))
+                                    return false;
+                                if (e.IsActive == false)
+                                    return false;
                                 return e.Item.Quality < spec.TargetMinQuality;
                             });
 
@@ -1365,7 +1495,7 @@ namespace ForbiddenRitesSuite.Bot
                         chosenSpirit = PickMissingPreferredSpirit(spiritOffers, convalescenceOnly: false);
 
                         // PoE2 1.0: Convalescence was removed from the Witch Spirit page; route via GetSpiritCategorySearchOrder / ResolveSpiritFallbackCategory
-                        if (chosenSpirit == null)
+                        if (chosenSpirit == null && Poe2BuildProfileEngine.IsWitchBuildProfile())
                         {
                             var searchOrder = GetSpiritCategorySearchOrder("Convalescence");
                             string fallbackCatName = ResolveSpiritFallbackCategory(spiritCatNames, "Convalescence");
@@ -1637,9 +1767,20 @@ namespace ForbiddenRitesSuite.Bot
 
                     if (chosenSupport != null)
                     {
-                        Log.InfoFormat("[EngraveUncutGemTask] Engraving Support '{0}' (Level {1})...", chosenSupport.Name, chosenSupport.Level);
-                        chosenSupport.EngraveOrUpgrade();
-                        await Coroutine.Sleep(600);
+                        var preCap = GetSupportGemCapacitySnapshot();
+                        if (preCap.AllFull)
+                        {
+                            Log.WarnFormat("[EngraveUncutGemTask] Skipping engraving Support '{0}': all Support Gem Capacity caps are full/over ({1}).",
+                                chosenSupport.Name, preCap);
+                            _unusableUncutGemIds.Add(uncutSupport.LocalId);
+                            MarkUncutFailed(uncutSupport.LocalId);
+                        }
+                        else
+                        {
+                            Log.InfoFormat("[EngraveUncutGemTask] Engraving Support '{0}' (Level {1})...", chosenSupport.Name, chosenSupport.Level);
+                            chosenSupport.EngraveOrUpgrade();
+                            await Coroutine.Sleep(600);
+                        }
                     }
                     else
                     {
@@ -1664,12 +1805,20 @@ namespace ForbiddenRitesSuite.Bot
                         var hostGem = FindBestHostGemForSupport(chosenSupport?.Name ?? string.Empty, out int openSocketIdx);
                         if (panelCtrl != null && hostGem != null)
                         {
-                            Log.InfoFormat("[EngraveUncutGemTask] Equipping Support Gem into host skill '{0}' (LocalId={1}, SocketIdx={2}).",
-                                hostGem.Item.Name, hostGem.Item.LocalId, openSocketIdx);
-                            hostGem.BringIntoView(0);
-                            await Coroutine.Sleep(150);
-                            panelCtrl.EquipSkillGem(hostGem.Item.LocalId, openSocketIdx, true);
-                            await Coroutine.Sleep(350);
+                            var cursorSup = LokiPoe.InGameState.CursorItemOverlay.Item;
+                            if (cursorSup != null && !CanSocketSupportUnderCapacity(cursorSup, null, out string capReason))
+                            {
+                                Log.WarnFormat("[EngraveUncutGemTask] Blocked equipping Support Gem into '{0}': {1}", hostGem.Item.Name, capReason);
+                            }
+                            else
+                            {
+                                Log.InfoFormat("[EngraveUncutGemTask] Equipping Support Gem into host skill '{0}' (LocalId={1}, SocketIdx={2}).",
+                                    hostGem.Item.Name, hostGem.Item.LocalId, openSocketIdx);
+                                hostGem.BringIntoView(0);
+                                await Coroutine.Sleep(150);
+                                panelCtrl.EquipSkillGem(hostGem.Item.LocalId, openSocketIdx, true);
+                                await Coroutine.Sleep(350);
+                            }
                         }
                     }
 
@@ -1932,12 +2081,20 @@ namespace ForbiddenRitesSuite.Bot
 
                     if (gemCtrl != null && hostGem != null)
                     {
-                        Log.InfoFormat("[EngraveUncutGemTask] Equipping cursor support gem into host skill '{0}' (LocalId={1}, SocketIdx={2})...",
-                            hostGem.Item.Name, hostGem.Item.LocalId, openSocketIdx);
-                        hostGem.BringIntoView(0);
-                        await Coroutine.Sleep(150);
-                        gemCtrl.EquipSkillGem(hostGem.Item.LocalId, openSocketIdx, true);
-                        await Coroutine.Sleep(350);
+                        var cursorSup = LokiPoe.InGameState.CursorItemOverlay.Item;
+                        if (cursorSup != null && !CanSocketSupportUnderCapacity(cursorSup, null, out string capReason))
+                        {
+                            Log.WarnFormat("[EngraveUncutGemTask] Blocked equipping cursor support gem into '{0}': {1}", hostGem.Item.Name, capReason);
+                        }
+                        else
+                        {
+                            Log.InfoFormat("[EngraveUncutGemTask] Equipping cursor support gem into host skill '{0}' (LocalId={1}, SocketIdx={2})...",
+                                hostGem.Item.Name, hostGem.Item.LocalId, openSocketIdx);
+                            hostGem.BringIntoView(0);
+                            await Coroutine.Sleep(150);
+                            gemCtrl.EquipSkillGem(hostGem.Item.LocalId, openSocketIdx, true);
+                            await Coroutine.Sleep(350);
+                        }
                     }
                     else if (gemCtrl != null)
                     {
@@ -2009,6 +2166,17 @@ namespace ForbiddenRitesSuite.Bot
                                         if (_failedSupportSwapKeys.Contains(swapKey))
                                             break;
 
+                                        Item oldSupportItem = (swapHost.Item.SocketedGems != null && swapIdx >= 0 && swapIdx < swapHost.Item.SocketedGems.Length)
+                                            ? swapHost.Item.SocketedGems[swapIdx]
+                                            : null;
+                                        if (!CanSocketSupportUnderCapacity(cutGem, oldSupportItem, out string swapCapReason))
+                                        {
+                                            Log.WarnFormat("[EngraveUncutGemTask] Blocked support swap '{0}' -> '{1}' on '{2}': {3}",
+                                                oldSupportName, cutGem.Name, swapHostName, swapCapReason);
+                                            _failedSupportSwapKeys.Add(swapKey);
+                                            break;
+                                        }
+
                                         triedHostIds.Add(swapHost.Item.LocalId);
                                         Log.InfoFormat("[EngraveUncutGemTask] Swapping inferior support '{0}' -> '{1}' on host '{2}' (LocalId={3}, SocketIndex={4})...",
                                             oldSupportName, cutGem.Name, swapHostName, swapHost.Item.LocalId, swapIdx);
@@ -2053,6 +2221,13 @@ namespace ForbiddenRitesSuite.Bot
                                                 swapHostName, swapIdx, uneqErr, socketNowEmpty, swapKey);
                                             _failedSupportSwapKeys.Add(swapKey);
                                         }
+                                        break;
+                                    }
+
+                                    if (!CanSocketSupportUnderCapacity(cutGem, null, out string directCapReason))
+                                    {
+                                        Log.WarnFormat("[EngraveUncutGemTask] Blocked equipping Support Gem '{0}' into '{1}': {2}",
+                                            cutGem.Name, hostGem.Item.Name, directCapReason);
                                         break;
                                     }
 
@@ -3070,6 +3245,7 @@ namespace ForbiddenRitesSuite.Bot
                             ? 60
                             : (gemName.Contains("Grim Feast", StringComparison.OrdinalIgnoreCase) ||
                                gemName.Contains("Withering Presence", StringComparison.OrdinalIgnoreCase) ||
+                               gemName.Contains("Ravenous Swarm", StringComparison.OrdinalIgnoreCase) ||
                                gemName.Contains("Convalescence", StringComparison.OrdinalIgnoreCase) ||
                                gemName.Contains("Raging Spirits", StringComparison.OrdinalIgnoreCase)
                                 ? 30

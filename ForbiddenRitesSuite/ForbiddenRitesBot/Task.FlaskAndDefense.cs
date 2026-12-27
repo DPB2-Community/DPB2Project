@@ -492,12 +492,7 @@ namespace ForbiddenRitesSuite.Bot
 
                     string oName = obj.Name ?? string.Empty;
                     string oMeta = obj.Metadata ?? string.Empty;
-                    bool isVolatileCore =
-                        oName.Contains("Volatile Core", StringComparison.OrdinalIgnoreCase) ||
-                        oName.Contains("VolatileCore", StringComparison.OrdinalIgnoreCase) ||
-                        oMeta.Contains("VolatileCore", StringComparison.OrdinalIgnoreCase) ||
-                        oMeta.Contains("volatile_explode", StringComparison.OrdinalIgnoreCase) ||
-                        oMeta.Contains("flameblood_volatile", StringComparison.OrdinalIgnoreCase);
+                    bool isVolatileCore = IsVolatileOrOnDeathExplosionMetadata(oName, oMeta);
 
                     if (isVolatileCore)
                     {
@@ -586,7 +581,7 @@ namespace ForbiddenRitesSuite.Bot
                         // Never cancel Spacebar Sprint / backtrack for non-urgent ground effects while HP/ES are healthy.
                         return false;
                     }
-                    bool healthyPoolsInCombat = hasCombatHostiles &&
+                    bool healthyPoolsInCombat = !urgentExplosion && hasCombatHostiles &&
                         LokiPoe.Me.HealthPercent >= 65f &&
                         (LokiPoe.Me.EnergyShieldMax <= 0 || LokiPoe.Me.EnergyShieldPercent >= 45f) &&
                         !hasDegen;
@@ -598,7 +593,8 @@ namespace ForbiddenRitesSuite.Bot
                     _lastHazardEscapeMs = nowMs;
                     ForbiddenRitesRoutine.NotifySharedHazardEscape();
                     bool shouldDodgeUrgent = urgentExplosion &&
-                        (LokiPoe.Me.HealthPercent < 75f ||
+                        (noEnergyShield ||
+                         LokiPoe.Me.HealthPercent < 75f ||
                          (LokiPoe.Me.EnergyShieldMax > 0 && LokiPoe.Me.EnergyShieldPercent < 55f) ||
                          hasDegen);
                     Log.InfoFormat("[FlaskAndDefenseTask] Stepping off dangerous ground (urgent={0}, dodge={1}) -> {2}", urgentExplosion, shouldDodgeUrgent, safeSpot);
@@ -618,6 +614,9 @@ namespace ForbiddenRitesSuite.Bot
             // Return false so combat/looting/movement continue in the same tick!
             return false;
         }
+
+        public static bool IsVolatileOrOnDeathExplosionMetadata(string name, string metadata)
+            => ForbiddenRitesRoutine.IsVolatileOrOnDeathExplosionMetadata(name, metadata);
 
         public static bool ShouldTriggerEmergencyConvalescence(
             bool noEnergyShield,

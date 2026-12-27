@@ -155,10 +155,16 @@ export interface SupervisorIncident {
 
 export interface LearnerStats {
   available?: boolean;
+  slot?: "main" | "mule" | string;
+  lastUpdatedUtc?: string | null;
+  learnerDir?: string;
+  pendingMapOutcomes?: number;
+  pendingDeathEvents?: number;
   thresholds?: {
     minWaystoneSamples: number;
     minAtlasSamples: number;
     minMarketSamples: number;
+    sixModBlockThreshold?: number;
   };
   waystone?: {
     atlasBaselineSamples?: number;
@@ -166,6 +172,13 @@ export interface LearnerStats {
     sixModDeathEwma?: number;
     blacklistedStatsCount?: number;
     blacklistedMapStats?: string[];
+    perModStatsTracked?: number;
+    atlasSampleCounts?: {
+      boss?: number;
+      irradiated?: number;
+      corrupted?: number;
+      league?: number;
+    };
     atlasMultipliers?: {
       boss?: number;
       irradiated?: number;

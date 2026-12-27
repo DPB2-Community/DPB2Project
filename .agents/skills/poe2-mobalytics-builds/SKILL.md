@@ -15,6 +15,7 @@ Standard `firecrawl_scrape` (`formats: ["markdown"]`) only renders the default f
 
 ## Procedure
 1. Call `firecrawl_scrape` with `formats: ["rawHtml"], maxAge: 0` on the Mobalytics build URL.
+   - Large MCP responses may be saved as a JSON wrapper (`{"rawHtml": "..."}`); unwrap `json.loads(text)["rawHtml"]` before parsing HTML.
 2. Locate the `<script>` tag containing `window.__PRELOADED_STATE__=` and decode the JSON object.
 3. Navigate to:
    `state["poe2State"]["apollo"]["graphqlV2"]["queries"][i]["state"]["data"][0]["game"]["documents"]["userGeneratedDocumentBySlug"]`
@@ -32,6 +33,7 @@ Standard `firecrawl_scrape` (`formats: ["markdown"]`) only renders the default f
      (otherwise inline skill/item/passive names vanish and rotations print as `" ->  ->  ->  /"`).
    - **Mapping Content Blocks to Variants:** Map each widget block ID back to its tab using
      `NgfDocumentCmWidgetContentVariantsV1.data.childrenVariants[].childrenIds`.
+   - **Variant Notes Hold Traps & Live Swaps:** Always dump full `childrenVariants[].description.value.root` text (not truncated) — crafting steps, trade links, tier-display/catalyst traps, and date-stamped live-character swaps live there.
    - **Script Hygiene:** For complex `rawHtml` JSON parsing on Windows PowerShell 5.1, write a standalone
      `.py` script in `scratch/` instead of inline `python -c` f-strings.
-5. Compare extracted variants against `DPB2_Live/Plugins/ForbiddenRitesBot/BuildProfiles/*.json` (e.g. `RequiresChaosInoculation`, `TargetUniques`, `PassiveTargetNotables`, support gem priorities).
+5. Compare extracted variants against **both** `DPB2_Live/Plugins/ForbiddenRitesBot/BuildProfiles/*.json` and root `BuildProfiles/*.json` (they can drift; mirror updates to both and validate JSON via `ConvertFrom-Json`).

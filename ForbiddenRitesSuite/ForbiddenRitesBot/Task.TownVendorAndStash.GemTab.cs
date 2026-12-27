@@ -74,8 +74,16 @@ namespace ForbiddenRitesSuite.Bot
 
         public const double StashGemScanCooldownMinutes = 20.0;
 
+        public static bool ShouldRunGemAuditAndWithdraw(BotOperatingMode operatingMode)
+        {
+            return operatingMode != BotOperatingMode.PartyFollowLeader;
+        }
+
         private static bool ShouldScanStashForUncutGems()
         {
+            if (!ShouldRunGemAuditAndWithdraw(ForbiddenRitesSettings.Instance.BotOperatingMode))
+                return false;
+
             int playerLevel = LokiPoe.Me?.Level ?? 1;
             if (_stashGemScanCooldownSw.IsRunning &&
                 _stashGemScanCooldownSw.Elapsed.TotalMinutes < StashGemScanCooldownMinutes &&
@@ -93,7 +101,8 @@ namespace ForbiddenRitesSuite.Bot
 
         private static async Task<int> TryWithdrawNeededUncutGemsFromStashAsync()
         {
-            if (!LokiPoe.InGameState.StashUi.IsOpened)
+            if (!LokiPoe.InGameState.StashUi.IsOpened ||
+                !ShouldRunGemAuditAndWithdraw(ForbiddenRitesSettings.Instance.BotOperatingMode))
                 return 0;
 
             int playerLevel = LokiPoe.Me?.Level ?? 1;
@@ -110,12 +119,17 @@ namespace ForbiddenRitesSuite.Bot
                        ?? LokiPoe.InstanceInfo.GetPlayerInventoryBySlot(InventorySlot.Main)?.Items
                        ?? Enumerable.Empty<Item>();
 
-            // Withdraw Lesser/Greater/Perfect Jeweller's Orbs from Currency stash tab if any core skill needs 3/4/5 sockets
+            // Withdraw Lesser/Greater/Perfect Jeweller's Orbs from Currency stash tab if any core skill needs 3/4/5 sockets.
+            // Safety guardrail: NEVER auto-withdraw Greater/Perfect Jeweller's Orbs on SquirechairRoutine (saves high-value orbs
+            // and prevents withdraw->stash town-loop spam).
+            bool allowHighTierJewellers = !string.Equals(RoutineManager.Current?.Name, "SquirechairRoutine", StringComparison.OrdinalIgnoreCase);
             bool needLesserJ = EngraveUncutGemTask.HasCoreSkillNeedingSocketOrb(3) &&
                                !bpItems.Any(i => i != null && string.Equals(i.Name, "Lesser Jeweller's Orb", StringComparison.OrdinalIgnoreCase));
-            bool needGreaterJ = EngraveUncutGemTask.HasCoreSkillNeedingSocketOrb(4) &&
+            bool needGreaterJ = allowHighTierJewellers &&
+                                EngraveUncutGemTask.HasCoreSkillNeedingSocketOrb(4) &&
                                 !bpItems.Any(i => i != null && string.Equals(i.Name, "Greater Jeweller's Orb", StringComparison.OrdinalIgnoreCase));
-            bool needPerfectJ = EngraveUncutGemTask.HasCoreSkillNeedingSocketOrb(5) &&
+            bool needPerfectJ = allowHighTierJewellers &&
+                                EngraveUncutGemTask.HasCoreSkillNeedingSocketOrb(5) &&
                                 !bpItems.Any(i => i != null && string.Equals(i.Name, "Perfect Jeweller's Orb", StringComparison.OrdinalIgnoreCase));
             if (needLesserJ || needGreaterJ || needPerfectJ)
             {

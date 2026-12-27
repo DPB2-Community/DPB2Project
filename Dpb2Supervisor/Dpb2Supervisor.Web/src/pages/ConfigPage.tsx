@@ -161,9 +161,9 @@ export function ConfigPage({ onNotify }: { onNotify: (msg: string) => void }) {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-[family-name:var(--font-display)] text-[1.375rem] font-semibold tracking-[0.02em] text-[var(--text-primary)]">
+          <h2 className="font-[family-name:var(--font-display)] text-[1.375rem] font-semibold tracking-[0.02em] text-[var(--text-primary)]">
             Supervisor Config Editor
-          </h1>
+          </h2>
           <p className="text-xs text-[var(--text-muted)]">
             Live SupervisorConfig settings via GET / POST /api/config
           </p>
@@ -227,34 +227,37 @@ export function ConfigPage({ onNotify }: { onNotify: (msg: string) => void }) {
 
           <div className="space-y-3.5">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <label className="flex cursor-pointer items-center justify-between rounded-lg border border-[var(--border-muted)] bg-[var(--bg-tile)] px-3 py-2.5">
-                <span className="text-xs font-medium text-[var(--text-primary)]">AutoStartBot</span>
+              <label className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-[var(--border-muted)] bg-[var(--bg-tile)] px-3 py-2.5">
+                <span className="min-w-0 truncate text-xs font-medium text-[var(--text-primary)]">AutoStartBot</span>
                 <input
                   type="checkbox"
                   checked={form.autoStartBot}
                   onChange={(e) => setForm({ ...form, autoStartBot: e.target.checked })}
-                  className="h-4 w-4 accent-[var(--accent-gold)]"
+                  className="h-4 w-4 shrink-0 accent-[var(--accent-gold)]"
                 />
               </label>
-              <label className="flex cursor-pointer items-center justify-between rounded-lg border border-[var(--border-muted)] bg-[var(--bg-tile)] px-3 py-2.5">
-                <span className="text-xs font-medium text-[var(--text-primary)]">PauseAutoHealing</span>
+              <label
+                className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-[var(--border-muted)] bg-[var(--bg-tile)] px-3 py-2.5"
+                title="Static startup default; live loop-breaker may pause Auto-Healing dynamically (see Overview)"
+              >
+                <span className="min-w-0 truncate text-xs font-medium text-[var(--text-primary)]">PauseAutoHealing</span>
                 <input
                   type="checkbox"
                   checked={form.pauseAutoHealing}
                   onChange={(e) => setForm({ ...form, pauseAutoHealing: e.target.checked })}
-                  className="h-4 w-4 accent-[var(--accent-amber)]"
+                  className="h-4 w-4 shrink-0 accent-[var(--accent-amber)]"
                 />
               </label>
               <label
-                className="flex cursor-pointer items-center justify-between rounded-lg border border-[var(--border-muted)] bg-[var(--bg-tile)] px-3 py-2.5"
+                className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-[var(--border-muted)] bg-[var(--bg-tile)] px-3 py-2.5"
                 title="Disabled by default to preserve GGG /api/trade2 3-hour search quota"
               >
-                <span className="text-xs font-medium text-[var(--text-primary)]">AutoLaunchMarketApp</span>
+                <span className="min-w-0 truncate text-xs font-medium text-[var(--text-primary)]">AutoLaunchMarketApp</span>
                 <input
                   type="checkbox"
                   checked={form.autoLaunchMarketApp}
                   onChange={(e) => setForm({ ...form, autoLaunchMarketApp: e.target.checked })}
-                  className="h-4 w-4 accent-[var(--accent-gold)]"
+                  className="h-4 w-4 shrink-0 accent-[var(--accent-gold)]"
                 />
               </label>
             </div>

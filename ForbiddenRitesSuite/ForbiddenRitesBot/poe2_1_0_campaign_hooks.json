@@ -295,8 +295,27 @@
     "G6_town",
     "G_Endgame_Town"
   ],
-  "Acts5And6QuestOverrides": {},
-  "Acts5And6VendorNames": [],
+  "Acts5And6QuestOverrides": {
+    "Mysterious Vial": "G5_town",
+    "Elwynian": "G5_town",
+    "Dear Veronica": "G5_6",
+    "CyclopsBossDrop": "G5_town",
+    "Cedrus": "G5_town",
+    "CedrusTown": "G5_town",
+    "Armando": "G5_4",
+    "DwarvenPipeBoss": "G5_4",
+    "DwarvenPipeBossSkillBook": "G5_4",
+    "PrimordialBlightBoss": "G5_8_2",
+    "SpiritDraught3": "G5_8_2",
+    "KeyBustDispenser": "G5_11",
+    "AreaTransitionNoLift_Bottom": "G5_6",
+    "HoodedMentorPathOfExileSummon": "G6_1",
+    "DoryaniEndgameStabiliseSun": "G_Endgame_Town"
+  },
+  "Acts5And6VendorNames": [
+    "Elwynian",
+    "Cedrus"
+  ],
   "TransitionKeywordsAfterG4": [
     "Act 5",
     "Act 6",

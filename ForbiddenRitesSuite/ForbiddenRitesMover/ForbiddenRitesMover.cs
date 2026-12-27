@@ -961,7 +961,9 @@ namespace ForbiddenRitesSuite.Mover
 
             if (needNewPath)
             {
-                Vector2i startPos = ExilePather.IsWalkable(myPosition) ? myPosition : ExilePather.FastWalkablePositionFor(myPosition, 20, true);
+                bool originWalkable = true;
+                try { originWalkable = ExilePather.IsWalkable(myPosition); } catch { }
+                Vector2i startPos = originWalkable ? myPosition : ExilePather.FastWalkablePositionFor(myPosition, 20, true);
                 if (startPos == Vector2i.Zero)
                     startPos = myPosition;
 
@@ -977,6 +979,52 @@ namespace ForbiddenRitesSuite.Mover
                     if (walkableDest != Vector2i.Zero && walkableDest != pathDestination)
                     {
                         _currentCmd = ExilePather.FindPath(startPos, walkableDest, true, 18);
+                    }
+                }
+
+                // If FindPath failed when standing on/next to an unwalkable obstacle cell (e.g. Ritual Altar / Chest collision box),
+                // probe a small ring around myPosition for a connected walkable start cell and step off onto it cleanly.
+                if ((!_currentCmd.Success || _currentCmd.Path == null || _currentCmd.Path.Count == 0) &&
+                    myPosition.Distance(destination) > 28)
+                {
+                    Vector2i recoveredStep = Vector2i.Zero;
+                    int[] ringRadii = { 12, 20, 28 };
+                    for (int ri = 0; ri < ringRadii.Length && recoveredStep == Vector2i.Zero; ri++)
+                    {
+                        int r = ringRadii[ri];
+                        for (int ai = 0; ai < 8; ai++)
+                        {
+                            double ang = ai * (Math.PI / 4.0);
+                            var probe = new Vector2i(
+                                myPosition.X + (int)Math.Round(Math.Cos(ang) * r),
+                                myPosition.Y + (int)Math.Round(Math.Sin(ang) * r));
+                            Vector2i altStart = ExilePather.IsWalkable(probe)
+                                ? probe
+                                : ExilePather.FastWalkablePositionFor(probe, 10, true);
+                            if (altStart == Vector2i.Zero || altStart == myPosition || myPosition.Distance(altStart) > 32f)
+                                continue;
+                            var probeCmd = ExilePather.FindPath(altStart, pathDestination, true, 18);
+                            if (!probeCmd.Success || probeCmd.Path == null || probeCmd.Path.Count == 0)
+                                probeCmd = ExilePather.FindPath(altStart, destination, true, 18);
+                            if (probeCmd.Success && probeCmd.Path != null && probeCmd.Path.Count > 0)
+                            {
+                                recoveredStep = altStart;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (recoveredStep == Vector2i.Zero &&
+                        ShouldStepOffUnwalkableOrigin(originWalkable, myPosition, startPos))
+                    {
+                        recoveredStep = startPos;
+                    }
+
+                    if (recoveredStep != Vector2i.Zero)
+                    {
+                        _findPathFailSw.Reset();
+                        _consecutiveFindPathFails = 0;
+                        return IssueMoveInput(myPosition, recoveredStep, settings, continuationDest != Vector2i.Zero, extraRemainingDist);
                     }
                 }
 
@@ -1718,6 +1766,17 @@ namespace ForbiddenRitesSuite.Mover
                 }
             }
             catch { }
+        }
+
+        public static bool ShouldStepOffUnwalkableOrigin(
+            bool originIsWalkable,
+            Vector2i myPosition,
+            Vector2i snappedWalkableStart)
+        {
+            return !originIsWalkable &&
+                   snappedWalkableStart != Vector2i.Zero &&
+                   snappedWalkableStart != myPosition &&
+                   myPosition.Distance(snappedWalkableStart) <= 28f;
         }
 
         public static bool TryChooseUnwalkableOriginEscapeTarget(

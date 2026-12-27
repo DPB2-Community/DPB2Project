@@ -3114,7 +3114,7 @@ namespace ForbiddenRitesSuite.Bot
                 }
 
                 // If in an unmapped Act 5-6 field zone (before Day-1 JSON population), stay on a transient node for current zone
-                // rather than warping back to G1_town or removed P1/P2/P3 Interludes.
+                // rather than warping back to G1_town, G4_town, or removed P1/P2/P3 Interludes.
                 if (!string.IsNullOrEmpty(curAreaId) && LokiPoe.CurrentWorldArea?.IsTown != true && !isHideout)
                 {
                     return new SpeedrunNode
@@ -3123,11 +3123,29 @@ namespace ForbiddenRitesSuite.Bot
                         Act = curAct,
                         AreaId = curAreaId,
                         AreaName = LokiPoe.CurrentWorldArea?.Name ?? curAreaId,
-                        ParentWaypointAreaId = availableWps.Contains(curAreaId) ? curAreaId : "G4_town",
+                        ParentWaypointAreaId = availableWps.Contains(curAreaId) ? curAreaId : string.Empty,
                         QuestKeywords = Array.Empty<string>(),
                         PrimaryLandmark = string.Empty,
                         Description = "PoE2 1.0.0 unmapped Act 5-6 field zone fallback.",
                         IsTown = false
+                    };
+                }
+
+                // If standing in an unmapped Act 5-6 town (e.g. G5_town The Hideaway), stay scoped to this town
+                // instead of returning Kingsmarch (G4_town), which makes TownVendorAndStashTask skip live return portals!
+                if (!string.IsNullOrEmpty(curAreaId) && curAct >= 5 && LokiPoe.CurrentWorldArea?.IsTown == true)
+                {
+                    return new SpeedrunNode
+                    {
+                        StepIndex = curAct == 5 ? 501 : 601,
+                        Act = curAct,
+                        AreaId = curAreaId,
+                        AreaName = LokiPoe.CurrentWorldArea?.Name ?? curAreaId,
+                        ParentWaypointAreaId = curAreaId,
+                        QuestKeywords = Array.Empty<string>(),
+                        PrimaryLandmark = string.Empty,
+                        Description = "PoE2 1.0.0 unmapped Act 5-6 town hub fallback.",
+                        IsTown = true
                     };
                 }
 
@@ -3161,6 +3179,7 @@ namespace ForbiddenRitesSuite.Bot
             string combined = string.Join(" ", questList);
 
             // 1. Explicit quest override map from poe2_1_0_campaign_hooks.json
+            bool inAct5Or6FieldZone = IsAct5Or6AreaId(curAreaId) && !IsConfiguredAct5Or6Town(curAreaId);
             if (hooks.Acts5And6QuestOverrides != null && hooks.Acts5And6QuestOverrides.Count > 0 && !string.IsNullOrWhiteSpace(combined))
             {
                 foreach (var kvp in hooks.Acts5And6QuestOverrides)
@@ -3173,6 +3192,12 @@ namespace ForbiddenRitesSuite.Bot
                     string mappedAreaId = kvp.Value.Trim();
                     if (IsLegacyInterludeAreaId(mappedAreaId))
                         continue;
+                    if (inAct5Or6FieldZone &&
+                        IsConfiguredAct5Or6Town(mappedAreaId) &&
+                        !string.Equals(mappedAreaId, "G_Endgame_Town", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
 
                     var matchedNode = hooks.Acts5And6Nodes?.FirstOrDefault(n =>
                         n != null && string.Equals(n.AreaId, mappedAreaId, StringComparison.OrdinalIgnoreCase));
@@ -3977,7 +4002,8 @@ namespace ForbiddenRitesSuite.Bot
                 {
                     var inv = LokiPoe.InstanceInfo.GetPlayerInventoryBySlot(InventorySlot.Main);
                     hasVeronica = inv?.Items?.Any(i => i != null &&
-                        (i.Name ?? string.Empty).Contains("Veronica", StringComparison.OrdinalIgnoreCase)) ?? false;
+                        ((i.Name ?? string.Empty).Contains("Veronica", StringComparison.OrdinalIgnoreCase) ||
+                         (i.Metadata ?? string.Empty).Contains("CyclopsBossDrop", StringComparison.OrdinalIgnoreCase))) ?? false;
                 }
                 catch { }
                 return hasVeronica ||
@@ -3988,6 +4014,24 @@ namespace ForbiddenRitesSuite.Bot
 
             if (normalizedAreaId.Equals("G5_8_2", StringComparison.OrdinalIgnoreCase))
             {
+                // Guard against premature town return (PoE2Quest v0.2.0 speed-route review):
+                // stay in Blighted Crypt until PrimordialBlightBoss is dead and SpiritDraught3 (+40 Spirit skull) is collected.
+                bool blightBossOrSkullPending = false;
+                try
+                {
+                    blightBossOrSkullPending =
+                        LokiPoe.ObjectManager.GetObjectsByType<Monster>()
+                            .Any(m => m != null && m.IsValid && !m.IsDead &&
+                                      (m.Metadata ?? string.Empty).Contains("PrimordialBlightBoss", StringComparison.OrdinalIgnoreCase)) ||
+                        LokiPoe.ObjectManager.GetObjectsByType<WorldItem>()
+                            .Any(w => w != null && w.IsValid && w.Item != null &&
+                                      (w.Item.Metadata ?? string.Empty).Contains("SpiritDraught3", StringComparison.OrdinalIgnoreCase));
+                }
+                catch { }
+
+                if (blightBossOrSkullPending)
+                    return false;
+
                 return !combined.Contains("Blighted Crypt", StringComparison.OrdinalIgnoreCase) &&
                        (combined.Contains("Gardens of Cecilia", StringComparison.OrdinalIgnoreCase) ||
                         availableWps.Any(w => w.Equals("G5_9", StringComparison.OrdinalIgnoreCase)) ||

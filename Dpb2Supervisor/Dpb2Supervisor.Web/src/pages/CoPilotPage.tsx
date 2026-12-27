@@ -80,9 +80,9 @@ export function CoPilotPage({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-[family-name:var(--font-display)] text-[1.375rem] font-semibold tracking-[0.02em] text-[var(--text-primary)]">
+          <h2 className="font-[family-name:var(--font-display)] text-[1.375rem] font-semibold tracking-[0.02em] text-[var(--text-primary)]">
             Co-Pilot &amp; Gameplay HUD
-          </h1>
+          </h2>
           <p className="text-xs text-[var(--text-muted)]">
             Live boss &amp; combat telemetry, Atlas progression goals &amp; quick companion links
           </p>

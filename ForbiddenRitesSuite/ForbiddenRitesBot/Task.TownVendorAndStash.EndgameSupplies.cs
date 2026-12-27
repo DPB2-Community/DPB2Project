@@ -322,6 +322,38 @@ namespace ForbiddenRitesSuite.Bot
             return bought;
         }
 
+        public const int MaxPostCraftWaystoneRetries = 2;
+
+        public static bool ShouldStashStrayLowTierWaystone(
+            int waystoneTier,
+            int highestAvailableTier,
+            bool runHighestAfter,
+            bool drainT1,
+            bool isProtectedReforge = false)
+        {
+            return runHighestAfter &&
+                   !drainT1 &&
+                   !isProtectedReforge &&
+                   highestAvailableTier >= 14 &&
+                   waystoneTier > 0 &&
+                   waystoneTier <= 10;
+        }
+
+        public static bool ShouldRetryHighestWaystoneReplenish(
+            int runnableT14PlusCount,
+            int runnableHighestTierCount,
+            int highestStashTier,
+            bool runHighestAfter,
+            bool drainT1,
+            int retryPass,
+            int maxRetryPasses = MaxPostCraftWaystoneRetries)
+        {
+            if (!runHighestAfter || drainT1 || retryPass >= maxRetryPasses || highestStashTier < 14)
+                return false;
+
+            return runnableT14PlusCount == 0 || runnableHighestTierCount < 2;
+        }
+
         private static bool ShouldReplenishEndgameSuppliesFromStash(IEnumerable<Item> bpItems)
         {
             bool inEndgameHub = LokiPoe.CurrentWorldArea?.IsHideoutArea == true ||
@@ -457,11 +489,66 @@ namespace ForbiddenRitesSuite.Bot
                 WaystoneManager.GetWaystoneTier(w) == 1);
             var heldTabletTypes = GetBackpackTabletTypes(bpList);
 
+            int lastObservedHighestStashTier = 0;
+            int lastObservedHighestCap = (AtlasProgressionService.DeathTierStepDownMapsRemaining > 0 && AtlasProgressionService.TemporaryMaxTierCap.HasValue)
+                ? Math.Clamp(AtlasProgressionService.TemporaryMaxTierCap.Value, 1, 16)
+                : 16;
+
+            async Task<int> StashStrayLowTierWaystonesAsync(int highestAvailableTier)
+            {
+                if (!runHighestAfter || drainT1 || highestAvailableTier < 14 || !LokiPoe.InGameState.StashUi.IsOpened)
+                    return 0;
+
+                var currentBp = ReadBackpack();
+                var protectedReforge = _protectReforgeIngredientsInStash
+                    ? GetProtectedReforgeIngredients(currentBp)
+                    : new List<Item>();
+                var strayLowTier = currentBp
+                    .Where(w => WaystoneManager.IsWaystone(w) &&
+                                ShouldStashStrayLowTierWaystone(
+                                    WaystoneManager.GetWaystoneTier(w),
+                                    highestAvailableTier,
+                                    runHighestAfter,
+                                    drainT1,
+                                    protectedReforge.Any(p => IsSameInventoryItem(p, w))))
+                    .ToList();
+                if (strayLowTier.Count == 0)
+                    return 0;
+
+                var invCtrl = LokiPoe.InGameState.InventoryUi.InventoryControl_Main;
+                if (invCtrl == null)
+                    return 0;
+
+                int stashed = 0;
+                foreach (var ws in strayLowTier)
+                {
+                    int wsTier = WaystoneManager.GetWaystoneTier(ws);
+                    Log.InfoFormat("[TownVendorAndStashTask] Stashing stray low-tier Waystone '{0}' (T{1}) into MapsTab because T{2} Waystones are available.",
+                        ws.FullName ?? ws.Name, wsTier, highestAvailableTier);
+                    invCtrl.FastMove(ws.LocalId);
+                    await Coroutine.Sleep(200);
+                    stashed++;
+                }
+                return stashed;
+            }
+
             // 1. Dedicated StashUi.MapsTab withdrawal (target tier range first, plus 3x lower-tier for 3-to-1 reforge when dry)
             var mapTab = LokiPoe.InstanceInfo.StashTabs?
                 .FirstOrDefault(t => t != null && t.TabType == InventoryTabType.Map && !string.IsNullOrEmpty(t.DisplayName));
-            if (mapTab != null && (drainT1 ? runnableT1 < 2 : (runHighestAfter || runnableWaystones < 2)))
+
+            async Task<int> ReplenishFromMapsTabAsync(bool allowReforgePull)
             {
+                bpList = ReadBackpack();
+                runnableWaystones = CountRunnableWaystones(bpList);
+                runnableT1 = bpList.Count(w =>
+                    WaystoneManager.CanIdentifyOrUseInMapDevice(w, canIdInTown) &&
+                    !WaystoneManager.HasLethalModifier(w) &&
+                    WaystoneManager.GetWaystoneTier(w) == 1);
+
+                if (mapTab == null || !(drainT1 ? runnableT1 < 2 : (runHighestAfter || runnableWaystones < 2)))
+                    return 0;
+
+                int withdrawnFromMapsTab = 0;
                 try
                 {
                 if (LokiPoe.InGameState.StashUi.StashTabInfo?.DisplayIndex != mapTab.DisplayIndex)
@@ -505,6 +592,9 @@ namespace ForbiddenRitesSuite.Bot
                             try { c = LokiPoe.InGameState.StashUi.MapsTab.GetMapsCountPerTier(t); } catch { }
                             if (c > 0) { highestStashTier = t; break; }
                         }
+                        lastObservedHighestCap = highestCap;
+                        lastObservedHighestStashTier = highestStashTier;
+
                         int bestBpTier = bpList
                             .Where(w => WaystoneManager.CanIdentifyOrUseInMapDevice(w, canIdInTown) &&
                                         !WaystoneManager.HasLethalModifier(w) &&
@@ -512,6 +602,20 @@ namespace ForbiddenRitesSuite.Bot
                             .Select(WaystoneManager.GetWaystoneTier)
                             .DefaultIfEmpty(0)
                             .Max();
+
+                        if (await StashStrayLowTierWaystonesAsync(Math.Max(highestStashTier, bestBpTier)) > 0)
+                        {
+                            bpList = ReadBackpack();
+                            runnableWaystones = CountRunnableWaystones(bpList);
+                            bestBpTier = bpList
+                                .Where(w => WaystoneManager.CanIdentifyOrUseInMapDevice(w, canIdInTown) &&
+                                            !WaystoneManager.HasLethalModifier(w) &&
+                                            WaystoneManager.GetWaystoneTier(w) <= highestCap)
+                                .Select(WaystoneManager.GetWaystoneTier)
+                                .DefaultIfEmpty(0)
+                                .Max();
+                        }
+
                         if (runnableWaystones < 2 || bestBpTier < highestStashTier)
                         {
                             for (int t = highestCap; t >= 1; t--)
@@ -591,6 +695,7 @@ namespace ForbiddenRitesSuite.Bot
                             pageCtrl.FastMove(ws.LocalId);
                             await Coroutine.Sleep(220);
                             runnableWaystones++;
+                            withdrawnFromMapsTab++;
                             if (tier == 1) runnableT1++;
                             if (!ws.IsIdentified && !hasWisdom)
                                 _identifiedAtHoodedOneThisVisit = false;
@@ -606,10 +711,11 @@ namespace ForbiddenRitesSuite.Bot
                     bool hasAtTarget = bpList.Any(w => WaystoneManager.CanIdentifyOrUseInMapDevice(w, canIdInTown) &&
                                                        !WaystoneManager.HasLethalModifier(w) &&
                                                        WaystoneManager.GetWaystoneTier(w) == maxTargetTier);
-                    if (!drainT1)
+                    if (allowReforgePull && !drainT1)
                     {
                         var candidateReforgeTiers = new List<int>();
-                        if ((!hasAtTarget && maxTargetTier >= 2) || runnableWaystones == 0)
+                        // Only pull lower-tier waystones for 3-to-1 reforge when we don't already have >=2 runnable waystones in backpack.
+                        if (runnableWaystones == 0 || (!hasAtTarget && runnableWaystones < 2 && maxTargetTier >= 2))
                         {
                             if (maxTargetTier >= 2 && !candidateReforgeTiers.Contains(Math.Min(14, maxTargetTier - 1)))
                                 candidateReforgeTiers.Add(Math.Min(14, maxTargetTier - 1));
@@ -696,7 +802,11 @@ namespace ForbiddenRitesSuite.Bot
                 {
                     Log.DebugFormat("[TownVendorAndStashTask] StashUi.MapsTab inspection skipped (falling back to Quad/Normal/Premium tabs): {0}", ex.Message);
                 }
+
+                return withdrawnFromMapsTab;
             }
+
+            await ReplenishFromMapsTabAsync(allowReforgePull: true);
 
             // 2. Dedicated StashUi.FragmentTab.Tablets withdrawal (up to 4 distinct-type Precursor Tablets)
             bpList = ReadBackpack();
@@ -886,7 +996,8 @@ namespace ForbiddenRitesSuite.Bot
             // 2b. Boss/Pinnacle Key 1st-completion withdrawal (independent of tablet count)
             try
             {
-                if (LokiPoe.InGameState.StashUi.IsOpened && fragTab != null)
+                int playerLevel = LokiPoe.Me?.Level ?? 0;
+                if (LokiPoe.InGameState.StashUi.IsOpened && fragTab != null && playerLevel >= 80)
                 {
                     bpList = ReadBackpack();
                     bool farmDupes = ForbiddenRitesSettings.Instance.FarmDuplicateBossKeys;
@@ -1055,7 +1166,7 @@ namespace ForbiddenRitesSuite.Bot
                         WaystoneManager.CanIdentifyOrUseInMapDevice(w, canIdInTown) &&
                         !WaystoneManager.HasLethalModifier(w) &&
                         WaystoneManager.GetWaystoneTier(w) == maxTargetTier);
-                    if (runnableWaystones == 0 || (!hasAtTargetInTabLoop && maxTargetTier >= 2))
+                    if (runnableWaystones == 0 || (!hasAtTargetInTabLoop && runnableWaystones < 2 && maxTargetTier >= 2))
                     {
                         int desiredReforgeTier = maxTargetTier >= 2 ? Math.Min(14, maxTargetTier - 1) : 1;
                         var candidateGroups = tabItems
@@ -1129,7 +1240,56 @@ namespace ForbiddenRitesSuite.Bot
                 }
             }
 
+            if (runHighestAfter && !drainT1)
+            {
+                bpList = ReadBackpack();
+                int bestPreCraftTier = bpList
+                    .Where(w => WaystoneManager.CanIdentifyOrUseInMapDevice(w, canIdInTown) &&
+                                !WaystoneManager.HasLethalModifier(w))
+                    .Select(WaystoneManager.GetWaystoneTier)
+                    .DefaultIfEmpty(0)
+                    .Max();
+                await StashStrayLowTierWaystonesAsync(Math.Max(lastObservedHighestStashTier, bestPreCraftTier));
+            }
+
             await CraftBackpackWaystonesAndTabletsAtStashAsync();
+
+            for (int postCraftRetry = 0; postCraftRetry < MaxPostCraftWaystoneRetries; postCraftRetry++)
+            {
+                if (!runHighestAfter || drainT1 || mapTab == null || !LokiPoe.InGameState.StashUi.IsOpened)
+                    break;
+
+                bpList = ReadBackpack();
+                int targetHighestTier = Math.Min(lastObservedHighestCap, Math.Max(14, lastObservedHighestStashTier));
+                int runnableT14Plus = bpList.Count(w =>
+                    WaystoneManager.CanIdentifyOrUseInMapDevice(w, canIdInTown) &&
+                    !WaystoneManager.HasLethalModifier(w) &&
+                    WaystoneManager.GetWaystoneTier(w) >= 14);
+                int runnableAtHighest = bpList.Count(w =>
+                    WaystoneManager.CanIdentifyOrUseInMapDevice(w, canIdInTown) &&
+                    !WaystoneManager.HasLethalModifier(w) &&
+                    WaystoneManager.GetWaystoneTier(w) >= targetHighestTier);
+
+                if (!ShouldRetryHighestWaystoneReplenish(
+                        runnableT14Plus,
+                        runnableAtHighest,
+                        lastObservedHighestStashTier,
+                        runHighestAfter,
+                        drainT1,
+                        postCraftRetry,
+                        MaxPostCraftWaystoneRetries))
+                {
+                    break;
+                }
+
+                Log.InfoFormat("[TownVendorAndStashTask] Post-craft Waystone check found T14+={0}, T{1}+={2} (retry {3}/{4}); re-running MapsTab withdrawal...",
+                    runnableT14Plus, targetHighestTier, runnableAtHighest, postCraftRetry + 1, MaxPostCraftWaystoneRetries);
+                int pulledRetry = await ReplenishFromMapsTabAsync(allowReforgePull: false);
+                if (pulledRetry <= 0)
+                    break;
+
+                await CraftBackpackWaystonesAndTabletsAtStashAsync();
+            }
         }
 
         private static async Task CraftBackpackWaystonesAndTabletsAtStashAsync()

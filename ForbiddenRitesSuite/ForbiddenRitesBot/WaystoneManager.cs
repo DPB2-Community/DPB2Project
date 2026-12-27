@@ -34,6 +34,7 @@ namespace ForbiddenRitesSuite.Bot
                 foreach (string name in BotLearnerService.GetPersistedBlacklistedMapStats())
                 {
                     if (!string.IsNullOrWhiteSpace(name) &&
+                        !BotLearnerService.IsIgnoredCosmeticMapStat(name) &&
                         Enum.TryParse<StatTypeGGG>(name.Trim(), ignoreCase: true, out var st))
                     {
                         RuntimeBlacklistedMapStats.Add(st);
@@ -208,6 +209,8 @@ namespace ForbiddenRitesSuite.Bot
                         continue;
 
                     string sName = kvp.Key.ToString();
+                    if (BotLearnerService.IsIgnoredCosmeticMapStat(sName))
+                        continue;
                     bool isCandidate = IsInherentLethalStat(kvp.Key, kvp.Value);
                     if (!isCandidate)
                     {

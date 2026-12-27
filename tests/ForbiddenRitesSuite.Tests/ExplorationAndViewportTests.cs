@@ -1245,5 +1245,33 @@ namespace ForbiddenRitesSuite.Tests
                 expected,
                 ResurrectionTask.IsActiveBossBlockingRevive(isAliveHostile, isTargetable, isUniqueBoss, distSelf, distAlly));
         }
+
+        [Fact]
+        public void IncursionTempleRoomRushCooldown_AndDoorBlockerDetection_PreventClosedDoorLoops()
+        {
+            var cooldowns = new Dictionary<Vector2i, long>
+            {
+                [new Vector2i(1198, 507)] = 65_000L
+            };
+
+            // Within 90f and active cooldown -> skip
+            Assert.True(ZoneExplorerTask.ShouldSkipIncursionRoomRushTarget(
+                new Vector2i(1210, 520), cooldowns, nowMs: 10_000L, cooldownRadius: 90f));
+            // Expired cooldown -> allow
+            Assert.False(ZoneExplorerTask.ShouldSkipIncursionRoomRushTarget(
+                new Vector2i(1210, 520), cooldowns, nowMs: 65_000L, cooldownRadius: 90f));
+            // Distant other room -> allow
+            Assert.False(ZoneExplorerTask.ShouldSkipIncursionRoomRushTarget(
+                new Vector2i(1437, 747), cooldowns, nowMs: 10_000L, cooldownRadius: 90f));
+
+            // RoomArenaBlocker / RoomMonsterBlocker are recognized as opaque barrier metadata
+            Assert.True(ZoneExplorerTask.IsOpaqueNonTargetableBarrierMetadata("Metadata/Terrain/Gallows/Leagues/Incursion/Objects/RoomArenaBlocker"));
+            Assert.True(ZoneExplorerTask.IsOpaqueNonTargetableBarrierMetadata("Metadata/Terrain/Gallows/Leagues/Incursion/Objects/RoomMonsterBlocker"));
+            Assert.False(ZoneExplorerTask.IsOpaqueNonTargetableBarrierMetadata("Metadata/Terrain/Gallows/Leagues/Incursion/Objects/RoomDoor"));
+
+            var pathThroughDoor = new[] { new Vector2i(730, 627), new Vector2i(750, 632), new Vector2i(820, 632) };
+            var doorBlockers = new[] { new Vector2i(747, 632) };
+            Assert.True(ZoneExplorerTask.DoesPathCrossClosedBarrier(pathThroughDoor, doorBlockers, 24f));
+        }
     }
 }

@@ -14,6 +14,7 @@ export function useSupervisorData() {
   const [schedule, setSchedule] = useState<ScheduleStatus | null>(null);
   const [incidents, setIncidents] = useState<SupervisorIncident[]>([]);
   const [learner, setLearner] = useState<LearnerStats | null>(null);
+  const [learnerSlot, setLearnerSlot] = useState<"main" | "mule">("main");
   const [market, setMarket] = useState<MarketBridgeStatus | null>(null);
   const [logs, setLogs] = useState<string[]>([]);
   const [toast, setToast] = useState<string>("");
@@ -34,17 +35,23 @@ export function useSupervisorData() {
     }
   }, []);
 
-  const refreshLearner = useCallback(async (manual = false) => {
+  const refreshLearner = useCallback(async (manual = false, slotOverride?: "main" | "mule") => {
+    const targetSlot = slotOverride ?? learnerSlot;
     try {
-      const res = await fetch("/api/learner");
+      const res = await fetch(`/api/learner?slot=${encodeURIComponent(targetSlot)}`);
       if (res.ok) {
         setLearner(await res.json());
-        if (manual) notify("Refreshed learner telemetry.");
+        if (manual) notify(`Refreshed learner telemetry (${targetSlot}).`);
       }
     } catch {
       /* ignore */
     }
-  }, [notify]);
+  }, [notify, learnerSlot]);
+
+  const selectLearnerSlot = useCallback((slot: "main" | "mule") => {
+    setLearnerSlot(slot);
+    void refreshLearner(false, slot);
+  }, [refreshLearner]);
 
   const refreshMarket = useCallback(async () => {
     try {
@@ -223,6 +230,8 @@ export function useSupervisorData() {
     schedule,
     incidents,
     learner,
+    learnerSlot,
+    selectLearnerSlot,
     market,
     logs,
     toast,

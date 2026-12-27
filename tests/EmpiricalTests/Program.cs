@@ -273,6 +273,7 @@ namespace EmpiricalTests
             TestPoe2_1_0GuardrailsSlotMinGatesAndCharms();
             TestCampaignHooksPinnaclesAndAtlas1_0();
             TestItemFiltersMarketAlertsAndDeploymentSync();
+            TestPartyFollowStalledYieldToCombat();
 
             Console.WriteLine("\n================================================================================");
             Console.WriteLine($"  FINAL TEST SUMMARY: {s_passed} / {s_total} TEST ASSERTIONS PASSED");
@@ -4581,6 +4582,29 @@ namespace EmpiricalTests
             bool passRunbookAndSync = runbookOk && propsSyncsProfilesAndReleaseOnly && liveSettingsOk && liveFilesSynced;
             if (passRunbookAndSync) s_passed++;
             Console.WriteLine($"[{(passRunbookAndSync ? "PASS" : "FAIL")}] F4 Runbook & DPB2_Live Sync: Runbook={runbookOk}, Props={propsSyncsProfilesAndReleaseOnly}, LiveSettings={liveSettingsOk}, LiveFiles={liveFilesSynced}");
+        }
+
+        static void TestPartyFollowStalledYieldToCombat()
+        {
+            Console.WriteLine("\n--- TEST SUITE: PartyFollowTask.ShouldYieldStalledFollowToCombat ---");
+            s_total++;
+            bool yieldHostile = PartyFollowTask.ShouldYieldStalledFollowToCombat(false, false, true, false, 70f, 95);
+            bool yieldDeadInLeash = PartyFollowTask.ShouldYieldStalledFollowToCombat(false, false, false, true, 27f, 95);
+            bool keepFollowingFarDeadNoHostile = !PartyFollowTask.ShouldYieldStalledFollowToCombat(false, false, false, true, 160f, 95);
+            bool keepFollowingWhenMoved = !PartyFollowTask.ShouldYieldStalledFollowToCombat(true, false, true, true, 27f, 95);
+            bool keepFollowingWhenStepped = !PartyFollowTask.ShouldYieldStalledFollowToCombat(false, true, true, true, 27f, 95);
+            bool pass = yieldHostile && yieldDeadInLeash && keepFollowingFarDeadNoHostile && keepFollowingWhenMoved && keepFollowingWhenStepped;
+            if (pass) s_passed++;
+            Console.WriteLine($"[{(pass ? "PASS" : "FAIL")}] StalledFollowYield: hostile={yieldHostile}, deadInLeash={yieldDeadInLeash}, farDeadNoHostile={!keepFollowingFarDeadNoHostile}, moved={!keepFollowingWhenMoved}, stepped={!keepFollowingWhenStepped}");
+
+            s_total++;
+            bool suppressG64 = ZoneExplorerTask.ShouldSuppressAct6DreamReturnLandmark("G6_4", "Dream Cocoon 3 (Return)", false);
+            bool allowG64Done = !ZoneExplorerTask.ShouldSuppressAct6DreamReturnLandmark("G6_4", "Dream Cocoon 3 (Return)", true);
+            bool allowOtherExit = !ZoneExplorerTask.ShouldSuppressAct6DreamReturnLandmark("G6_4", "Tavakai (Boss Arena)", false);
+            bool allowNonDream = !ZoneExplorerTask.ShouldSuppressAct6DreamReturnLandmark("G6_1", "Dream Cocoon", false);
+            bool passDream = suppressG64 && allowG64Done && allowOtherExit && allowNonDream;
+            if (passDream) s_passed++;
+            Console.WriteLine($"[{(passDream ? "PASS" : "FAIL")}] Act6DreamReturnGuard: suppressG64={suppressG64}, allowDone={allowG64Done}, allowOther={allowOtherExit}, allowNonDream={allowNonDream}");
         }
     }
 }
