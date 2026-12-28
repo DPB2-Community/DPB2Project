@@ -740,11 +740,32 @@ namespace ForbiddenRitesSuite.Bot
             return false;
         }
 
+        public static bool IsOmenItem(string name, string cls)
+        {
+            string n = name ?? string.Empty;
+            string c = cls ?? string.Empty;
+            return c.Contains("Omen", StringComparison.OrdinalIgnoreCase) ||
+                   n.StartsWith("Omen of ", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool EvaluateFieldDropMapTrashDecision(
+            bool isNonGearOrOmenOrProtectedUnique,
+            bool isFieldDropTrashCandidate,
+            bool isPendingSelfUpgrade)
+        {
+            if (isNonGearOrOmenOrProtectedUnique || isPendingSelfUpgrade)
+                return false;
+            return isFieldDropTrashCandidate;
+        }
+
         public static bool IsHighValueSpecialDrop(string name, string cls, string meta)
         {
             string n = name ?? string.Empty;
             string c = cls ?? string.Empty;
             string m = meta ?? string.Empty;
+
+            if (IsOmenItem(n, c))
+                return true;
 
             if (c.Contains("PinnacleKey", StringComparison.OrdinalIgnoreCase) ||
                 c.Contains("VaultKey", StringComparison.OrdinalIgnoreCase) ||
@@ -2310,8 +2331,9 @@ namespace ForbiddenRitesSuite.Bot
             string cls = item.Class ?? string.Empty;
             string meta = item.Metadata ?? string.Empty;
 
-            // 1. Always preserve Currency, Scrolls, Quest items, Gems, Socketables, Waystones, Tablets, Flasks, Charms, Jewels, & Special Keys/Wombgifts
+            // 1. Always preserve Currency, Omens, Scrolls, Quest items, Gems, Socketables, Waystones, Tablets, Flasks, Charms, Jewels, & Special Keys/Wombgifts
             if (cls.Contains("Currency", StringComparison.OrdinalIgnoreCase) ||
+                IsOmenItem(name, cls) ||
                 cls.Contains("Quest", StringComparison.OrdinalIgnoreCase) ||
                 meta.Contains("Quest", StringComparison.OrdinalIgnoreCase) ||
                 name.Contains("Scroll", StringComparison.OrdinalIgnoreCase) ||

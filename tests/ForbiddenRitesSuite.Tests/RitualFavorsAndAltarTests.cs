@@ -199,5 +199,77 @@ namespace ForbiddenRitesSuite.Tests
             Assert.Contains("GetExitHoldTimeoutMs(exitHoldReason)", mapSrc);
             Assert.Contains("timed out after {1}s", mapSrc);
         }
+
+        [Fact]
+        public void RitualFavorsDeferFail_ExitsDeferMode_OffersLowTributeToKing_AndClosesWithoutLoop()
+        {
+            // 1. Failed-defer LocalId=21 (e.g. 'Ngamahu's Chosen' with 577 Tribute left & ConfirmDefer -> NotEnabled) is suppressed on subsequent retries
+            var failedDeferIds = new HashSet<int> { 21 };
+            Assert.False(LootAndInteractTask.ShouldAttemptRitualItemDefer(
+                localId: 21, isAlreadyDeferred: false, failedDeferLocalIds: failedDeferIds, availableTribute: 577));
+            Assert.True(LootAndInteractTask.ShouldAttemptRitualItemDefer(
+                localId: 22, isAlreadyDeferred: false, failedDeferLocalIds: failedDeferIds, availableTribute: 577));
+            Assert.False(LootAndInteractTask.ShouldAttemptRitualItemDefer(
+                localId: 22, isAlreadyDeferred: true, failedDeferLocalIds: failedDeferIds, availableTribute: 577));
+            Assert.False(LootAndInteractTask.ShouldAttemptRitualItemDefer(
+                localId: 22, isAlreadyDeferred: false, failedDeferLocalIds: failedDeferIds, availableTribute: 149));
+
+            // 2. OfferTributeToTheKing is gated off while Defer mode is active, and runs once Defer mode exits cleanly (577 Tribute)
+            Assert.False(LootAndInteractTask.ShouldOfferRemainingTributeToKing(uiOpened: true, isDeferActive: true, availableTribute: 577));
+            Assert.True(LootAndInteractTask.ShouldOfferRemainingTributeToKing(uiOpened: true, isDeferActive: false, availableTribute: 577));
+            Assert.False(LootAndInteractTask.ShouldOfferRemainingTributeToKing(uiOpened: true, isDeferActive: false, availableTribute: 0));
+            Assert.False(LootAndInteractTask.ShouldOfferRemainingTributeToKing(uiOpened: false, isDeferActive: false, availableTribute: 577));
+
+            // 3. Shop completion latches once OfferTributeToTheKing succeeds or Tribute is 0, and does NOT latch if UI stayed open with unspent tribute & failed offer
+            Assert.True(LootAndInteractTask.ShouldMarkRitualShopCompleted(offerAttempted: true, remainingTribute: 577, hasActionableItemsOrRerolls: false, uiStillOpen: false, offerSucceeded: true));
+            Assert.False(LootAndInteractTask.ShouldMarkRitualShopCompleted(offerAttempted: false, remainingTribute: 577, hasActionableItemsOrRerolls: false, uiStillOpen: true, offerSucceeded: false));
+            Assert.True(LootAndInteractTask.ShouldMarkRitualShopCompleted(offerAttempted: false, remainingTribute: 0, hasActionableItemsOrRerolls: false));
+            Assert.False(LootAndInteractTask.ShouldMarkRitualShopCompleted(offerAttempted: false, remainingTribute: 577, hasActionableItemsOrRerolls: true));
+
+            // 4. Source contract: ExitRitualDeferModeAsync uses ActivateDefer() toggle / Escape (not ConfirmDefer) before OfferTributeToTheKing and SafeCloseUiAsync uses >=3 attempts
+            string root = SuiteTestHelpers.ResolveRepoRoot();
+            string lootSrc = File.ReadAllText(Path.Combine(root, "ForbiddenRitesSuite", "ForbiddenRitesBot", "Task.LootAndInteract.cs"));
+            Assert.Contains("_failedRitualDeferLocalIds", lootSrc);
+            Assert.Contains("_ritualShoppingCompletedThisArea", lootSrc);
+            Assert.Contains("ExitRitualDeferModeAsync()", lootSrc);
+            Assert.Contains("SafeCloseUiAsync(() => LokiPoe.InGameState.RitualFavorsUi.IsOpened, 250, 3, \"LootAndInteractTask.RitualFavorsUi\")", lootSrc);
+        }
+
+        [Fact]
+        public void DuoBacktrackAndPartyFollowMechanicGuards_PreventWastedBacktracksAndPingPong()
+        {
+            // 1. Missing WorldItem ('Item ...') within <=190f eviction radius (matching 180f pre-exit hold inside ~210f bubble) is evicted immediately
+            Assert.True(LootAndInteractTask.ShouldEvictMissingBacktrackPoi("Item 'Uncut Spirit Gem (Level 18)'", distToSelf: 118f, liveObjectExists: false));
+            Assert.True(LootAndInteractTask.ShouldEvictMissingBacktrackPoi("Item 'Lesser Jeweller's Orb'", distToSelf: 185f, liveObjectExists: false));
+            Assert.False(LootAndInteractTask.ShouldEvictMissingBacktrackPoi("Item 'Uncut Spirit Gem (Level 18)'", distToSelf: 118f, liveObjectExists: true));
+            Assert.False(LootAndInteractTask.ShouldEvictMissingBacktrackPoi("Item 'Uncut Spirit Gem (Level 18)'", distToSelf: 220f, liveObjectExists: false));
+            Assert.False(LootAndInteractTask.ShouldEvictMissingBacktrackPoi("Rare Chest 'Cache'", distToSelf: 118f, liveObjectExists: false));
+
+            // 2. Duo play suppresses false LootTelemetry queueing when Coroutines.Loot did not succeed
+            Assert.False(LootAndInteractTask.ShouldQueuePendingLootTelemetry(partyMemberCount: 2, lootActionSucceeded: false));
+            Assert.True(LootAndInteractTask.ShouldQueuePendingLootTelemetry(partyMemberCount: 2, lootActionSucceeded: true));
+            Assert.True(LootAndInteractTask.ShouldQueuePendingLootTelemetry(partyMemberCount: 1, lootActionSucceeded: false));
+
+            // 3. PartyFollowLeader caps MechanicTracker return range near FollowDistance (prevents 237f SpecialChest 'Cache' ping-pong)
+            Assert.Equal(34f, LootAndInteractTask.ComputeMechanicReturnMaxDist(
+                "SpecialChest", isEndgameMap: true, isLongRangeMapPriority: false, frontierExhausted: true, isMapLeaguePoi: false, rushObjectives: false,
+                mode: BotOperatingMode.PartyFollowLeader, followDistance: 38));
+
+            // 4. PartyFollowLeader skips Ritual Altars, RitualFavorsUi, and Strongbox juicing/opening (leaves Strongboxes to leader)
+            Assert.False(LootAndInteractTask.ShouldAllowRitualInZone(BotOperatingMode.PartyFollowLeader, isCampaignSpeedrunRush: false, inFreythorn: false));
+            Assert.False(LootAndInteractTask.ShouldAllowRitualInZone(BotOperatingMode.PartyFollowLeader, isCampaignSpeedrunRush: false, inFreythorn: true));
+            Assert.True(LootAndInteractTask.ShouldAllowRitualInZone(BotOperatingMode.SoloCampaignAndMaps, isCampaignSpeedrunRush: false, inFreythorn: false));
+            Assert.False(LootAndInteractTask.ShouldAllowStrongboxInteraction(BotOperatingMode.PartyFollowLeader, isStrongBox: true));
+            Assert.True(LootAndInteractTask.ShouldAllowStrongboxInteraction(BotOperatingMode.PartyFollowLeader, isStrongBox: false));
+            Assert.True(LootAndInteractTask.ShouldAllowStrongboxInteraction(BotOperatingMode.SoloCampaignAndMaps, isStrongBox: true));
+
+            // 5. Task-preemption gaps (>1500ms) reset MechanicTracker & ZoneExplorer MinimapIcon POI stall timers, and VaalTemple is never permanently blacklisted
+            Assert.True(LootAndInteractTask.ShouldResetApproachHistoryForPreemption(sinceLastSeenMs: 3500L));
+            Assert.False(LootAndInteractTask.ShouldResetApproachHistoryForPreemption(sinceLastSeenMs: 800L));
+            Assert.False(LootAndInteractTask.ShouldUsePermanentMechanicBlacklist("VaalTemple", isBreachLikePoi: false, isExpeditionLikePoi: false, isSpecialChestPoi: false, dist: 48f));
+            Assert.True(LootAndInteractTask.ShouldUsePermanentMechanicBlacklist("RitualAltar", isBreachLikePoi: false, isExpeditionLikePoi: false, isSpecialChestPoi: false, dist: 48f));
+            Assert.True(ZoneExplorerTask.ShouldResetMinimapPoiStallForPreemption(lastTickWasRunning: true, tickGapMs: 3000L));
+            Assert.False(ZoneExplorerTask.ShouldResetMinimapPoiStallForPreemption(lastTickWasRunning: true, tickGapMs: 500L));
+        }
     }
 }

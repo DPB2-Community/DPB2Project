@@ -26,8 +26,98 @@ namespace ForbiddenRitesSuite.Bot
 
         private static readonly HashSet<LokiPoe.InGameState.WorldUi.EndGameRightWaypointType> _attemptedHubs =
             new HashSet<LokiPoe.InGameState.WorldUi.EndGameRightWaypointType>();
-        private static readonly Dictionary<LokiPoe.InGameState.WorldUi.EndGameRightWaypointType, int> _noHideoutTooltipAtMapCount =
-            new Dictionary<LokiPoe.InGameState.WorldUi.EndGameRightWaypointType, int>();
+        private static readonly Dictionary<LokiPoe.InGameState.WorldUi.EndGameRightWaypointType, (int MapCount, string QuestStateText)> _hiddenHubBackoff =
+            new Dictionary<LokiPoe.InGameState.WorldUi.EndGameRightWaypointType, (int MapCount, string QuestStateText)>();
+        private static readonly Stopwatch _hideoutProbeCooldownSw = new Stopwatch();
+        private static uint _lastHideoutProbeHash;
+
+        public const int HiddenHubBackoffMapThreshold = 10;
+        public const long HideoutProbeCooldownMs = 15_000;
+
+        public static bool ShouldSkipBackedOffHub(
+            bool hasBackoff,
+            int backoffMapCount,
+            string backoffQuestStateText,
+            int currentCompletedMapsCount,
+            string currentQuestStateText)
+        {
+            if (!hasBackoff)
+                return false;
+
+            if (!string.Equals(backoffQuestStateText ?? string.Empty, currentQuestStateText ?? string.Empty, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            return (currentCompletedMapsCount - backoffMapCount) < HiddenHubBackoffMapThreshold;
+        }
+
+        private static void RecordHubBackoff(
+            LokiPoe.InGameState.WorldUi.EndGameRightWaypointType hub,
+            string questStateText)
+        {
+            _hiddenHubBackoff[hub] = (AtlasProgressionService.CompletedMapsSessionCount, questStateText ?? string.Empty);
+            _hideoutProbeCooldownSw.Restart();
+        }
+
+        public static bool TryGetBossKeyHub(
+            string keyName,
+            out LokiPoe.InGameState.WorldUi.EndGameRightWaypointType hub)
+        {
+            hub = default;
+            if (string.IsNullOrWhiteSpace(keyName))
+                return false;
+
+            if (keyName.Contains("Audience with the King", StringComparison.OrdinalIgnoreCase))
+            {
+                hub = LokiPoe.InGameState.WorldUi.EndGameRightWaypointType.CaerTarth;
+                return true;
+            }
+            if (keyName.Contains("Breachstone", StringComparison.OrdinalIgnoreCase))
+            {
+                hub = LokiPoe.InGameState.WorldUi.EndGameRightWaypointType.MonasteryOfKeepers;
+                return true;
+            }
+            if (keyName.Contains("Simulacrum", StringComparison.OrdinalIgnoreCase))
+            {
+                hub = LokiPoe.InGameState.WorldUi.EndGameRightWaypointType.TheWitheredWillow;
+                return true;
+            }
+            return false;
+        }
+
+        public static bool IsHubBackedOffForBossKey(string keyName)
+        {
+            if (!TryGetBossKeyHub(keyName, out var hub))
+                return false;
+
+            if (!_hiddenHubBackoff.TryGetValue(hub, out var backoff))
+                return false;
+
+            string curStateText = backoff.QuestStateText;
+            try
+            {
+                var qs = LokiPoe.InGameState.GetCurrentQuestStates();
+                if (qs != null)
+                {
+                    string qKey = hub switch
+                    {
+                        LokiPoe.InGameState.WorldUi.EndGameRightWaypointType.CaerTarth => "EndgameLeagueRitual",
+                        LokiPoe.InGameState.WorldUi.EndGameRightWaypointType.MonasteryOfKeepers => "EndgameLeagueBreach",
+                        LokiPoe.InGameState.WorldUi.EndGameRightWaypointType.TheWitheredWillow => "EndgameLeagueDelirium",
+                        _ => null
+                    };
+                    if (!string.IsNullOrEmpty(qKey) && qs.TryGetValue(qKey, out var qVal) && qVal.Value != null)
+                        curStateText = qVal.Value.QuestStateText ?? curStateText;
+                }
+            }
+            catch { }
+
+            return ShouldSkipBackedOffHub(
+                true,
+                backoff.MapCount,
+                backoff.QuestStateText,
+                AtlasProgressionService.CompletedMapsSessionCount,
+                curStateText);
+        }
 
         private uint _lastHubHash;
         private readonly Stopwatch _hubStaySw = new Stopwatch();
@@ -81,18 +171,29 @@ namespace ForbiddenRitesSuite.Bot
             if (!AtlasProgressionService.IsEndgameUnlocked())
                 return false;
 
-            if (!TryGetNextPendingHub(out var targetHub, out string questName))
-                return false;
-
             if (LokiPoe.InGameState.StashUi.IsOpened ||
                 LokiPoe.InGameState.NpcDialogUi.IsOpened ||
-                LokiPoe.InGameState.AtlasSkillsUi.IsOpened)
+                LokiPoe.InGameState.AtlasSkillsUi.IsOpened ||
+                LokiPoe.InGameState.AtlasUi.AtlasMapDeviceUi.IsOpened)
             {
                 return false;
             }
 
+            uint curHideoutHash = LokiPoe.LocalData.AreaHash;
+            if (!LokiPoe.InGameState.AtlasUi.IsOpened &&
+                curHideoutHash == _lastHideoutProbeHash &&
+                _hideoutProbeCooldownSw.IsRunning &&
+                _hideoutProbeCooldownSw.ElapsedMilliseconds < HideoutProbeCooldownMs)
+            {
+                return false;
+            }
+
+            if (!TryGetNextPendingHub(out var targetHub, out string questName, out string questStateText))
+                return false;
+
             if (LokiPoe.InGameState.AtlasUi.IsOpened)
             {
+                _lastHideoutProbeHash = curHideoutHash;
                 var res = LokiPoe.InGameState.AtlasUi.TakeWaypoint(targetHub, false);
                 Log.InfoFormat("[EndgameHubUnlockTask] AtlasUi.TakeWaypoint({0}) for quest '{1}' -> {2}.",
                     targetHub, questName, res);
@@ -104,7 +205,7 @@ namespace ForbiddenRitesSuite.Bot
                         _attemptedHubs.Add(targetHub);
                     return true;
                 }
-                _noHideoutTooltipAtMapCount[targetHub] = AtlasProgressionService.CompletedMapsSessionCount;
+                RecordHubBackoff(targetHub, questStateText);
                 // Keep AtlasUi open so MapDeviceTask can immediately launch a map without bouncing Escape -> Interact.
                 return false;
             }
@@ -118,6 +219,7 @@ namespace ForbiddenRitesSuite.Bot
                 }
                 if (LokiPoe.InGameState.WorldUi.IsOpened)
                 {
+                    _lastHideoutProbeHash = curHideoutHash;
                     var res = LokiPoe.InGameState.WorldUi.GoToWellOfSoul();
                     Log.InfoFormat("[EndgameHubUnlockTask] WorldUi.GoToWellOfSoul() for quest '{0}' -> {1}.", questName, res);
                     await Coroutine.Sleep(900);
@@ -128,7 +230,7 @@ namespace ForbiddenRitesSuite.Bot
                             _attemptedHubs.Add(targetHub);
                         return true;
                     }
-                    _noHideoutTooltipAtMapCount[targetHub] = AtlasProgressionService.CompletedMapsSessionCount;
+                    RecordHubBackoff(targetHub, questStateText);
                     if (LokiPoe.InGameState.WorldUi.IsOpened)
                         await UiEscapeGuard.SafeCloseUiAsync(() => LokiPoe.InGameState.WorldUi.IsOpened, 250, 2, "EndgameHubUnlockTask.WorldClose");
                     return false;
@@ -373,10 +475,12 @@ namespace ForbiddenRitesSuite.Bot
 
         private static bool TryGetNextPendingHub(
             out LokiPoe.InGameState.WorldUi.EndGameRightWaypointType hubType,
-            out string questName)
+            out string questName,
+            out string questStateText)
         {
             hubType = default;
             questName = string.Empty;
+            questStateText = string.Empty;
 
             try
             {
@@ -388,11 +492,6 @@ namespace ForbiddenRitesSuite.Bot
                 {
                     if (_attemptedHubs.Contains(c.Hub))
                         continue;
-                    if (_noHideoutTooltipAtMapCount.TryGetValue(c.Hub, out int cachedAtMap) &&
-                        (AtlasProgressionService.CompletedMapsSessionCount - cachedAtMap) < 5)
-                    {
-                        continue;
-                    }
 
                     foreach (string qid in c.QuestIds)
                     {
@@ -402,7 +501,18 @@ namespace ForbiddenRitesSuite.Bot
                         string stText = entry.Value.QuestStateText ?? string.Empty;
                         if (TryMatchPendingHubQuest(qid, stText, out hubType))
                         {
+                            bool hasBackoff = _hiddenHubBackoff.TryGetValue(c.Hub, out var backoff);
+                            if (ShouldSkipBackedOffHub(
+                                    hasBackoff,
+                                    backoff.MapCount,
+                                    backoff.QuestStateText,
+                                    AtlasProgressionService.CompletedMapsSessionCount,
+                                    stText))
+                            {
+                                continue;
+                            }
                             questName = entry.Key?.Name ?? qid;
+                            questStateText = stText;
                             return true;
                         }
                     }

@@ -343,6 +343,8 @@ namespace ForbiddenRitesSuite.Bot
         public static bool ShouldStashItem(Item item)
         {
             if (item == null || !item.IsValid) return false;
+            if (Poe2MarketAndMerchantEngine.IsSurplusTabletForAnge(item))
+                return false;
             string cls = item.Class ?? string.Empty;
             string name = item.FullName ?? item.Name ?? string.Empty;
             string meta = item.Metadata ?? string.Empty;
@@ -469,7 +471,7 @@ namespace ForbiddenRitesSuite.Bot
             if (cls.Contains("Currency", StringComparison.OrdinalIgnoreCase) && !name.Contains("Wisdom", StringComparison.OrdinalIgnoreCase))
                 return true;
 
-            // In Endgame, always keep up to 2 best runnable Waystones and up to 4 identified distinct-type Precursor Tablets in backpack, stashing all others!
+            // In Endgame, keep 1 best runnable Waystone and up to 4 identified distinct-type Precursor Tablets in backpack until MapDeviceTask slots/stashes extras
             bool endgameUnlocked = SafeIsHideoutOrEndgameUnlocked();
             if (endgameUnlocked)
             {
@@ -501,7 +503,7 @@ namespace ForbiddenRitesSuite.Bot
                             .ThenByDescending(WaystoneManager.GetWaystoneTier)
                             .ThenByDescending(w => (int)w.Rarity)
                             .ThenBy(w => w.LocalId)
-                            .Take(2)
+                            .Take(1)
                             .ToList();
                         if (keepWaystones.Any(k => IsSameInventoryItem(k, item)))
                             return false;
@@ -644,6 +646,8 @@ namespace ForbiddenRitesSuite.Bot
         {
             if (item == null || !item.IsValid || !ForbiddenRitesSettings.Instance.AutoVendorOverlimitWaystonesAndTablets)
                 return false;
+            if (Poe2MarketAndMerchantEngine.IsSurplusTabletForAnge(item))
+                return false;
             if (ForbiddenRitesSettings.Instance.DrainTier1WaystonesFirst &&
                 WaystoneManager.IsWaystone(item) &&
                 WaystoneManager.GetWaystoneTier(item) == 1)
@@ -780,6 +784,8 @@ namespace ForbiddenRitesSuite.Bot
         public static bool ShouldVendorItem(Item item)
         {
             if (item == null || !item.IsValid) return false;
+            if (Poe2MarketAndMerchantEngine.IsSurplusTabletForAnge(item))
+                return false;
             if (item.Rarity == Rarity.Unique)
                 return false;
             if (_dumpCleanupVendorSignatures.Contains(GetDumpCleanupSig(item)))

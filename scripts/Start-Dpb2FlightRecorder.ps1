@@ -10,7 +10,11 @@ param(
     [int]$IntervalSeconds = 2,
     [int]$DurationSeconds = 1800,
     [string]$OutputPath = (Join-Path (Split-Path -Parent $PSScriptRoot) "captures\live_flight_recorder.jsonl"),
-    [int]$SummarizeLastSeconds = 0
+    [int]$SummarizeLastSeconds = 0,
+    [string]$HealthUrl = "http://localhost:5100/health",
+    [string]$BridgeBaseUrl = "http://127.0.0.1:17889",
+    [string]$SlotName = "",
+    [string]$LogDir = ""
 )
 
 $ErrorActionPreference = "Continue"
@@ -152,17 +156,21 @@ function Invoke-JsonGet {
     }
 }
 
-Write-Host "[FlightRecorder] Starting -> $OutputPath (interval=${IntervalSeconds}s, duration=${DurationSeconds}s)"
+Write-Host "[FlightRecorder] Starting ($SlotName) -> $OutputPath (health=$HealthUrl, bridge=$BridgeBaseUrl, interval=${IntervalSeconds}s, duration=${DurationSeconds}s)"
 
 while ((Get-Date).ToUniversalTime() -lt $endUtc) {
     $nowUtc = (Get-Date).ToUniversalTime().ToString("o")
-    $health = Invoke-JsonGet "http://localhost:5100/health"
+    $health = Invoke-JsonGet $HealthUrl
     $sup    = Invoke-JsonGet "http://localhost:5150/api/status"
-    $sess   = Invoke-JsonGet "http://127.0.0.1:17889/api/session-stats"
-    $radar  = Invoke-JsonGet "http://127.0.0.1:17889/radar/live"
+    $sess   = Invoke-JsonGet "$BridgeBaseUrl/api/session-stats"
+    $radar  = Invoke-JsonGet "$BridgeBaseUrl/radar/live"
 
     $logPath = $null
-    if ($null -ne $sup -and $sup.activeLogFile) {
+    if ($LogDir -and (Test-Path -LiteralPath $LogDir)) {
+        $latestLog = Get-ChildItem -LiteralPath $LogDir -Filter "*.txt" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($latestLog) { $logPath = $latestLog.FullName }
+    }
+    if (-not $logPath -and $null -ne $sup -and $sup.activeLogFile) {
         $logPath = [string]$sup.activeLogFile
     }
 
@@ -225,6 +233,7 @@ while ((Get-Date).ToUniversalTime() -lt $endUtc) {
 
     $rec = [ordered]@{
         ts            = $nowUtc
+        slot          = $SlotName
         inGame        = if ($health) { [bool]$health.InGame } else { $null }
         bot           = if ($health) { [bool]$health.BotRunning } else { $null }
         hook          = if ($health) { [bool]$health.ProcessHookEnabled } else { $null }

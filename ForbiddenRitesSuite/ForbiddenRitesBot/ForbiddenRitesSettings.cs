@@ -100,8 +100,8 @@ namespace ForbiddenRitesSuite.Bot
         private bool _autoVaalLowTierEssences = false;
 
         // Autonomous Whisper Trade Seller Settings
-        private TradeSellerMode _tradeSellerMode = TradeSellerMode.DryRunLogOnly;
-        private int _tradeSellerMinValueEx = 20;
+        private TradeSellerMode _tradeSellerMode = TradeSellerMode.DryRunStageVerify;
+        private int _tradeSellerMinValueEx = 100;
         private int _tradeSellerBuyerTimeoutSeconds = 35;
         private bool _tradeSellerNaturalReplies = true;
 
@@ -355,7 +355,7 @@ namespace ForbiddenRitesSuite.Bot
         private int _merchantTabIndex = 0;
         private int _uniqueUndercutPercent = 5;
         private int _minGoldReserveFloor = 30000;
-        private int _maxSingleItemExaltPercent = 35;
+        private int _maxSingleItemExaltPercent = 25;
         private int _maxSingleItemExaltHardCap = 25;
         private bool _autoPickupHighlightedInSellerHideout = true;
         private bool _enableAutonomousTrade2HttpBuyer = false;
@@ -367,6 +367,9 @@ namespace ForbiddenRitesSuite.Bot
         private int _repriceMarkdownPercent = 25;
         private int _listInChaosThreshold = 2;
         private int _listInDivineThreshold = 10;
+        private bool _listMidTierInChaos = false;
+        private bool _enableBulkSurplusLiquidation = true;
+        private bool _enableExaltTreasuryPreservation = true;
         private int _maxWaystoneStockPerTier = 3;
         private int _maxTabletStockPerType = 40;
         private bool _autoVendorOverlimitWaystonesAndTablets = true;
@@ -411,7 +414,7 @@ namespace ForbiddenRitesSuite.Bot
             set { if (_minGoldReserveFloor != value) { _minGoldReserveFloor = Math.Clamp(value, 0, 5000000); NotifyPropertyChanged(() => MinGoldReserveFloor); } }
         }
 
-        [DefaultValue(35)]
+        [DefaultValue(25)]
         public int MaxSingleItemExaltPercent
         {
             get => _maxSingleItemExaltPercent;
@@ -479,6 +482,30 @@ namespace ForbiddenRitesSuite.Bot
         {
             get => _listInDivineThreshold;
             set { if (_listInDivineThreshold != value) { _listInDivineThreshold = Math.Max(1, value); NotifyPropertyChanged(() => ListInDivineThreshold); } }
+        }
+
+        [DefaultValue(false)]
+        [Description("When true, Ange MerchantUI prices mid-tier items (>= ListInChaosThreshold Chaos and < 1 Divine) in Chaos Orbs instead of Exalted Orbs.")]
+        public bool ListMidTierInChaos
+        {
+            get => _listMidTierInChaos;
+            set { if (_listMidTierInChaos != value) { _listMidTierInChaos = value; NotifyPropertyChanged(() => ListMidTierInChaos); } }
+        }
+
+        [DefaultValue(true)]
+        [Description("When true, liquidates surplus Essences, Emotions, Catalysts, Runes, and over-cap Tablets (>40) in Hideout while preserving stock reserves.")]
+        public bool EnableBulkSurplusLiquidation
+        {
+            get => _enableBulkSurplusLiquidation;
+            set { if (_enableBulkSurplusLiquidation != value) { _enableBulkSurplusLiquidation = value; NotifyPropertyChanged(() => EnableBulkSurplusLiquidation); } }
+        }
+
+        [DefaultValue(true)]
+        [Description("When true, automatically rotates surplus Exalted Orbs (>250 Ex working reserve) into Divine Orbs via Faustus CurrencyExchangeUi.")]
+        public bool EnableExaltTreasuryPreservation
+        {
+            get => _enableExaltTreasuryPreservation;
+            set { if (_enableExaltTreasuryPreservation != value) { _enableExaltTreasuryPreservation = value; NotifyPropertyChanged(() => EnableExaltTreasuryPreservation); } }
         }
 
         [DefaultValue(3)]
@@ -809,7 +836,7 @@ namespace ForbiddenRitesSuite.Bot
             set { if (_farmDuplicateBossKeys != value) { _farmDuplicateBossKeys = value; NotifyPropertyChanged(() => FarmDuplicateBossKeys); } }
         }
 
-        [DefaultValue(TradeSellerMode.DryRunLogOnly)]
+        [DefaultValue(TradeSellerMode.DryRunStageVerify)]
         public TradeSellerMode TradeSellerMode
         {
             get => _tradeSellerMode;
@@ -823,7 +850,7 @@ namespace ForbiddenRitesSuite.Bot
             }
         }
 
-        [DefaultValue(20)]
+        [DefaultValue(100)]
         public int TradeSellerMinValueEx
         {
             get => _tradeSellerMinValueEx;
@@ -1268,6 +1295,9 @@ namespace ForbiddenRitesSuite.Bot
             CheckJsonBool(nameof(EnableCombat), out _);
             CheckJsonBool(nameof(EnableLooting), out _);
             CheckJsonBool(nameof(EnableAutonomousTrade2HttpBuyer), out _);
+            CheckJsonBool(nameof(ListMidTierInChaos), out _);
+            CheckJsonBool(nameof(EnableBulkSurplusLiquidation), out _);
+            CheckJsonBool(nameof(EnableExaltTreasuryPreservation), out _);
 
             CheckJsonNonEmptyString(nameof(ActiveTrade2League));
             CheckJsonNonEmptyString(nameof(ActiveBuildProfileName));

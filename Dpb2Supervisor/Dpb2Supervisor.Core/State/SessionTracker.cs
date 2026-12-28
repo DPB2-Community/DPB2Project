@@ -107,13 +107,14 @@ public sealed class SessionTracker
             if (snapshot == null || !snapshot.InGame)
                 return;
 
+            bool isLoading = snapshot.IsAreaLoadingStateActive || snapshot.IsLoadingStateActive;
             bool isMinimalFallback = snapshot.Gold == 0 &&
                                      snapshot.Experience == 0 &&
                                      string.Equals(snapshot.Position, "None", StringComparison.OrdinalIgnoreCase);
 
             if (!_hasBaseline)
             {
-                if (isMinimalFallback)
+                if (isMinimalFallback || isLoading)
                     return;
 
                 _hasBaseline = true;
@@ -129,7 +130,7 @@ public sealed class SessionTracker
                 return;
             }
 
-            if (!isMinimalFallback)
+            if (!isMinimalFallback && !isLoading)
             {
                 if (snapshot.Experience > _lastExperience && _lastExperience > 0)
                 {
@@ -140,12 +141,20 @@ public sealed class SessionTracker
                 _experiencePercent = snapshot.ExperiencePercent;
                 _experienceLeftThisLevel = snapshot.ExperienceLeftThisLevel;
 
-                if (snapshot.Gold > _lastGold)
+                // Only track gold deltas while InGame, not loading, and Gold > 0 so transient loading-screen Gold=0 reads never inflate GoldGained.
+                if (snapshot.Gold > 0)
                 {
-                    _goldGained += snapshot.Gold - _lastGold;
+                    if (snapshot.Gold > _lastGold && _lastGold > 0)
+                    {
+                        _goldGained += snapshot.Gold - _lastGold;
+                    }
+                    else if (_lastGold == 0)
+                    {
+                        _lastGold = snapshot.Gold;
+                    }
+                    _lastGold = snapshot.Gold;
+                    _currentGold = snapshot.Gold;
                 }
-                _lastGold = snapshot.Gold;
-                _currentGold = snapshot.Gold;
 
                 if (!_wasDead && snapshot.IsDead)
                 {

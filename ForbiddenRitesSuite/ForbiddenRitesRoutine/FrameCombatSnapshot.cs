@@ -16,14 +16,27 @@ namespace ForbiddenRitesSuite.Routine
         public readonly string Name;
         public readonly string InternalName;
         public readonly int WeaponSet;
+        public readonly bool IsTotem;
+        public readonly double CastTimeMs;
+        public readonly int Cost;
+        public readonly bool IsManaCost;
 
         public SkillSlotSnapshot(int slot, bool canUse, string name, string internalName, int weaponSet)
+            : this(slot, canUse, name, internalName, weaponSet, false, 0.0, 0, false)
+        {
+        }
+
+        public SkillSlotSnapshot(int slot, bool canUse, string name, string internalName, int weaponSet, bool isTotem, double castTimeMs, int cost, bool isManaCost)
         {
             Slot = slot;
             CanUse = canUse;
             Name = name ?? string.Empty;
             InternalName = internalName ?? string.Empty;
             WeaponSet = weaponSet;
+            IsTotem = isTotem;
+            CastTimeMs = castTimeMs;
+            Cost = cost;
+            IsManaCost = isManaCost;
         }
     }
 
@@ -66,6 +79,21 @@ namespace ForbiddenRitesSuite.Routine
         private const long GeometryCacheTtlMs = 60;
         private const long HazardCacheTtlMs = 110;
         private const long SkillsFallbackCacheTtlMs = 500;
+        public const long MonsterAuraCacheTtlMs = 60;
+
+        private readonly struct MonsterAuraCacheEntry
+        {
+            public readonly string Blob;
+            public readonly long CapturedMs;
+            public readonly uint AreaHash;
+
+            public MonsterAuraCacheEntry(string blob, long capturedMs, uint areaHash)
+            {
+                Blob = blob;
+                CapturedMs = capturedMs;
+                AreaHash = areaHash;
+            }
+        }
 
         private static readonly Stopwatch Clock = Stopwatch.StartNew();
 
@@ -79,6 +107,9 @@ namespace ForbiddenRitesSuite.Routine
         public readonly List<GroundHazardPoint> GroundHazards = new List<GroundHazardPoint>(32);
         public readonly List<ClosedBlockageBounds> ClosedBlockages = new List<ClosedBlockageBounds>(16);
         public readonly List<SkillSlotSnapshot> SkillsFallback = new List<SkillSlotSnapshot>(24);
+        private readonly Dictionary<int, MonsterAuraCacheEntry> _monsterAuraBlobById = new Dictionary<int, MonsterAuraCacheEntry>(32);
+        private int _cachedFriendlyBoneMinions = -1;
+        private int _cachedFriendlyEffigies = -1;
 
         public void Invalidate()
         {
@@ -90,6 +121,9 @@ namespace ForbiddenRitesSuite.Routine
             GroundHazards.Clear();
             ClosedBlockages.Clear();
             SkillsFallback.Clear();
+            _monsterAuraBlobById.Clear();
+            _cachedFriendlyBoneMinions = -1;
+            _cachedFriendlyEffigies = -1;
             Array.Clear(Slots, 0, Slots.Length);
         }
 
@@ -100,6 +134,81 @@ namespace ForbiddenRitesSuite.Routine
                 Invalidate();
                 _areaHash = areaHash;
             }
+            _monsterAuraBlobById.Clear();
+            _cachedFriendlyBoneMinions = -1;
+            _cachedFriendlyEffigies = -1;
+        }
+
+        public bool TryGetCachedFriendlyBoneMinions(out int count)
+        {
+            count = _cachedFriendlyBoneMinions;
+            return count >= 0;
+        }
+
+        public void SetCachedFriendlyBoneMinions(int count) => _cachedFriendlyBoneMinions = count;
+
+        public bool TryGetCachedFriendlyEffigies(out int count)
+        {
+            count = _cachedFriendlyEffigies;
+            return count >= 0;
+        }
+
+        public void SetCachedFriendlyEffigies(int count) => _cachedFriendlyEffigies = count;
+
+        public string ResolveMonsterAuraBlobCached(
+            int monsterId,
+            uint currentAreaHash,
+            long nowMs,
+            Func<string> readAuras,
+            long ttlMs = MonsterAuraCacheTtlMs)
+        {
+            if (monsterId != 0 &&
+                currentAreaHash != 0 &&
+                _monsterAuraBlobById.TryGetValue(monsterId, out var cached) &&
+                cached.AreaHash == currentAreaHash &&
+                (nowMs - cached.CapturedMs) >= 0 &&
+                (nowMs - cached.CapturedMs) < ttlMs)
+            {
+                return cached.Blob;
+            }
+
+            string blob = readAuras != null ? (readAuras() ?? string.Empty) : string.Empty;
+            if (monsterId != 0 && currentAreaHash != 0)
+                _monsterAuraBlobById[monsterId] = new MonsterAuraCacheEntry(blob, nowMs, currentAreaHash);
+            return blob;
+        }
+
+        public string GetOrReadMonsterAuraBlob(Monster m)
+        {
+            if (m == null)
+                return string.Empty;
+
+            uint curHash = 0;
+            try { curHash = LokiPoe.LocalData.AreaHash; } catch { }
+            int id = 0;
+            try { id = m.Id; } catch { }
+
+            return ResolveMonsterAuraBlobCached(id, curHash, Clock.ElapsedMilliseconds, () =>
+            {
+                string blob = string.Empty;
+                try
+                {
+                    var auras = m.Auras;
+                    if (auras != null && auras.Count > 0)
+                    {
+                        var sb = new System.Text.StringBuilder(128);
+                        foreach (var au in auras)
+                        {
+                            if (au == null) continue;
+                            if (!string.IsNullOrEmpty(au.InternalName)) { sb.Append(au.InternalName).Append('\n'); }
+                            if (!string.IsNullOrEmpty(au.Name)) { sb.Append(au.Name).Append('\n'); }
+                        }
+                        blob = sb.ToString();
+                    }
+                }
+                catch { }
+                return blob;
+            });
         }
 
         public void EnsureSlotsFresh()
@@ -121,7 +230,27 @@ namespace ForbiddenRitesSuite.Routine
                     }
                     int ws = 1;
                     try { ws = s.WeaponSet; } catch { }
-                    Slots[slot] = new SkillSlotSnapshot(slot, true, s.Name, s.InternalName, ws);
+                    bool isTotem = false;
+                    try
+                    {
+                        isTotem = s.IsTotem ||
+                            (s.Name ?? string.Empty).Contains("Dark Effigy", StringComparison.OrdinalIgnoreCase) ||
+                            (s.Name ?? string.Empty).Contains("Totem", StringComparison.OrdinalIgnoreCase) ||
+                            (s.InternalName ?? string.Empty).Contains("DarkEffigy", StringComparison.OrdinalIgnoreCase) ||
+                            (s.InternalName ?? string.Empty).Contains("GenericDeployTotem", StringComparison.OrdinalIgnoreCase);
+                    }
+                    catch { }
+                    double castMs = 0;
+                    try { castMs = s.CastTime.TotalMilliseconds; } catch { }
+                    int cost = 0;
+                    bool isManaCost = false;
+                    try
+                    {
+                        cost = s.Cost;
+                        isManaCost = cost > 0 && s.CostType.ToString().Equals("Mana", StringComparison.OrdinalIgnoreCase);
+                    }
+                    catch { }
+                    Slots[slot] = new SkillSlotSnapshot(slot, true, s.Name, s.InternalName, ws, isTotem, castMs, cost, isManaCost);
                 }
                 catch (InvalidDataException)
                 {

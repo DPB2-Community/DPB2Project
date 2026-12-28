@@ -6,6 +6,7 @@ using System.Windows.Threading;
 using ForbiddenRitesMarketApp.Models;
 using ForbiddenRitesMarketApp.Services;
 using Microsoft.Web.WebView2.Core;
+using Newtonsoft.Json.Linq;
 
 namespace ForbiddenRitesMarketApp
 {
@@ -24,14 +25,21 @@ namespace ForbiddenRitesMarketApp
         private readonly ObservableCollection<FlipOrder> _flipDeals = new();
         private readonly ObservableCollection<StagedUpgradeAlert> _stagedAlerts = new();
         private readonly Queue<DateTime> _autoFlipTimestamps = new();
+        private readonly Queue<DateTime> _autoArbitrageTimestamps = new();
+        private readonly Dictionary<string, DateTime> _queuedArbitragePairTimestamps = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _queuedFlipItemIds = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _queuedUpgradeItemIds = new(StringComparer.OrdinalIgnoreCase);
+
+        private static readonly System.Net.Http.HttpClient SessionStatsHttp = new() { Timeout = TimeSpan.FromMilliseconds(800) };
 
         private LiveCharacterSnapshot _snapshot;
         private bool _isSearching;
         private bool _isPollingBridge;
         private bool _initializedFromSnapshot;
         private bool _webViewInitStarted;
+        private DateTime _lastSessionStatsFetchUtc = DateTime.MinValue;
+        private string _cachedTopPlanSummary = string.Empty;
+        private double? _cachedAngeEarningsCollectedEx;
 
         public MainWindow()
         {
@@ -164,7 +172,10 @@ namespace ForbiddenRitesMarketApp
                 string profileText = string.IsNullOrWhiteSpace(snap.ActiveBuildProfile) ? "Default Witch" : $"{snap.ActiveBuildProfile} [{snap.ActiveBuildStage}]";
                 string uniquesText = snap.TargetUniques != null && snap.TargetUniques.Count > 0 ? $" | Target Uniques: {string.Join(", ", snap.TargetUniques)}" : "";
                 var ct = snap.CraftingTelemetry ?? new AutoCraftingTelemetrySnapshot();
-                string craftText = $" | AutoCraft: {ct.CraftsAttempted} crafts ({ct.SelfUpgradesCrafted} upg, {ct.ProfitStopHitsListed} profit-stops, ~{ct.EstimatedCraftedValueEx:0.#} Ex val / {ct.CurrencySpentEx:0.#} Ex spent, Plans={ct.ActiveCraftPlansCount})";
+                if (_bridge.IsHttpConnected && (DateTime.UtcNow - _lastSessionStatsFetchUtc).TotalSeconds >= 15)
+                    await RefreshSessionStatsTelemetryAsync();
+
+                string craftText = $" | AutoCraft: {ct.CraftsAttempted} crafts ({ct.SelfUpgradesCrafted} upg, {ct.ProfitStopHitsListed} profit-stops, ~{ct.EstimatedCraftedValueEx:0.#} Ex val / {ct.CurrencySpentEx:0.#} Ex spent, Plans={ct.ActiveCraftPlansCount}){_cachedTopPlanSummary}";
                 TxtBuildProfile.Text = $"Build Profile: {profileText} | Gold Reserve Floor: {snap.EffectiveGoldReserveFloor:N0}{uniquesText}{craftText}";
 
                 if (!_initializedFromSnapshot)
@@ -756,6 +767,7 @@ namespace ForbiddenRitesMarketApp
             {
                 MinMarginPct = double.TryParse(TxtFlipMinMargin.Text, out double m) ? Math.Max(0, m) : 30.0,
                 MinProfitEx = double.TryParse(TxtFlipMinProfit.Text, out double p) ? Math.Max(0, p) : 2.0,
+                MinItemFlipProfitEx = double.TryParse(TxtFlipMinItemProfit.Text, out double ip) ? Math.Max(0, ip) : 15.0,
                 MaxBankrollPct = double.TryParse(TxtFlipMaxBankPct.Text, out double b) ? Math.Clamp(b, 1, 100) : 25.0,
                 MaxGoldPerExalt = double.TryParse(TxtFlipMaxGoldPerEx.Text, out double g) ? Math.Max(100, g) : 5000.0,
                 GoldReserveFloor = int.TryParse(TxtFlipGoldFloor.Text, out int f) ? Math.Max(0, f) : 30000
@@ -818,13 +830,52 @@ namespace ForbiddenRitesMarketApp
                 var topFlip = flips.FirstOrDefault(f => f.PassesGuardrails);
                 if (topFlip != null)
                     NotifyProfitAlert($"[FLIP ALERT] {topFlip.ItemName}: +{topFlip.EstimatedNetProfitEx:0.##} Ex ({topFlip.ProfitMarginPct:0.#}% margin)");
-                else if (arbs.FirstOrDefault(a => a.SpreadPct >= 30.0 && a.NetProfitEx >= 2.0) is { } topArb)
+                else if (arbs.FirstOrDefault(a => a.SpreadPct >= cfg.MinMarginPct && a.NetProfitEx >= cfg.MinProfitEx) is { } topArb)
                     NotifyProfitAlert($"[FAUSTUS ARB] {topArb.PairDisplay}: {topArb.SpreadPct:0.#}% spread (+{topArb.NetProfitEx:0.##} Ex)");
 
                 if (ChkFullAutoFlip.IsChecked == true)
                 {
                     foreach (var deal in flips.Where(f => f.PassesGuardrails && f.HasHideoutToken))
-                        await TryAutoQueueFlipAsync(deal);
+                        await TryAutoQueueFlipAsync(deal, cfg);
+
+                    var existingArbs = await _bridge.GetArbitrageOrdersAsync();
+                    int pendingArbCount = existingArbs.Count(a =>
+                        string.Equals(a.Status, "Pending", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(a.Status, "Executing", StringComparison.OrdinalIgnoreCase));
+                    int activeExchangeCount = (_snapshot?.ActiveExchangeOrderCount ?? 0) + pendingArbCount;
+                    bool hasTreasuryPending = existingArbs.Any(a =>
+                        (string.Equals(a.Status, "Pending", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(a.Status, "Executing", StringComparison.OrdinalIgnoreCase)) &&
+                        (string.Equals(a.OrderKind, "TreasuryRotation", StringComparison.OrdinalIgnoreCase) ||
+                         (a.StatusMessage ?? string.Empty).Contains("[TREASURY]", StringComparison.OrdinalIgnoreCase)));
+
+                    bool treasuryQueuedThisPass = false;
+                    foreach (var arb in arbs
+                        .Where(a => FlipScannerService.IsQueueableFaustusArbitrageOrder(a, cfg, _snapshot, out _))
+                        .OrderByDescending(a => (string.Equals(a.OrderKind, "TreasuryRotation", StringComparison.OrdinalIgnoreCase) ||
+                                                (a.StatusMessage ?? string.Empty).Contains("[TREASURY]", StringComparison.OrdinalIgnoreCase)) ? 0 : 1)
+                        .ThenByDescending(a => a.ProfitPer1kGold))
+                    {
+                        if (activeExchangeCount >= 8)
+                            break;
+
+                        bool isTreasury = string.Equals(arb.OrderKind, "TreasuryRotation", StringComparison.OrdinalIgnoreCase) ||
+                                          (arb.StatusMessage ?? string.Empty).Contains("[TREASURY]", StringComparison.OrdinalIgnoreCase);
+                        if (isTreasury)
+                        {
+                            if (treasuryQueuedThisPass || hasTreasuryPending)
+                                continue;
+                            if (await TryAutoQueueArbitrageAsync(arb, cfg))
+                            {
+                                treasuryQueuedThisPass = true;
+                                activeExchangeCount++;
+                            }
+                            continue;
+                        }
+
+                        if (await TryAutoQueueArbitrageAsync(arb, cfg))
+                            activeExchangeCount++;
+                    }
                 }
             }
             catch (Exception ex)
@@ -894,7 +945,7 @@ namespace ForbiddenRitesMarketApp
                     NotifyProfitAlert($"[LIVE SNIPE] {deal.ItemName}: +{deal.EstimatedNetProfitEx:0.##} Ex ({deal.ProfitMarginPct:0.#}% margin)");
 
                 if (ChkFullAutoFlip.IsChecked == true && deal.PassesGuardrails && deal.HasHideoutToken)
-                    await TryAutoQueueFlipAsync(deal);
+                    await TryAutoQueueFlipAsync(deal, cfg);
             }
         }
 
@@ -909,8 +960,12 @@ namespace ForbiddenRitesMarketApp
             try { System.Media.SystemSounds.Exclamation.Play(); } catch { }
         }
 
-        private async Task TryAutoQueueFlipAsync(FlipOrder deal)
+        private async Task TryAutoQueueFlipAsync(FlipOrder deal, FlipGuardrailConfig cfg = null)
         {
+            cfg ??= ReadFlipGuardrails();
+            if (deal == null || !deal.PassesGuardrails || deal.EstimatedNetProfitEx < Math.Max(0.0, cfg.MinItemFlipProfitEx))
+                return;
+
             if (string.IsNullOrWhiteSpace(deal.Listing.Id) || _queuedFlipItemIds.Contains(deal.Listing.Id))
                 return;
 
@@ -980,7 +1035,7 @@ namespace ForbiddenRitesMarketApp
                 GoldFee = deal.GoldFee,
                 IsFlipOrder = true,
                 TargetRelistPriceEx = deal.TargetRelistPriceEx,
-                MinProfitEx = cfg.MinProfitEx
+                MinProfitEx = cfg.MinItemFlipProfitEx
             };
 
             var (ok, msg) = await _bridge.QueueBuyOrderAsync(order);
@@ -993,12 +1048,61 @@ namespace ForbiddenRitesMarketApp
             }
         }
 
+        private async Task<bool> TryAutoQueueArbitrageAsync(ArbitrageOrder arb, FlipGuardrailConfig cfg)
+        {
+            if (!FlipScannerService.IsQueueableFaustusArbitrageOrder(arb, cfg, _snapshot, out _))
+                return false;
+
+            var now = DateTime.UtcNow;
+            bool isTreasury = string.Equals(arb.OrderKind, "TreasuryRotation", StringComparison.OrdinalIgnoreCase) ||
+                              (arb.StatusMessage ?? string.Empty).Contains("[TREASURY]", StringComparison.OrdinalIgnoreCase);
+            if (isTreasury)
+            {
+                var treasuryCutoff = now.AddMinutes(-60);
+                if (_queuedArbitragePairTimestamps.TryGetValue("[TREASURY]" + arb.PairDisplay, out DateTime lastTreasury) && lastTreasury >= treasuryCutoff)
+                    return false;
+
+                var (okT, msgT) = await _bridge.QueueArbitrageOrderAsync(arb);
+                if (okT)
+                {
+                    _queuedArbitragePairTimestamps["[TREASURY]" + arb.PairDisplay] = now;
+                    SetLog($"[AUTO-TREASURY] {msgT}");
+                    await RefreshLedgerAsync();
+                    return true;
+                }
+                return false;
+            }
+
+            var cutoff = now.AddMinutes(-15);
+            while (_autoArbitrageTimestamps.Count > 0 && _autoArbitrageTimestamps.Peek() < cutoff)
+                _autoArbitrageTimestamps.Dequeue();
+
+            if (_autoArbitrageTimestamps.Count >= 2)
+                return false;
+
+            string pairKey = arb.PairDisplay;
+            if (_queuedArbitragePairTimestamps.TryGetValue(pairKey, out DateTime lastQueued) && lastQueued >= cutoff)
+                return false;
+
+            var (ok, msg) = await _bridge.QueueArbitrageOrderAsync(arb);
+            if (ok)
+            {
+                _autoArbitrageTimestamps.Enqueue(now);
+                _queuedArbitragePairTimestamps[pairKey] = now;
+                SetLog($"[AUTO-FAUSTUS] {msg}");
+                await RefreshLedgerAsync();
+                return true;
+            }
+            return false;
+        }
+
         private async void BtnQueueArbitrage_Click(object sender, RoutedEventArgs e)
         {
             try
             {
                 if ((sender as FrameworkElement)?.Tag is ArbitrageOrder arb)
                 {
+                    var cfg = ReadFlipGuardrails();
                     string status = arb.StatusMessage ?? string.Empty;
                     if (status.Contains("[CRAFT]", StringComparison.OrdinalIgnoreCase) ||
                         status.Contains("Reforge:", StringComparison.OrdinalIgnoreCase) ||
@@ -1006,6 +1110,12 @@ namespace ForbiddenRitesMarketApp
                         status.Contains("Rune Extraction", StringComparison.OrdinalIgnoreCase))
                     {
                         SetLog($"[ARBITRAGE] Refused to queue non-Faustus crafting/extraction opportunity: {status}");
+                        return;
+                    }
+
+                    if (!FlipScannerService.IsQueueableFaustusArbitrageOrder(arb, cfg, _snapshot, out string rejectReason))
+                    {
+                        SetLog($"[ARBITRAGE] Blocked by guardrails ({arb.PairDisplay}): {rejectReason}");
                         return;
                     }
 
@@ -1027,13 +1137,58 @@ namespace ForbiddenRitesMarketApp
             catch (Exception ex) { SetLog($"Refresh ledger error: {ex.Message}"); }
         }
 
+        private async Task RefreshSessionStatsTelemetryAsync()
+        {
+            _lastSessionStatsFetchUtc = DateTime.UtcNow;
+            try
+            {
+                string json = await SessionStatsHttp.GetStringAsync("http://127.0.0.1:17889/api/session-stats");
+                var root = JObject.Parse(json);
+
+                double? angeEx = root.Value<double?>("angeEarningsCollectedEx")
+                              ?? (root["marketLearner"] as JObject)?.Value<double?>("angeEarningsCollectedEx");
+                if (angeEx.HasValue)
+                    _cachedAngeEarningsCollectedEx = angeEx.Value;
+
+                if (root["craftingTelemetry"]?["perPlanStats"] is JObject perPlanObj && perPlanObj.Count > 0)
+                {
+                    string bestSummary = string.Empty;
+                    double bestScore = -1.0;
+                    foreach (var prop in perPlanObj.Properties())
+                    {
+                        if (prop.Value is not JObject entry) continue;
+                        int attempts = entry.Value<int?>("Attempts") ?? entry.Value<int?>("attempts") ?? 0;
+                        int hits = entry.Value<int?>("ProfitStopHits") ?? entry.Value<int?>("profitStopHits") ?? 0;
+                        double roi = entry.Value<double?>("RoiPct") ?? entry.Value<double?>("roiPct") ?? 0.0;
+                        double rankScore = (hits * 1000.0) + roi + (attempts * 0.1);
+                        if (attempts > 0 && rankScore > bestScore)
+                        {
+                            bestScore = rankScore;
+                            bestSummary = $" | TopPlan: {prop.Name} ({hits}/{attempts} hits, {roi:0.#}% ROI)";
+                        }
+                    }
+                    _cachedTopPlanSummary = bestSummary;
+                }
+            }
+            catch
+            {
+                // Best-effort optional telemetry enrichment
+            }
+        }
+
         private async Task RefreshLedgerAsync()
         {
             var entries = await _bridge.GetProfitLedgerAsync();
             GridProfitLedger.ItemsSource = entries;
             double totalProfit = entries.Sum(e => e.NetProfitEx);
+            double ledgerAngeEx = entries
+                .Where(e => string.Equals(e.Kind, "AngeEarnings", StringComparison.OrdinalIgnoreCase))
+                .Sum(e => e.NetProfitEx);
+            double angeEx = _cachedAngeEarningsCollectedEx.HasValue
+                ? Math.Max(ledgerAngeEx, _cachedAngeEarningsCollectedEx.Value)
+                : ledgerAngeEx;
             long totalGold = entries.Sum(e => (long)e.GoldSpent);
-            TxtLedgerSummary.Text = $"Total Net Profit: {totalProfit:0.##} Ex | Total Gold Spent: {totalGold:N0} | Entries: {entries.Count}";
+            TxtLedgerSummary.Text = $"Total Net Profit: {totalProfit:0.##} Ex | Ange Earnings: {angeEx:0.##} Ex | Total Gold Spent: {totalGold:N0} | Entries: {entries.Count}";
         }
     }
 }

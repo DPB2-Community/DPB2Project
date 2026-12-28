@@ -137,7 +137,7 @@ namespace ForbiddenRitesSuite.Routine
             }
         }
 
-        private static bool PassesMomCiManaFloor(int slot)
+        private static bool PassesMomCiManaFloor(int slot, in SkillSlotSnapshot snap)
         {
             try
             {
@@ -149,6 +149,8 @@ namespace ForbiddenRitesSuite.Routine
                     return true;
                 if (ForbiddenRitesRoutineSettings.Instance.TotemsIgnoreMomCiManaFloor)
                 {
+                    if (snap.CanUse)
+                        return snap.IsTotem;
                     Skill s = LokiPoe.InGameState.SkillBarHud.Slot(slot);
                     if (IsTotemSkill(s))
                         return true;
@@ -166,9 +168,19 @@ namespace ForbiddenRitesSuite.Routine
         private long _profGapMs;
         private long _profSkillMs;
 
+        private static readonly Stopwatch _totemCapCacheSw = new Stopwatch();
+        private static int _cachedTotemCap = 1;
+        private static int _cachedTotemCapSlot = -1;
 
         private static int GetDarkEffigyTotemCap(int slotDarkEffigy)
         {
+            if (_totemCapCacheSw.IsRunning &&
+                _totemCapCacheSw.ElapsedMilliseconds < 15000 &&
+                _cachedTotemCapSlot == slotDarkEffigy)
+            {
+                return _cachedTotemCap;
+            }
+
             int cap = 1;
             try
             {
@@ -195,6 +207,10 @@ namespace ForbiddenRitesSuite.Routine
                     if (baseVal > 0)
                         cap = Math.Max(cap, baseVal + Math.Max(0, addVal));
                 }
+
+                _cachedTotemCap = cap;
+                _cachedTotemCapSlot = slotDarkEffigy;
+                _totemCapCacheSw.Restart();
             }
             catch { }
             return cap;
@@ -264,12 +280,33 @@ namespace ForbiddenRitesSuite.Routine
             return set2SwapWaitMs > 55 ? Math.Min(set2SwapWaitMs - 55, 95) : 0;
         }
 
+        public static bool ShouldDelayWeaponSetReturnForActiveCast(
+            bool hasCurrentAction,
+            long elapsedSinceSet2CastMs,
+            long maxActionWaitMs = 900)
+        {
+            return hasCurrentAction && elapsedSinceSet2CastMs < maxActionWaitMs;
+        }
+
         private static bool CanUseSkillSlotWithManaCheck(int slot)
+        {
+            var snap = (slot >= 1 && slot <= 13) ? _frameSnapshot.Slots[slot] : default;
+            return CanUseSkillSlotWithManaCheck(slot, snap);
+        }
+
+        private static bool CanUseSkillSlotWithManaCheck(int slot, in SkillSlotSnapshot snap)
         {
             if (slot < 1 || slot > 13 || !IsInputSafe())
                 return false;
             try
             {
+                if (snap.CanUse)
+                {
+                    if (snap.IsManaCost && snap.Cost > 0 && LokiPoe.Me.Mana < snap.Cost)
+                        return false;
+                    return true;
+                }
+
                 Skill sk = LokiPoe.InGameState.SkillBarHud.Slot(slot);
                 if (sk == null || !sk.CanUse())
                     return false;
@@ -430,6 +467,15 @@ namespace ForbiddenRitesSuite.Routine
                     return false;
                 }
 
+                bool hasAction = false;
+                try { hasAction = LokiPoe.Me?.HasCurrentAction ?? false; } catch { }
+                long sinceSet2CastMs = _lastWeaponSet2CastSw.IsRunning ? _lastWeaponSet2CastSw.ElapsedMilliseconds : 1000L;
+                if (ShouldDelayWeaponSetReturnForActiveCast(hasAction, sinceSet2CastMs, 900))
+                {
+                    await Coroutine.Sleep(55);
+                    return true;
+                }
+
                 long nowWeaponMs = _weaponReturnSw.ElapsedMilliseconds;
                 if (nowWeaponMs - _lastWeaponReturnMs >= 1000)
                 {
@@ -438,7 +484,12 @@ namespace ForbiddenRitesSuite.Routine
                     Log.Debug("[ForbiddenRitesRoutine] Weapon Set 2 active without Set 2 cast; returning to Weapon Set 1 (Key X)...");
                     LokiPoe.ProcessHookManager.ClearAllKeyStates();
                     LokiPoe.Input.SimulateKeyEvent(Keys.X, true, false, false);
-                    await Coroutine.Sleep(75);
+                    for (int w = 0; w < 4; w++)
+                    {
+                        await Coroutine.Sleep(65);
+                        if (!IsInputSafe() || LokiPoe.InstanceInfo.WeaponSet == 1)
+                            break;
+                    }
                     return true;
                 }
             }
@@ -446,7 +497,7 @@ namespace ForbiddenRitesSuite.Routine
             return false;
         }
 
-        private static async Task TryHandlePostCastWeaponSet2ReturnAsync(double castTimeMs, int preCastWeaponSet)
+        private static async Task TryHandlePostCastWeaponSet2ReturnAsync(double castTimeMs, int preCastWeaponSet, int slotWeaponSet)
         {
             if (!ForbiddenRitesRoutineSettings.Instance.AutoReturnToWeaponSet1)
             {
@@ -459,10 +510,25 @@ namespace ForbiddenRitesSuite.Routine
                 if (!IsInputSafe())
                     return;
 
+                if (slotWeaponSet == 2)
+                {
+                    _pendingWeaponSet2Return = true;
+                    _lastWeaponSet2CastSw.Restart();
+                }
+
+                // Fast path: Weapon Set 1 cast from Weapon Set 1 with no pending Set 2 return needs zero WeaponSet IPC/sleep overhead.
+                if (slotWeaponSet != 2 && preCastWeaponSet == 1 && !_pendingWeaponSet2Return)
+                    return;
+
+                await Coroutine.Sleep(25);
+                if (!IsInputSafe())
+                    return;
+
                 int postCastWeaponSet = LokiPoe.InstanceInfo.WeaponSet;
                 if (postCastWeaponSet != 2)
                 {
-                    _pendingWeaponSet2Return = false;
+                    if (slotWeaponSet != 2)
+                        _pendingWeaponSet2Return = false;
                     return;
                 }
 
@@ -485,6 +551,14 @@ namespace ForbiddenRitesSuite.Routine
                 if (postCastDelayMs > 0)
                     await Coroutine.Sleep(postCastDelayMs);
 
+                // Do not press Keys.X while Sigil of Power (or another slow Set 2 cast) is still mid-animation;
+                // PoE2 drops the swap key during cast animations, leaving WeaponSet == 2 for the next tick.
+                bool stillCasting = false;
+                try { stillCasting = LokiPoe.Me?.HasCurrentAction ?? false; } catch { }
+                long sinceSet2CastMs = _lastWeaponSet2CastSw.IsRunning ? _lastWeaponSet2CastSw.ElapsedMilliseconds : 1000L;
+                if (ShouldDelayWeaponSetReturnForActiveCast(stillCasting, sinceSet2CastMs, 900))
+                    return;
+
                 nowWeaponMs = _weaponReturnSw.ElapsedMilliseconds;
                 if (IsInputSafe() && LokiPoe.InstanceInfo.WeaponSet == 2 && nowWeaponMs - _lastWeaponReturnMs >= 1000)
                 {
@@ -492,7 +566,12 @@ namespace ForbiddenRitesSuite.Routine
                     _pendingWeaponSet2Return = false;
                     Log.DebugFormat("[ForbiddenRitesRoutine] Active weapon set swapped 1->2 after skill cast (wait={0}ms). Returning to Weapon Set 1 (Key X)...", postCastDelayMs);
                     LokiPoe.Input.SimulateKeyEvent(Keys.X, true, false, false);
-                    await Coroutine.Sleep(45);
+                    for (int w = 0; w < 4; w++)
+                    {
+                        await Coroutine.Sleep(65);
+                        if (!IsInputSafe() || LokiPoe.InstanceInfo.WeaponSet == 1)
+                            break;
+                    }
                 }
             }
             catch { }
@@ -500,25 +579,32 @@ namespace ForbiddenRitesSuite.Routine
 
         private static async Task<bool> CastSkillAt(int slot, Vector2i targetPosition, bool inPlace)
         {
+            var snap = (slot >= 1 && slot <= 13) ? _frameSnapshot.Slots[slot] : default;
             if (!IsInputSafe())
                 return false;
-            if (!PassesMomCiManaFloor(slot))
+            if (!PassesMomCiManaFloor(slot, snap))
                 return false;
-            if (!CanUseSkillSlotWithManaCheck(slot))
+            if (!CanUseSkillSlotWithManaCheck(slot, snap))
                 return false;
 
-            double castTimeMs = 0;
+            double castTimeMs = snap.CanUse ? snap.CastTimeMs : 0;
+            int slotWeaponSet = snap.CanUse ? snap.WeaponSet : 1;
             int preCastWeaponSet = 1;
             try
             {
-                Skill castSkill = LokiPoe.InGameState.SkillBarHud.Slot(slot);
-                if (castSkill != null)
-                    castTimeMs = castSkill.CastTime.TotalMilliseconds;
+                if (!snap.CanUse)
+                {
+                    Skill castSkill = LokiPoe.InGameState.SkillBarHud.Slot(slot);
+                    if (castSkill != null)
+                    {
+                        castTimeMs = castSkill.CastTime.TotalMilliseconds;
+                        slotWeaponSet = castSkill.WeaponSet;
+                    }
+                }
                 preCastWeaponSet = LokiPoe.InstanceInfo.WeaponSet;
             }
             catch { }
 
-            LokiPoe.ProcessHookManager.ClearAllKeyStates();
             var useResult = LokiPoe.InGameState.SkillBarHud.UseAt(slot, inPlace, targetPosition);
             if (useResult != LokiPoe.InGameState.UseResult.None)
             {
@@ -528,8 +614,7 @@ namespace ForbiddenRitesSuite.Routine
                 return false;
             }
 
-            await Coroutine.Sleep(25);
-            await TryHandlePostCastWeaponSet2ReturnAsync(castTimeMs, preCastWeaponSet);
+            await TryHandlePostCastWeaponSet2ReturnAsync(castTimeMs, preCastWeaponSet, slotWeaponSet);
             return true;
         }
 
@@ -537,25 +622,32 @@ namespace ForbiddenRitesSuite.Routine
         {
             if (target == null || !target.IsValid)
                 return false;
+            var snap = (slot >= 1 && slot <= 13) ? _frameSnapshot.Slots[slot] : default;
             if (!IsInputSafe())
                 return false;
-            if (!PassesMomCiManaFloor(slot))
+            if (!PassesMomCiManaFloor(slot, snap))
                 return false;
-            if (!CanUseSkillSlotWithManaCheck(slot))
+            if (!CanUseSkillSlotWithManaCheck(slot, snap))
                 return false;
 
-            double castTimeMs = 0;
+            double castTimeMs = snap.CanUse ? snap.CastTimeMs : 0;
+            int slotWeaponSet = snap.CanUse ? snap.WeaponSet : 1;
             int preCastWeaponSet = 1;
             try
             {
-                Skill castSkill = LokiPoe.InGameState.SkillBarHud.Slot(slot);
-                if (castSkill != null)
-                    castTimeMs = castSkill.CastTime.TotalMilliseconds;
+                if (!snap.CanUse)
+                {
+                    Skill castSkill = LokiPoe.InGameState.SkillBarHud.Slot(slot);
+                    if (castSkill != null)
+                    {
+                        castTimeMs = castSkill.CastTime.TotalMilliseconds;
+                        slotWeaponSet = castSkill.WeaponSet;
+                    }
+                }
                 preCastWeaponSet = LokiPoe.InstanceInfo.WeaponSet;
             }
             catch { }
 
-            LokiPoe.ProcessHookManager.ClearAllKeyStates();
             var useResult = LokiPoe.InGameState.SkillBarHud.UseOn(slot, inPlace, target);
             if (useResult != LokiPoe.InGameState.UseResult.None)
             {
@@ -565,8 +657,7 @@ namespace ForbiddenRitesSuite.Routine
                 return false;
             }
 
-            await Coroutine.Sleep(25);
-            await TryHandlePostCastWeaponSet2ReturnAsync(castTimeMs, preCastWeaponSet);
+            await TryHandlePostCastWeaponSet2ReturnAsync(castTimeMs, preCastWeaponSet, slotWeaponSet);
             return true;
         }
 
@@ -574,9 +665,10 @@ namespace ForbiddenRitesSuite.Routine
         {
             if (target == null || !target.IsValid)
                 return false;
+            var snap = (slot >= 1 && slot <= 13) ? _frameSnapshot.Slots[slot] : default;
             if (!IsInputSafe())
                 return false;
-            if (!PassesMomCiManaFloor(slot))
+            if (!PassesMomCiManaFloor(slot, snap))
                 return false;
 
             Vector2i aimPos = target.Position;
@@ -602,11 +694,12 @@ namespace ForbiddenRitesSuite.Routine
         {
             if (target == null || !target.IsValid)
                 return false;
+            var snap = (slot >= 1 && slot <= 13) ? _frameSnapshot.Slots[slot] : default;
             if (!IsInputSafe())
                 return false;
-            if (!PassesMomCiManaFloor(slot))
+            if (!PassesMomCiManaFloor(slot, snap))
                 return false;
-            if (!CanUseSkillSlotWithManaCheck(slot))
+            if (!CanUseSkillSlotWithManaCheck(slot, snap))
                 return false;
 
             LokiPoe.ProcessHookManager.ClearAllKeyStates();

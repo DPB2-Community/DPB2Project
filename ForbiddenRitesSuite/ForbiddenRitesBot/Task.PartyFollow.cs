@@ -252,6 +252,36 @@ namespace ForbiddenRitesSuite.Bot
             return false;
         }
 
+        public static Vector2i SelectFollowDetourCorner(
+            Vector2i myPos,
+            IReadOnlyList<Vector2i> pathCorners,
+            Vector2i finalDest,
+            Func<Vector2i, bool> isBlockedOrBlacklisted = null)
+        {
+            if (pathCorners == null || pathCorners.Count == 0)
+                return Vector2i.Zero;
+
+            bool destFar = myPos.Distance(finalDest) > 75f;
+            Vector2i fallbackFar = Vector2i.Zero;
+            for (int i = pathCorners.Count - 1; i >= 0; i--)
+            {
+                Vector2i c = pathCorners[i];
+                if (c == Vector2i.Zero)
+                    continue;
+                float dSelf = myPos.Distance(c);
+                if (dSelf < 14f)
+                    continue;
+                if (destFar && c.Distance(finalDest) <= 16f)
+                    continue;
+                if (isBlockedOrBlacklisted != null && isBlockedOrBlacklisted(c))
+                    continue;
+                if (dSelf <= 65f)
+                    return c;
+                fallbackFar = c;
+            }
+            return fallbackFar;
+        }
+
         public static bool IsAct4BoatDisembarkTransition(
             string currentAreaId,
             string currentAreaName,
@@ -720,7 +750,8 @@ namespace ForbiddenRitesSuite.Bot
             float leaderHealthPct,
             bool nearCoopLiftOrPlatform,
             bool hasHostileNearLeader,
-            bool hasEngageableHostileNearSelf)
+            bool hasEngageableHostileNearSelf,
+            float followerHealthPct = 100f)
         {
             if (nearCoopLiftOrPlatform && !hasHostileNearLeader && !hasEngageableHostileNearSelf)
                 return 10;
@@ -730,6 +761,10 @@ namespace ForbiddenRitesSuite.Bot
 
             if (hasEngageableHostileNearSelf)
                 return Math.Max(baseFollowMax, 85);
+
+            // Never drag a low-HP follower (< 70%) into melee range of the leader's boss/pack while disengaging.
+            if (followerHealthPct > 0f && followerHealthPct < 70f)
+                return Math.Max(baseFollowMax, 38);
 
             if (hasHostileNearLeader)
                 return Math.Min(baseFollowMax, 24);
@@ -1029,19 +1064,23 @@ namespace ForbiddenRitesSuite.Bot
                     rareOrUniqueNearLeader,
                     nearCoopLift,
                     hasNearbyHostiles);
+                float followerHpPct = 100f;
+                try { followerHpPct = LokiPoe.Me?.HealthPercent ?? 100f; } catch { }
                 int followMax = ResolveBodyguardFollowLeash(
                     baseFollowMax,
                     leaderHpPct,
                     nearCoopLift,
                     hasHostileNearLeader,
-                    hasEngageableHostileNearSelf);
+                    hasEngageableHostileNearSelf,
+                    followerHpPct);
                 bool leaderHealthy = leaderHpPct >= 75f;
-                // Don't drag a squishy follower inside FollowDistance (e.g. 24f) into explosions when the leader is healthy.
-                if (!nearCoopLift && leaderHealthy && followMax < settings.FollowDistance && (hasHostileNearLeader || rareOrUniqueNearLeader))
+                bool followerDisengaging = followerHpPct > 0f && followerHpPct < 70f;
+                // Don't drag a squishy follower inside FollowDistance (e.g. 24f) into explosions when the leader is healthy or follower is low HP.
+                if (!nearCoopLift && (leaderHealthy || followerDisengaging) && followMax < settings.FollowDistance && (hasHostileNearLeader || rareOrUniqueNearLeader))
                     followMax = settings.FollowDistance;
                 bool liftTightSnap = nearCoopLift && !hasNearbyHostiles;
-                bool aggroCornerSnap = !leaderHealthy && hasHostileNearLeader && !hasEngageableHostileNearSelf && leaderHpPct > 0f;
-                bool dangerSnapActive = !liftTightSnap && !leaderHealthy && (aggroCornerSnap || baseFollowMax < Math.Max(settings.FollowDistance, settings.FollowMinDistance + 4));
+                bool aggroCornerSnap = !leaderHealthy && !followerDisengaging && hasHostileNearLeader && !hasEngageableHostileNearSelf && leaderHpPct > 0f;
+                bool dangerSnapActive = !liftTightSnap && !leaderHealthy && !followerDisengaging && (aggroCornerSnap || baseFollowMax < Math.Max(settings.FollowDistance, settings.FollowMinDistance + 4));
                 _lastLeaderHealthPct = leaderHpPct > 0f ? leaderHpPct : _lastLeaderHealthPct;
 
                 if (dangerSnapActive && (!_dangerSnapLogSw.IsRunning || _dangerSnapLogSw.ElapsedMilliseconds >= 4000))
@@ -1161,30 +1200,61 @@ namespace ForbiddenRitesSuite.Bot
                             return await NavigateToSubFloorTransitionAsync(subFloorTrans, leaderName, dist);
                         }
 
-                        // Mover returned false (e.g., leader's far tile is blacklisted after stalls in a winding zone).
-                        // Step toward an intermediate walkable point closer to the leader.
+                        // Mover returned false (e.g., leader's far tile is blacklisted across a river/cliff).
+                        // First query ExilePather A* path to follow walkable bridge/detour corners instead of straight-line interpolation!
                         var myPos = LokiPoe.Me.Position;
                         bool stepped = false;
-                        foreach (float frac in new[] { 0.35f, 0.2f, 0.55f })
+                        try
                         {
-                            var mid = new DreamPoeBot.Common.Vector2i(
-                                myPos.X + (int)((dest.X - myPos.X) * frac),
-                                myPos.Y + (int)((dest.Y - myPos.Y) * frac));
-                            var midWalk = DreamPoeBot.Loki.Bot.Pathfinding.ExilePather.IsWalkable(mid)
-                                ? mid
-                                : DreamPoeBot.Loki.Bot.Pathfinding.ExilePather.FastWalkablePositionFor(mid, 40, true);
-                            if (midWalk != DreamPoeBot.Common.Vector2i.Zero &&
-                                midWalk.Distance(myPos) > 12f &&
-                                PlayerMoverManager.Current.MoveTowards(midWalk))
+                            var bridgeTarget = DreamPoeBot.Loki.Bot.Pathfinding.ExilePather.IsWalkable(dest)
+                                ? dest
+                                : DreamPoeBot.Loki.Bot.Pathfinding.ExilePather.FastWalkablePositionFor(dest, 24, true);
+                            if (bridgeTarget != DreamPoeBot.Common.Vector2i.Zero)
                             {
-                                stepped = true;
-                                if (!_moveLogThrottleSw.IsRunning || _moveLogThrottleSw.ElapsedMilliseconds >= 4000)
+                                var astarCmd = DreamPoeBot.Loki.Bot.Pathfinding.ExilePather.FindPath(myPos, bridgeTarget, true);
+                                if (astarCmd.Success && astarCmd.Path != null && astarCmd.Path.Count > 1)
                                 {
-                                    _moveLogThrottleSw.Restart();
-                                    Log.InfoFormat("[PartyFollowTask] Direct path to '{0}' stalled (dist={1:F1}); stepping via intermediate {2}.",
-                                        leaderName, dist, midWalk);
+                                    var detourCorner = SelectFollowDetourCorner(myPos, astarCmd.Path, dest);
+                                    if (detourCorner != DreamPoeBot.Common.Vector2i.Zero &&
+                                        PlayerMoverManager.Current.MoveTowards(detourCorner))
+                                    {
+                                        stepped = true;
+                                        if (!_moveLogThrottleSw.IsRunning || _moveLogThrottleSw.ElapsedMilliseconds >= 4000)
+                                        {
+                                            _moveLogThrottleSw.Restart();
+                                            Log.InfoFormat("[PartyFollowTask] Direct path to '{0}' stalled (dist={1:F1}); following A* bridge detour corner {2} (pathNodes={3}).",
+                                                leaderName, dist, detourCorner, astarCmd.Path.Count);
+                                        }
+                                    }
                                 }
-                                break;
+                            }
+                        }
+                        catch { }
+
+                        if (!stepped)
+                        {
+                            foreach (float frac in new[] { 0.35f, 0.2f, 0.55f })
+                            {
+                                var mid = new DreamPoeBot.Common.Vector2i(
+                                    myPos.X + (int)((dest.X - myPos.X) * frac),
+                                    myPos.Y + (int)((dest.Y - myPos.Y) * frac));
+                                var midWalk = DreamPoeBot.Loki.Bot.Pathfinding.ExilePather.IsWalkable(mid)
+                                    ? mid
+                                    : DreamPoeBot.Loki.Bot.Pathfinding.ExilePather.FastWalkablePositionFor(mid, 40, true);
+                                if (midWalk != DreamPoeBot.Common.Vector2i.Zero &&
+                                    midWalk.Distance(myPos) > 12f &&
+                                    DreamPoeBot.Loki.Bot.Pathfinding.ExilePather.PathExistsBetween(myPos, midWalk) &&
+                                    PlayerMoverManager.Current.MoveTowards(midWalk))
+                                {
+                                    stepped = true;
+                                    if (!_moveLogThrottleSw.IsRunning || _moveLogThrottleSw.ElapsedMilliseconds >= 4000)
+                                    {
+                                        _moveLogThrottleSw.Restart();
+                                        Log.InfoFormat("[PartyFollowTask] Direct path to '{0}' stalled (dist={1:F1}); stepping via intermediate {2}.",
+                                            leaderName, dist, midWalk);
+                                    }
+                                    break;
+                                }
                             }
                         }
                         // Only attempt same-zone FastGoToZone rarely (25s cooldown) when far away with no stairs,

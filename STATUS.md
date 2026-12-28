@@ -38,3 +38,12 @@
 | **BuildProfiles Coverage** | All 8 archetype profiles (`Mercenary`, `Monk`, `Ranger`, `Sorceress`, `Warrior`, `Witch` ED/Minion) are included with `CombatStyle` metadata; live endgame tuning for martial builds continues. | Testing & PRs tuning martial/bow/crossbow/quarterstaff rotations & weights. |
 | **Non-Caster / Melee Combat Routines** | `ForbiddenRitesRoutine` is tuned primarily for Witch/Sorceress caster/minion builds. | Testing & PRs for martial/bow/crossbow/quarterstaff rotations. |
 | **Optional `evidence/` Data Files** | `poe2-unique-renderart-catalog.json` and `poe2-stat-scales.json` are excluded from git; `ForbiddenRitesBot` falls back gracefully, or users can supply them in `Plugins\ForbiddenRitesBot\`. | Clean, reproducible generator script for public `RenderArt` / `stat_value_handlers` tables. |
+
+---
+
+## 🎯 Ultimate Goals / Long-Term Roadmap
+
+- **Host-Grade Juiced T16 Party / Leech Carrying** *(working target)*: Build the duo (`MainMapper` Lich + `Squirechair`) up to comfortably host fast, ultra-juiced `T15–T16` maps where other players ask to join the team.
+  1. **Zero-Stall Duo Baseline:** Reliably blast **6-mod `T15`s + full Tablets** in **`<3–4 min` per map** with `0` deaths, `0` UI/pathing stalls, and fast tick latency (`Logic()` / `hazScan` tuned so dense Breach/Delirium packs stay smooth).
+  2. **Gear, Level & Bankroll Milestone:** Farm **`5–10+ Div`** privately as a duo, push both characters to **`Lv 93–95+`** with completed Atlas trees, replace starter slots, and sustain bulk **juiced `T16` Item Rarity / Pack Size** maps.
+  3. **Safe Hosting Etiquette & OpSec:** Use the synced filter stack (`LECHER MASTER.filter` / `HOVER.filter` / `Shared_Lich_Squire_Meta_1_0.filter`) and **host manually (or with trusted friends only)** when inviting outside players into juiced runs — keep automation strictly for private duo farming.

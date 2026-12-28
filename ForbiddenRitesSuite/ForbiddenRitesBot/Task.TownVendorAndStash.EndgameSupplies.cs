@@ -339,6 +339,26 @@ namespace ForbiddenRitesSuite.Bot
                    waystoneTier <= 10;
         }
 
+        public const int DesiredBackpackRunnableWaystoneCount = 1;
+
+        public static int ComputeMapsTabWaystoneWithdrawCount(
+            bool drainT1,
+            bool runHighestAfter,
+            int desiredCount,
+            int runnableT1,
+            int runnableWaystones,
+            int curBestBpTier,
+            int candidateTier)
+        {
+            if (runHighestAfter && curBestBpTier >= 14 && candidateTier < 14)
+                return 0;
+            if (drainT1)
+                return Math.Max(0, desiredCount - runnableT1);
+            if (runHighestAfter && runnableWaystones >= desiredCount)
+                return candidateTier > curBestBpTier ? 1 : 0;
+            return Math.Max(0, desiredCount - runnableWaystones);
+        }
+
         public static bool ShouldRetryHighestWaystoneReplenish(
             int runnableT14PlusCount,
             int runnableHighestTierCount,
@@ -351,7 +371,7 @@ namespace ForbiddenRitesSuite.Bot
             if (!runHighestAfter || drainT1 || retryPass >= maxRetryPasses || highestStashTier < 14)
                 return false;
 
-            return runnableT14PlusCount == 0 || runnableHighestTierCount < 2;
+            return runnableT14PlusCount == 0 || runnableHighestTierCount < DesiredBackpackRunnableWaystoneCount;
         }
 
         private static bool ShouldReplenishEndgameSuppliesFromStash(IEnumerable<Item> bpItems)
@@ -372,7 +392,7 @@ namespace ForbiddenRitesSuite.Bot
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Count();
 
-            return !hasWisdom || runnableWaystones < 2 || distinctTablets < TabletManager.MaxBackpackDistinctTablets;
+            return !hasWisdom || runnableWaystones < DesiredBackpackRunnableWaystoneCount || distinctTablets < TabletManager.MaxBackpackDistinctTablets;
         }
 
         private async Task TryReplenishEndgameSuppliesFromStashAsync()
@@ -395,74 +415,71 @@ namespace ForbiddenRitesSuite.Bot
 
             var bpList = ReadBackpack();
             bool hasWisdom = WaystoneManager.HasWisdomScroll(bpList);
-            if (!hasWisdom)
+            var currTab = LokiPoe.InstanceInfo.StashTabs?
+                .FirstOrDefault(t => t != null && t.TabType == InventoryTabType.Currency && !string.IsNullOrEmpty(t.DisplayName));
+            if (!hasWisdom && currTab != null)
             {
-                var currTab = LokiPoe.InstanceInfo.StashTabs?
-                    .FirstOrDefault(t => t != null && t.TabType == InventoryTabType.Currency && !string.IsNullOrEmpty(t.DisplayName));
-                if (currTab != null)
+                if (!string.Equals(LokiPoe.InGameState.StashUi.StashTabInfo?.DisplayName, currTab.DisplayName, StringComparison.OrdinalIgnoreCase))
                 {
-                    if (!string.Equals(LokiPoe.InGameState.StashUi.StashTabInfo?.DisplayName, currTab.DisplayName, StringComparison.OrdinalIgnoreCase))
+                    LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(currTab.DisplayName);
+                    await Coroutine.Sleep(300);
+                }
+                try
+                {
+                    var wisdomCtrl = LokiPoe.InGameState.StashUi.CurrencyTab.GetByName("Scroll of Wisdom");
+                    if (wisdomCtrl != null && wisdomCtrl.HasCustomTabOverride && wisdomCtrl.CustomTabItem != null && wisdomCtrl.CustomTabItem.StackCount > 0)
                     {
-                        LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(currTab.DisplayName);
-                        await Coroutine.Sleep(300);
-                    }
-                    try
-                    {
-                        var wisdomCtrl = LokiPoe.InGameState.StashUi.CurrencyTab.GetByName("Scroll of Wisdom");
-                        if (wisdomCtrl != null && wisdomCtrl.HasCustomTabOverride && wisdomCtrl.CustomTabItem != null && wisdomCtrl.CustomTabItem.StackCount > 0)
-                        {
-                            Log.Info("[TownVendorAndStashTask] Withdrawing Scroll of Wisdom stack from Currency Stash Tab for Waystone/item identification...");
-                            wisdomCtrl.FastMove();
-                            await Coroutine.Sleep(250);
-                            hasWisdom = true;
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        Log.DebugFormat("[TownVendorAndStashTask] CurrencyTab Scroll of Wisdom withdraw note: {0}", ex.Message);
+                        Log.Info("[TownVendorAndStashTask] Withdrawing Scroll of Wisdom stack from Currency Stash Tab for Waystone/item identification...");
+                        wisdomCtrl.FastMove();
+                        await Coroutine.Sleep(250);
+                        hasWisdom = true;
                     }
                 }
-
-                // Ensure in-map crafting pouch (1 stack each of Strongbox/Essence/Waystone orbs) is stocked from CurrencyTab
-                if (AtlasProgressionService.IsEndgameUnlocked() &&
-                    LokiPoe.InGameState.StashUi.IsOpened &&
-                    currTab != null)
+                catch (Exception ex)
                 {
-                    var pouchSpecs = new (string Name, int MinStashReserve)[]
+                    Log.DebugFormat("[TownVendorAndStashTask] CurrencyTab Scroll of Wisdom withdraw note: {0}", ex.Message);
+                }
+            }
+
+            // Ensure in-map crafting pouch (1 stack each of Strongbox/Essence/Waystone orbs) is stocked from CurrencyTab
+            if (AtlasProgressionService.IsEndgameUnlocked() &&
+                LokiPoe.InGameState.StashUi.IsOpened &&
+                currTab != null)
+            {
+                var pouchSpecs = new (string Name, int MinStashReserve)[]
+                {
+                    ("Orb of Transmutation", 5),
+                    ("Orb of Augmentation", 5),
+                    ("Orb of Alchemy", 2),
+                    ("Regal Orb", 2),
+                    ("Exalted Orb", 10),
+                    ("Vaal Orb", 5),
+                };
+                var liveBp = ReadBackpack();
+                foreach (var spec in pouchSpecs)
+                {
+                    bool hasInBp = liveBp.Any(i => i != null && i.IsValid &&
+                        string.Equals(i.Name, spec.Name, StringComparison.OrdinalIgnoreCase) && i.StackCount > 0);
+                    if (hasInBp)
+                        continue;
+                    try
                     {
-                        ("Orb of Transmutation", 5),
-                        ("Orb of Augmentation", 5),
-                        ("Orb of Alchemy", 5),
-                        ("Regal Orb", 5),
-                        ("Exalted Orb", 10),
-                        ("Vaal Orb", 5),
-                    };
-                    var liveBp = ReadBackpack();
-                    foreach (var spec in pouchSpecs)
-                    {
-                        bool hasInBp = liveBp.Any(i => i != null && i.IsValid &&
-                            string.Equals(i.Name, spec.Name, StringComparison.OrdinalIgnoreCase) && i.StackCount > 0);
-                        if (hasInBp)
-                            continue;
-                        try
+                        if (!string.Equals(LokiPoe.InGameState.StashUi.TabControl?.CurrentTabName, currTab.DisplayName, StringComparison.OrdinalIgnoreCase))
                         {
-                            if (currTab != null && !string.Equals(LokiPoe.InGameState.StashUi.TabControl?.CurrentTabName, currTab.DisplayName, StringComparison.OrdinalIgnoreCase))
-                            {
-                                LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(currTab.DisplayName);
-                                await Coroutine.Sleep(300);
-                            }
-                            var cCtrl = LokiPoe.InGameState.StashUi.CurrencyTab.GetByName(spec.Name);
-                            if (cCtrl != null && cCtrl.HasCustomTabOverride && cCtrl.CustomTabItem != null &&
-                                cCtrl.CustomTabItem.StackCount > spec.MinStashReserve)
-                            {
-                                Log.InfoFormat("[TownVendorAndStashTask] Withdrawing '{0}' stack from CurrencyTab for in-map Strongbox/Essence/Waystone juicing (Stash={1})...",
-                                    spec.Name, cCtrl.CustomTabItem.StackCount);
-                                cCtrl.FastMove();
-                                await Coroutine.Sleep(250);
-                            }
+                            LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(currTab.DisplayName);
+                            await Coroutine.Sleep(300);
                         }
-                        catch { }
+                        var cCtrl = LokiPoe.InGameState.StashUi.CurrencyTab.GetByName(spec.Name);
+                        if (cCtrl != null && cCtrl.HasCustomTabOverride && cCtrl.CustomTabItem != null &&
+                            cCtrl.CustomTabItem.StackCount > spec.MinStashReserve)
+                        {
+                            Log.InfoFormat("[TownVendorAndStashTask] Withdrawing '{0}' stack from CurrencyTab for in-map Strongbox/Essence/Waystone juicing (Stash={1})...",
+                                spec.Name, cCtrl.CustomTabItem.StackCount);
+                            cCtrl.FastMove();
+                            await Coroutine.Sleep(250);
+                        }
                     }
+                    catch { }
                 }
             }
 
@@ -545,7 +562,7 @@ namespace ForbiddenRitesSuite.Bot
                     !WaystoneManager.HasLethalModifier(w) &&
                     WaystoneManager.GetWaystoneTier(w) == 1);
 
-                if (mapTab == null || !(drainT1 ? runnableT1 < 2 : (runHighestAfter || runnableWaystones < 2)))
+                if (mapTab == null || !(drainT1 ? runnableT1 < DesiredBackpackRunnableWaystoneCount : (runHighestAfter || runnableWaystones < DesiredBackpackRunnableWaystoneCount)))
                     return 0;
 
                 int withdrawnFromMapsTab = 0;
@@ -616,7 +633,7 @@ namespace ForbiddenRitesSuite.Bot
                                 .Max();
                         }
 
-                        if (runnableWaystones < 2 || bestBpTier < highestStashTier)
+                        if (runnableWaystones < DesiredBackpackRunnableWaystoneCount || bestBpTier < highestStashTier)
                         {
                             for (int t = highestCap; t >= 1; t--)
                                 tierOrder.Add(t);
@@ -635,9 +652,25 @@ namespace ForbiddenRitesSuite.Bot
                             if (!tierOrder.Contains(t)) tierOrder.Add(t);
                     }
 
+                    int curBestBpTier = bpList
+                        .Where(w => WaystoneManager.CanIdentifyOrUseInMapDevice(w, canIdInTown) && !WaystoneManager.HasLethalModifier(w))
+                        .Select(WaystoneManager.GetWaystoneTier)
+                        .DefaultIfEmpty(0)
+                        .Max();
+
                     foreach (int tier in tierOrder)
                     {
-                        int curNeeded = drainT1 ? (2 - runnableT1) : (runHighestAfter && runnableWaystones >= 2 ? 1 : (2 - runnableWaystones));
+                        // Never withdraw or craft low-tier (<14) fallback Waystones when a T14+ Waystone is already in backpack!
+                        if (runHighestAfter && curBestBpTier >= 14 && tier < 14)
+                            break;
+                        int curNeeded = ComputeMapsTabWaystoneWithdrawCount(
+                            drainT1,
+                            runHighestAfter,
+                            DesiredBackpackRunnableWaystoneCount,
+                            runnableT1,
+                            runnableWaystones,
+                            curBestBpTier,
+                            tier);
                         if (curNeeded <= 0 || !LokiPoe.InGameState.StashUi.IsOpened)
                             break;
 
@@ -695,6 +728,7 @@ namespace ForbiddenRitesSuite.Bot
                             pageCtrl.FastMove(ws.LocalId);
                             await Coroutine.Sleep(220);
                             runnableWaystones++;
+                            curBestBpTier = Math.Max(curBestBpTier, tier);
                             withdrawnFromMapsTab++;
                             if (tier == 1) runnableT1++;
                             if (!ws.IsIdentified && !hasWisdom)
@@ -715,7 +749,7 @@ namespace ForbiddenRitesSuite.Bot
                     {
                         var candidateReforgeTiers = new List<int>();
                         // Only pull lower-tier waystones for 3-to-1 reforge when we don't already have >=2 runnable waystones in backpack.
-                        if (runnableWaystones == 0 || (!hasAtTarget && runnableWaystones < 2 && maxTargetTier >= 2))
+                        if (runnableWaystones == 0 || (!hasAtTarget && runnableWaystones < DesiredBackpackRunnableWaystoneCount && maxTargetTier >= 2))
                         {
                             if (maxTargetTier >= 2 && !candidateReforgeTiers.Contains(Math.Min(14, maxTargetTier - 1)))
                                 candidateReforgeTiers.Add(Math.Min(14, maxTargetTier - 1));
@@ -1018,7 +1052,8 @@ namespace ForbiddenRitesSuite.Bot
                             return false;
                         bool alreadyHeld = bpList.Any(i => i != null && i.IsValid &&
                             string.Equals(i.Name, c.KeyName, StringComparison.OrdinalIgnoreCase));
-                        return ShouldWithdrawBossKey(c.KeyName, c.QuestActive, farmDupes, alreadyHeld);
+                        bool hubBackedOff = EndgameHubUnlockTask.IsHubBackedOffForBossKey(c.KeyName);
+                        return ShouldWithdrawBossKey(c.KeyName, c.QuestActive, farmDupes, alreadyHeld, hubBackedOff);
                     });
 
                     if (anyBossKeyNeeded)
@@ -1035,7 +1070,8 @@ namespace ForbiddenRitesSuite.Bot
                                 continue;
                             bool alreadyHeld = bpList.Any(i => i != null && i.IsValid &&
                                 string.Equals(i.Name, keyName, StringComparison.OrdinalIgnoreCase));
-                            if (!ShouldWithdrawBossKey(keyName, questActive, farmDupes, alreadyHeld))
+                            bool hubBackedOff = EndgameHubUnlockTask.IsHubBackedOffForBossKey(keyName);
+                            if (!ShouldWithdrawBossKey(keyName, questActive, farmDupes, alreadyHeld, hubBackedOff))
                                 continue;
 
                             var keyCtrl = LokiPoe.InGameState.StashUi.FragmentTab.GetByName(keyName);
@@ -1077,7 +1113,7 @@ namespace ForbiddenRitesSuite.Bot
             runnableWaystones = CountRunnableWaystones(bpList);
             heldTabletTypes = GetBackpackTabletTypes(bpList);
 
-            bool needFallbackScan = runnableWaystones < 2 || !hasWisdom || heldTabletTypes.Count < TabletManager.MaxBackpackDistinctTablets;
+            bool needFallbackScan = runnableWaystones < DesiredBackpackRunnableWaystoneCount || !hasWisdom || heldTabletTypes.Count < TabletManager.MaxBackpackDistinctTablets;
             bool needTabletFallbackCheck = heldTabletTypes.Count == 0 && !_normalQuadTabsCheckedForTabletsSinceDeposit;
             bool fallbackCooldownReady = !_fallbackSupplyScanCooldownSw.IsRunning ||
                                          _fallbackSupplyScanCooldownSw.Elapsed.TotalMinutes >= 10.0;
@@ -1099,7 +1135,7 @@ namespace ForbiddenRitesSuite.Bot
                 {
                     foreach (var tab in normalOrQuadTabs)
                     {
-                        if (runnableWaystones >= 2 && hasWisdom && heldTabletTypes.Count >= TabletManager.MaxBackpackDistinctTablets)
+                        if (runnableWaystones >= DesiredBackpackRunnableWaystoneCount && hasWisdom && heldTabletTypes.Count >= TabletManager.MaxBackpackDistinctTablets)
                             break;
 
                 if (!string.Equals(LokiPoe.InGameState.StashUi.StashTabInfo?.DisplayName, tab.DisplayName, StringComparison.OrdinalIgnoreCase))
@@ -1132,7 +1168,7 @@ namespace ForbiddenRitesSuite.Bot
                     }
                 }
 
-                if (runnableWaystones < 2)
+                if (runnableWaystones < DesiredBackpackRunnableWaystoneCount)
                 {
                     var pullWs = tabItems
                         .Where(w => WaystoneManager.CanIdentifyOrUseInMapDevice(w, canIdInTown) &&
@@ -1145,7 +1181,7 @@ namespace ForbiddenRitesSuite.Bot
                         .ThenByDescending(WaystoneManager.GetWaystoneTier)
                         .ThenByDescending(w => WaystoneManager.CanUseDirectlyInMapDevice(w) ? 1 : 0)
                         .ThenByDescending(w => (int)w.Rarity)
-                        .Take(2 - runnableWaystones)
+                        .Take(DesiredBackpackRunnableWaystoneCount - runnableWaystones)
                         .ToList();
 
                     foreach (var ws in pullWs)
@@ -1160,13 +1196,13 @@ namespace ForbiddenRitesSuite.Bot
                 _hoodedIdAttemptsThisVisit = 0;
                     }
 
-                    // If still 0 runnable Waystones (or missing target-tier Waystone while >=2), top up backpack to 3x non-corrupted same-tier (<=14) Waystones for 3-to-1 reforge
+                    // If still 0 runnable Waystones (or missing target-tier Waystone while >=1), top up backpack to 3x non-corrupted same-tier (<=14) Waystones for 3-to-1 reforge
                     bpList = ReadBackpack();
                     bool hasAtTargetInTabLoop = bpList.Any(w =>
                         WaystoneManager.CanIdentifyOrUseInMapDevice(w, canIdInTown) &&
                         !WaystoneManager.HasLethalModifier(w) &&
                         WaystoneManager.GetWaystoneTier(w) == maxTargetTier);
-                    if (runnableWaystones == 0 || (!hasAtTargetInTabLoop && runnableWaystones < 2 && maxTargetTier >= 2))
+                    if (runnableWaystones == 0 || (!hasAtTargetInTabLoop && runnableWaystones < DesiredBackpackRunnableWaystoneCount && maxTargetTier >= 2))
                     {
                         int desiredReforgeTier = maxTargetTier >= 2 ? Math.Min(14, maxTargetTier - 1) : 1;
                         var candidateGroups = tabItems
@@ -1292,6 +1328,15 @@ namespace ForbiddenRitesSuite.Bot
             }
         }
 
+        public static (int AlchReserve, int RegalReserve, int ExaltReserve) GetStashWaystoneCraftReserves(int tier)
+        {
+            if (tier >= 14)
+                return (0, 0, 10);
+            if (tier >= 6)
+                return (2, 1, 25);
+            return (5, 5, 60);
+        }
+
         private static async Task CraftBackpackWaystonesAndTabletsAtStashAsync()
         {
             if (!LokiPoe.IsInGame || !LokiPoe.InGameState.StashUi.IsOpened || !LokiPoe.InGameState.InventoryUi.IsOpened)
@@ -1360,29 +1405,60 @@ namespace ForbiddenRitesSuite.Bot
 
             int GetCurrencyCount(string currencyName)
             {
+                int total = 0;
                 try
                 {
                     var ctrl = LokiPoe.InGameState.StashUi.CurrencyTab.GetByName(currencyName);
                     if (ctrl != null && ctrl.HasCustomTabOverride && ctrl.CustomTabItem != null)
-                        return ctrl.CustomTabItem.StackCount;
+                        total += ctrl.CustomTabItem.StackCount;
                 }
                 catch { }
-                return 0;
+                try
+                {
+                    mainCtrl = LokiPoe.InGameState.InventoryUi.InventoryControl_Main ?? mainCtrl;
+                    total += mainCtrl?.Inventory?.Items?
+                        .Where(i => i != null && i.IsValid && string.Equals(i.Name, currencyName, StringComparison.OrdinalIgnoreCase))
+                        .Sum(i => Math.Max(0, i.StackCount)) ?? 0;
+                }
+                catch { }
+                return total;
             }
 
             async Task<bool> TryApplyCurrencyFromTabAsync(string currencyName, int minReserve, int targetLocalId)
             {
-                if (!LokiPoe.InGameState.StashUi.IsOpened ||
-                    LokiPoe.InGameState.StashUi.StashTabInfo?.TabType != InventoryTabType.Currency)
-                    return false;
-                var currencyCtrl = LokiPoe.InGameState.StashUi.CurrencyTab.GetByName(currencyName);
-                if (currencyCtrl == null || !currencyCtrl.HasCustomTabOverride ||
-                    currencyCtrl.CustomTabItem == null || currencyCtrl.CustomTabItem.StackCount <= minReserve)
+                if (LokiPoe.InGameState.StashUi.IsOpened &&
+                    LokiPoe.InGameState.StashUi.StashTabInfo?.TabType == InventoryTabType.Currency)
+                {
+                    var currencyCtrl = LokiPoe.InGameState.StashUi.CurrencyTab.GetByName(currencyName);
+                    if (currencyCtrl != null && currencyCtrl.HasCustomTabOverride &&
+                        currencyCtrl.CustomTabItem != null && currencyCtrl.CustomTabItem.StackCount > minReserve)
+                    {
+                        await ClearCursorAsync();
+                        currencyCtrl.UseItem();
+                        await Coroutine.Sleep(150);
+                        mainCtrl = LokiPoe.InGameState.InventoryUi.InventoryControl_Main ?? mainCtrl;
+                        mainCtrl?.ApplyCursorTo(targetLocalId);
+                        await Coroutine.Sleep(240);
+                        await ClearCursorAsync();
+                        return true;
+                    }
+                }
+
+                // Fallback: use matching currency stack already held in player's backpack (e.g. when CurrencyTab is empty/at reserve)
+                mainCtrl = LokiPoe.InGameState.InventoryUi.InventoryControl_Main ?? mainCtrl;
+                int bpTotal = mainCtrl?.Inventory?.Items?
+                    .Where(i => i != null && i.IsValid && string.Equals(i.Name, currencyName, StringComparison.OrdinalIgnoreCase))
+                    .Sum(i => Math.Max(0, i.StackCount)) ?? 0;
+                var bpOrb = bpTotal > minReserve
+                    ? mainCtrl?.Inventory?.Items?.FirstOrDefault(i => i != null && i.IsValid &&
+                        string.Equals(i.Name, currencyName, StringComparison.OrdinalIgnoreCase) && i.StackCount > 0)
+                    : null;
+                if (bpOrb == null)
                     return false;
 
                 await ClearCursorAsync();
-                currencyCtrl.UseItem();
-                await Coroutine.Sleep(150);
+                mainCtrl.UseItem(bpOrb.LocalId);
+                await Coroutine.Sleep(140);
                 mainCtrl = LokiPoe.InGameState.InventoryUi.InventoryControl_Main ?? mainCtrl;
                 mainCtrl?.ApplyCursorTo(targetLocalId);
                 await Coroutine.Sleep(240);
@@ -1392,7 +1468,7 @@ namespace ForbiddenRitesSuite.Bot
 
             Item FindByPos(Vector2i pos) => mainCtrl?.Inventory?.FindItemByPos(pos);
 
-            // Roll Waystones from CurrencyTab
+            // Roll Waystones from CurrencyTab (with backpack orb fallback)
             foreach (var pos in wsTargets)
             {
                 var ws = FindByPos(pos);
@@ -1400,9 +1476,10 @@ namespace ForbiddenRitesSuite.Bot
                     continue;
 
                 int tier = WaystoneManager.GetWaystoneTier(ws);
+                var (alchReserve, regalReserve, exaltReserve) = GetStashWaystoneCraftReserves(tier);
                 if (ws.Rarity == Rarity.Normal)
                 {
-                    bool rolledAlch = tier >= 4 && await TryApplyCurrencyFromTabAsync("Orb of Alchemy", 5, ws.LocalId);
+                    bool rolledAlch = tier >= 4 && await TryApplyCurrencyFromTabAsync("Orb of Alchemy", alchReserve, ws.LocalId);
                     if (rolledAlch)
                     {
                         Log.InfoFormat("[TownVendorAndStashTask] Upgraded T{0} Waystone at {1} with Stash CurrencyTab Orb of Alchemy.", tier, pos);
@@ -1429,7 +1506,7 @@ namespace ForbiddenRitesSuite.Bot
 
                     if (tier >= 4 && ws.Rarity == Rarity.Magic && !WaystoneManager.HasLethalModifier(ws))
                     {
-                        if (await TryApplyCurrencyFromTabAsync("Regal Orb", 5, ws.LocalId))
+                        if (await TryApplyCurrencyFromTabAsync("Regal Orb", regalReserve, ws.LocalId))
                             Log.InfoFormat("[TownVendorAndStashTask] Regaled T{0} Waystone at {1} to Rare from Stash CurrencyTab.", tier, pos);
                         ws = FindByPos(pos);
                     }
@@ -1439,9 +1516,9 @@ namespace ForbiddenRitesSuite.Bot
                 {
                     int maxSlams = tier >= 14 ? 3 : 2;
                     int slams = 0;
-                    while (slams < maxSlams && (ws.Affixes?.Count() ?? 0) < 6 && GetCurrencyCount("Exalted Orb") > 60)
+                    while (slams < maxSlams && (ws.Affixes?.Count() ?? 0) < 6 && GetCurrencyCount("Exalted Orb") > exaltReserve)
                     {
-                        if (!await TryApplyCurrencyFromTabAsync("Exalted Orb", 60, ws.LocalId))
+                        if (!await TryApplyCurrencyFromTabAsync("Exalted Orb", exaltReserve, ws.LocalId))
                             break;
                         slams++;
                         Log.InfoFormat("[TownVendorAndStashTask] Exalted T{0} Rare Waystone at {1} (slam #{2}) from Stash CurrencyTab.", tier, pos, slams);
@@ -1742,9 +1819,12 @@ namespace ForbiddenRitesSuite.Bot
             string keyName,
             bool hasActiveQuestForKey,
             bool farmDuplicateBossKeys,
-            bool alreadyInBackpack)
+            bool alreadyInBackpack,
+            bool hubBackedOff = false)
         {
             if (string.IsNullOrWhiteSpace(keyName) || alreadyInBackpack)
+                return false;
+            if (hubBackedOff && !farmDuplicateBossKeys)
                 return false;
             return hasActiveQuestForKey || farmDuplicateBossKeys;
         }

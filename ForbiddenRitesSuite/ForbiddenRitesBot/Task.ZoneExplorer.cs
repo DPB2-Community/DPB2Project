@@ -406,6 +406,12 @@ namespace ForbiddenRitesSuite.Bot
         private Vector2i _activeMinimapPoiPos = Vector2i.Zero;
         private float _activeMinimapPoiBestDist = float.MaxValue;
         private readonly Stopwatch _activeMinimapPoiSw = new Stopwatch();
+        private readonly Stopwatch _activeMinimapPoiLastTickSw = new Stopwatch();
+        public const long MinimapPoiPreemptionResetGapMs = 1500;
+        public static bool ShouldResetMinimapPoiStallForPreemption(bool lastTickWasRunning, long tickGapMs) =>
+            lastTickWasRunning && tickGapMs > MinimapPoiPreemptionResetGapMs;
+
+        public static bool ShouldRunSubIslandExitSweep(bool isMapArea) => !isMapArea;
         private readonly Dictionary<string, int> _minimapPoiDiscoveryOrder = new Dictionary<string, int>();
         private int _minimapPoiDiscoverySeq;
 
@@ -2032,6 +2038,7 @@ namespace ForbiddenRitesSuite.Bot
                                     _activeMinimapPoiPos = Vector2i.Zero;
                                     _activeMinimapPoiBestDist = float.MaxValue;
                                     _activeMinimapPoiSw.Reset();
+                                    _activeMinimapPoiLastTickSw.Reset();
                                 }
 
                                 var matchingLandmark = _zoneLandmarks.FirstOrDefault(l =>
@@ -4292,7 +4299,11 @@ namespace ForbiddenRitesSuite.Bot
                         if (poiWalk != Vector2i.Zero && PlayerMoverManager.Current != null)
                         {
                             float curPoiDist = myPos.Distance(poiWalk);
-                            if (_activeMinimapPoiPos == Vector2i.Zero || _activeMinimapPoiPos.Distance(poiWalk) > 140f)
+                            bool preemptedWhileAway = ShouldResetMinimapPoiStallForPreemption(
+                                _activeMinimapPoiLastTickSw.IsRunning,
+                                _activeMinimapPoiLastTickSw.ElapsedMilliseconds);
+                            _activeMinimapPoiLastTickSw.Restart();
+                            if (_activeMinimapPoiPos == Vector2i.Zero || _activeMinimapPoiPos.Distance(poiWalk) > 140f || preemptedWhileAway)
                             {
                                 _activeMinimapPoiPos = poiWalk;
                                 _activeMinimapPoiBestDist = curPoiDist;
@@ -4312,6 +4323,7 @@ namespace ForbiddenRitesSuite.Bot
                                 _activeMinimapPoiPos = Vector2i.Zero;
                                 _activeMinimapPoiBestDist = float.MaxValue;
                                 _activeMinimapPoiSw.Reset();
+                                _activeMinimapPoiLastTickSw.Reset();
                                 await Coroutine.Sleep(40);
                                 return true;
                             }
@@ -4866,6 +4878,8 @@ namespace ForbiddenRitesSuite.Bot
             {
                 Vector2i retStart = ExilePather.IsWalkable(myPos) ? myPos : ExilePather.FastWalkablePositionFor(myPos, 25, true);
                 if (retStart == Vector2i.Zero) retStart = myPos;
+                if (ShouldRunSubIslandExitSweep(LokiPoe.CurrentWorldArea?.IsMap == true))
+                {
                 string localReturnZoneId = LokiPoe.CurrentWorldArea?.Id ?? string.Empty;
                 string curZoneName = LokiPoe.CurrentWorldArea?.Name ?? string.Empty;
                 bool nearSecretRoomIcon = string.Equals(localReturnZoneId, "G3_14", StringComparison.OrdinalIgnoreCase) &&
@@ -5144,6 +5158,7 @@ namespace ForbiddenRitesSuite.Bot
                         await Coroutine.Sleep(50);
                         return true;
                     }
+                }
                 }
 
                 // 3c. Closed DoorAuto / TriggerableBlockage opener (e.g. The Black Chambers G3_17):

@@ -687,6 +687,11 @@ namespace ForbiddenRitesSuite.Tests
                 baseFollowMax: 80, leaderHealthPct: 100f, nearCoopLiftOrPlatform: false,
                 hasHostileNearLeader: true, hasEngageableHostileNearSelf: false));
 
+            // Bonus regression: squishy follower (<70% HP, e.g. 55% HP vs Acheron) is NEVER dragged inward to 24f while disengaging
+            Assert.Equal(38, PartyFollowTask.ResolveBodyguardFollowLeash(
+                baseFollowMax: 38, leaderHealthPct: 67f, nearCoopLiftOrPlatform: false,
+                hasHostileNearLeader: true, hasEngageableHostileNearSelf: false, followerHealthPct: 55f));
+
             // Carry has live targets in range/LoS: widen to >=85f so PartyFollowTask never interrupts casts/dodges
             Assert.Equal(85, PartyFollowTask.ResolveBodyguardFollowLeash(
                 baseFollowMax: 38, leaderHealthPct: 100f, nearCoopLiftOrPlatform: false,

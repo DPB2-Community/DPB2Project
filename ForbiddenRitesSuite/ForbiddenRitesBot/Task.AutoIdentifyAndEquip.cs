@@ -39,6 +39,9 @@ namespace ForbiddenRitesSuite.Bot
     {
         private static readonly ILog Log = Logger.GetLoggerInstanceForType();
         private readonly Stopwatch _runSw = Stopwatch.StartNew();
+        private static readonly Stopwatch _inMapAtomicDropThrottleSw = Stopwatch.StartNew();
+        private static uint _inMapAtomicDropLastHash;
+        private static int _inMapAtomicDropLastUsedCells = -1;
         private static readonly HashSet<int> _failedEquipItemIds = new HashSet<int>();
         internal static bool HasFailedEquipAttempt(int localId) => _failedEquipItemIds.Contains(localId);
         private static readonly HashSet<string> _failedCharmNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -374,8 +377,8 @@ namespace ForbiddenRitesSuite.Bot
 
             return new CharmSlotPlan { ShouldEquip = false, Reason = "All unlocked charm slots hold equal or better charms." };
         }
-        private readonly HashSet<int> _failedIdentifyItemIds = new HashSet<int>();
-        private readonly HashSet<int> _failedFieldDropItemIds = new HashSet<int>();
+        private static readonly HashSet<int> _failedIdentifyItemIds = new HashSet<int>();
+        private static readonly HashSet<int> _failedFieldDropItemIds = new HashSet<int>();
         private readonly HashSet<string> _craftedBeltItemKeys = new HashSet<string>(StringComparer.Ordinal);
         private readonly Stopwatch _fieldInventoryCooldownSw = Stopwatch.StartNew();
         private readonly Stopwatch _fieldBatchThrottleSw = Stopwatch.StartNew();
@@ -394,6 +397,8 @@ namespace ForbiddenRitesSuite.Bot
             _failedIdentifyItemIds.Clear();
             _failedFieldDropItemIds.Clear();
             _craftedBeltItemKeys.Clear();
+            _inMapAtomicDropLastHash = 0;
+            _inMapAtomicDropLastUsedCells = -1;
         }
 
         public void Tick() { }
@@ -497,9 +502,10 @@ namespace ForbiddenRitesSuite.Bot
                     bool hasBatchIdWork = hasScroll && preCheckItems.Any(i =>
                         i != null && !i.IsIdentified && !i.IsCorrupted && !i.IsMirrored &&
                         IsWitchIdentifyCandidate(i) && !_failedIdentifyItemIds.Contains(i.LocalId));
-                    bool hasBatchDropWork = preCheckItems.Any(i =>
-                        i != null && i.IsValid && !_failedFieldDropItemIds.Contains(i.LocalId) &&
-                        Poe2LootTriageEngine.IsFieldDropTrashCandidate(i, pLvl, pGold, ForbiddenRitesSettings.Instance));
+                    bool hasBatchDropWork = ForbiddenRitesSettings.Instance.AutoDropTrashInZones &&
+                        preCheckItems.Any(i =>
+                            i != null && i.IsValid && !_failedFieldDropItemIds.Contains(i.LocalId) &&
+                            Poe2LootTriageEngine.IsFieldDropTrashCandidate(i, pLvl, pGold, ForbiddenRitesSettings.Instance));
 
                     batchFieldTriage = hasBatchIdWork || hasBatchDropWork;
                 }
@@ -1282,7 +1288,7 @@ namespace ForbiddenRitesSuite.Bot
 
             // 2b. Batched Field-Drop of trash when backpack >= 80% full & safe (NearbyHostiles == 0)
             // Frees space without extra town portals while preserving 6x unID Gold on off-attribute trash when Gold < reserve.
-            if (!acted && !isTown && !HasNearbyHostiles())
+            if (!acted && !isTown && ForbiddenRitesSettings.Instance.AutoDropTrashInZones && !HasNearbyHostiles())
             {
                 mainControl = LokiPoe.InGameState.InventoryUi.InventoryControl_Main;
                 var currentBpItems = mainControl?.Inventory?.Items;
@@ -1330,6 +1336,7 @@ namespace ForbiddenRitesSuite.Bot
                                 if (dropped)
                                 {
                                     droppedCount++;
+                                    LootAndInteractTask.MarkFieldDroppedItem(trashName, LokiPoe.Me.Position);
                                     LootAndInteractTask.MarkFieldDroppedTrash(trashName, LokiPoe.Me.Position);
                                     Log.InfoFormat("[AutoIdentifyAndEquipTask] Field-dropped trash '{0}' (LocalId={1}) to free backpack space.",
                                         trashName, trashId);
@@ -1454,6 +1461,223 @@ namespace ForbiddenRitesSuite.Bot
                 _failedFieldDropItemIds.Add(placedId);
             }
             return false;
+        }
+
+        public static bool ShouldIdentifyBulkyGearForMapDrop(Item item, int usedCells)
+        {
+            if (item == null || !item.IsValid || item.IsIdentified || item.IsCorrupted || item.IsMirrored)
+                return false;
+            if (IsIgnoredNonGear(item) ||
+                Poe2LootTriageEngine.IsStashUnidUnique(item) ||
+                Poe2LootTriageEngine.IsExoticOrChanceBase(item))
+                return false;
+            if (IsWitchIdentifyCandidate(item))
+                return true;
+            int cells = Math.Max(1, item.Size.X) * Math.Max(1, item.Size.Y);
+            return usedCells >= 42 && cells >= 4;
+        }
+
+        public static bool ShouldDropMapTrashItem(
+            Item item,
+            int playerLevel,
+            long playerGold,
+            ForbiddenRitesSettings settings)
+        {
+            if (item == null || !item.IsValid || item.Rarity == Rarity.Unique)
+                return false;
+            string itemName = item.FullName ?? item.Name ?? string.Empty;
+            string itemCls = item.Class ?? string.Empty;
+            if (Poe2LootTriageEngine.IsOmenItem(itemName, itemCls) ||
+                IsIgnoredNonGear(item) ||
+                Poe2LootTriageEngine.IsStashUnidUnique(item) ||
+                Poe2LootTriageEngine.IsExoticOrChanceBase(item))
+                return false;
+            // Strictly delegate to IsFieldDropTrashCandidate so EvaluateUpgradeWithConstraints
+            // self-upgrade protection is NEVER bypassed for >=4-cell identified gear.
+            return Poe2LootTriageEngine.IsFieldDropTrashCandidate(item, playerLevel, playerGold, settings);
+        }
+
+        /// <summary>
+        /// Atomic in-map ID-and-drop pass invoked before mid-map Town Portal decisions:
+        /// opens InventoryUi once, uses Scroll of Wisdom on gear candidates, drops non-valuable/non-upgrade junk,
+        /// marks dropped items so LootAndInteractTask never re-loots them, and always closes InventoryUi before returning.
+        /// </summary>
+        public static async Task<bool> RunAtomicInMapIdAndDropPassAsync()
+        {
+            var settings = ForbiddenRitesSettings.Instance;
+            if (settings == null || !settings.AutoDropTrashInZones)
+                return false;
+            if (!LokiPoe.IsInGame || LokiPoe.Me == null || LokiPoe.Me.IsDead || !LokiPoe.ProcessHookManager.IsEnabled)
+                return false;
+            var area = LokiPoe.CurrentWorldArea;
+            if (area == null || area.IsTown || area.IsHideoutArea || !area.IsMap)
+                return false;
+            if (HasNearbyHostiles())
+                return false;
+            if (LokiPoe.InGameState.NpcDialogUi.IsOpened ||
+                LokiPoe.InGameState.StashUi.IsOpened ||
+                LokiPoe.InGameState.AtlasUi.IsOpened ||
+                LokiPoe.InGameState.RitualFavorsUi.IsOpened ||
+                LokiPoe.InGameState.CheckPointUi.IsOpened)
+                return false;
+
+            var mainControl = LokiPoe.InGameState.InventoryUi.InventoryControl_Main;
+            var items = mainControl?.Inventory?.Items;
+            if (items == null || items.Count == 0)
+                return false;
+
+            uint currentHash = LokiPoe.LocalData.AreaHash;
+            int usedCells = Poe2LootTriageEngine.ComputeBackpackUsedCells(items);
+            if (usedCells < 42)
+                return false;
+            if (currentHash == _inMapAtomicDropLastHash &&
+                usedCells <= _inMapAtomicDropLastUsedCells &&
+                _inMapAtomicDropThrottleSw.IsRunning &&
+                _inMapAtomicDropThrottleSw.ElapsedMilliseconds < 5000)
+            {
+                return false;
+            }
+
+            int pLvl = 1;
+            long pGold = 0;
+            try { pLvl = LokiPoe.Me?.Level ?? 1; } catch { }
+            try { pGold = LokiPoe.InstanceInfo.PlayerGolds; } catch { }
+
+            bool hasScroll = items.Any(i => i != null && i.IsValid &&
+                i.Name != null && i.Name.Contains("Scroll of Wisdom", StringComparison.OrdinalIgnoreCase));
+            var unidIds = hasScroll
+                ? items.Where(i => i != null && !IsFailedIdentifyId(i.LocalId) && ShouldIdentifyBulkyGearForMapDrop(i, usedCells))
+                       .Select(i => i.LocalId)
+                       .ToList()
+                : new List<int>();
+            bool hasDropNow = items.Any(i => i != null && !IsFailedFieldDropId(i.LocalId) &&
+                ShouldDropMapTrashItem(i, pLvl, pGold, settings));
+
+            if (unidIds.Count == 0 && !hasDropNow)
+            {
+                _inMapAtomicDropLastHash = currentHash;
+                _inMapAtomicDropLastUsedCells = usedCells;
+                _inMapAtomicDropThrottleSw.Restart();
+                return false;
+            }
+
+            bool openedByUs = false;
+            int droppedCount = 0;
+            try
+            {
+                if (!LokiPoe.InGameState.InventoryUi.IsOpened)
+                {
+                    openedByUs = true;
+                    LokiPoe.Input.SimulateKeyEvent(LokiPoe.Input.Binding.open_inventory_panel, true, false, false);
+                    await Humanizer.SleepRangeAsync(160, 240);
+                    mainControl = LokiPoe.InGameState.InventoryUi.InventoryControl_Main;
+                    if (mainControl == null || !LokiPoe.InGameState.InventoryUi.IsOpened)
+                        return false;
+                }
+
+                foreach (int targetId in unidIds)
+                {
+                    if (!BotManager.IsRunning || !LokiPoe.IsInGame || LokiPoe.Me == null || LokiPoe.Me.IsDead || HasNearbyHostiles())
+                        break;
+                    var scroll = LokiPoe.InGameState.InventoryUi.InventoryControl_Main?.Inventory?.Items?
+                        .FirstOrDefault(i => i != null && i.IsValid && i.Name != null &&
+                                             i.Name.Contains("Scroll of Wisdom", StringComparison.OrdinalIgnoreCase));
+                    if (scroll == null)
+                        break;
+                    RecordFailedIdentifyId(targetId);
+                    mainControl.UseItem(scroll.LocalId);
+                    await Coroutine.Sleep(75);
+                    mainControl.ApplyCursorTo(targetId);
+                    await Coroutine.Sleep(155);
+                    if (LokiPoe.InGameState.CursorItemOverlay.Item != null)
+                        await ClearCursorStaticAsync(mainControl);
+                }
+
+                var postIdItems = LokiPoe.InGameState.InventoryUi.InventoryControl_Main?.Inventory?.Items;
+                var trashToDrop = postIdItems?
+                    .Where(i => i != null && i.IsValid && !IsFailedFieldDropId(i.LocalId) &&
+                                ShouldDropMapTrashItem(i, pLvl, pGold, settings))
+                    .OrderByDescending(i => Math.Max(1, i.Size.X) * Math.Max(1, i.Size.Y))
+                    .ToList();
+
+                if (trashToDrop != null)
+                {
+                    foreach (var trash in trashToDrop)
+                    {
+                        if (!BotManager.IsRunning || !LokiPoe.IsInGame || LokiPoe.Me == null || LokiPoe.Me.IsDead || HasNearbyHostiles())
+                            break;
+                        int trashId = trash.LocalId;
+                        string trashName = trash.FullName ?? trash.Name ?? "Unknown";
+                        mainControl.Pickup(trashId);
+                        await Humanizer.SleepRangeAsync(100, 160);
+                        bool dropped = false;
+                        if (LokiPoe.InGameState.CursorItemOverlay.Item != null)
+                        {
+                            Vector2i dropPos = new Vector2i(480, 340);
+                            try
+                            {
+                                float wx = LokiPoe.MyPosition.X * 10.869565f - 120f;
+                                float wy = LokiPoe.MyPosition.Y * 10.869565f;
+                                float wz = LokiPoe.ClientFunctions.GetHeightAt(LokiPoe.MyPosition.X, LokiPoe.MyPosition.Y);
+                                LokiPoe.ClientFunctions.WorldToScreen(wx, wy, wz, out int dx, out int dy);
+                                if (dx > 0 && dy > 0)
+                                    dropPos = new Vector2i(Math.Clamp(dx, 260, 700), Math.Clamp(dy, 220, 520));
+                            }
+                            catch { }
+                            await Humanizer.HumanClickLmbAsync(dropPos.X, dropPos.Y);
+                            await Humanizer.SleepRangeAsync(120, 190);
+                            if (LokiPoe.InGameState.CursorItemOverlay.Item == null)
+                            {
+                                Poe2LootTriageEngine.RegisterDroppedTrashId(trashId);
+                                LootAndInteractTask.MarkFieldDroppedItem(trashName, LokiPoe.Me.Position);
+                                LootAndInteractTask.MarkFieldDroppedTrash(trashName, LokiPoe.Me.Position);
+                                droppedCount++;
+                                dropped = true;
+                                Log.InfoFormat("[AutoIdentifyAndEquipTask] Atomic in-map drop '{0}' (LocalId={1}) freed bag space before Town Portal check.",
+                                    trashName, trashId);
+                            }
+                        }
+                        if (!dropped)
+                        {
+                            await ClearCursorStaticAsync(mainControl);
+                            RecordFailedFieldDropId(trashId);
+                            break;
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                if (LokiPoe.InGameState.CursorItemOverlay.Item != null && mainControl != null)
+                    await ClearCursorStaticAsync(mainControl);
+                if (openedByUs && LokiPoe.InGameState.InventoryUi.IsOpened && LokiPoe.InGameState.CursorItemOverlay.Item == null)
+                {
+                    LokiPoe.Input.SimulateKeyEvent(LokiPoe.Input.Binding.open_inventory_panel, true, false, false);
+                    await Humanizer.SleepRangeAsync(110, 175);
+                }
+                int postUsed = Poe2LootTriageEngine.ComputeBackpackUsedCells(
+                    LokiPoe.InGameState.InventoryUi.InventoryControl_Main?.Inventory?.Items);
+                _inMapAtomicDropLastHash = currentHash;
+                _inMapAtomicDropLastUsedCells = postUsed;
+                _inMapAtomicDropThrottleSw.Restart();
+            }
+
+            return droppedCount > 0;
+        }
+
+        private static bool IsFailedIdentifyId(int id) => _failedIdentifyItemIds.Contains(id);
+        private static void RecordFailedIdentifyId(int id) => _failedIdentifyItemIds.Add(id);
+        private static bool IsFailedFieldDropId(int id) => _failedFieldDropItemIds.Contains(id);
+        private static void RecordFailedFieldDropId(int id) => _failedFieldDropItemIds.Add(id);
+
+        private static async Task ClearCursorStaticAsync(InventoryControlWrapper mainControl)
+        {
+            if (mainControl == null) return;
+            for (int i = 0; i < 3 && LokiPoe.InGameState.CursorItemOverlay.Item != null; i++)
+            {
+                mainControl.PlaceCursorInto(false, false);
+                await Humanizer.SleepRangeAsync(90, 140);
+            }
         }
 
         private sealed class CharacterStatSnapshot
@@ -1677,8 +1901,9 @@ namespace ForbiddenRitesSuite.Bot
                 return true;
             }
 
-            // Strictly ignore non-gear items
+            // Strictly ignore non-gear items (including Ritual Omens)
             if (cls.Contains("Currency", StringComparison.OrdinalIgnoreCase) ||
+                Poe2LootTriageEngine.IsOmenItem(name, cls) ||
                 cls.Contains("Quest", StringComparison.OrdinalIgnoreCase) ||
                 meta.Contains("Quest", StringComparison.OrdinalIgnoreCase) ||
                 name.Contains("Scroll", StringComparison.OrdinalIgnoreCase) ||

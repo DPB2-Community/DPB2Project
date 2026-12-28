@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Text;
 using ForbiddenRitesMarketApp.Models;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace ForbiddenRitesMarketApp.Services
 {
@@ -159,7 +160,32 @@ namespace ForbiddenRitesMarketApp.Services
                 using var resp = await _http.PostAsync($"{BaseUrl}/api/queue-arbitrage", content);
                 string body = await resp.Content.ReadAsStringAsync();
                 if (resp.IsSuccessStatusCode)
+                {
+                    try
+                    {
+                        var trimmed = (body ?? string.Empty).TrimStart();
+                        if (trimmed.StartsWith("{"))
+                        {
+                            var obj = JObject.Parse(trimmed);
+                            if (obj["queued"] != null)
+                            {
+                                bool queued = obj.Value<bool>("queued");
+                                if (!queued)
+                                {
+                                    string err = obj.Value<string>("error")
+                                              ?? obj.Value<string>("message")
+                                              ?? body;
+                                    return (false, err);
+                                }
+                            }
+                        }
+                    }
+                    catch
+                    {
+                        // Backward-compatible if body is non-JSON
+                    }
                     return (true, $"Queued Arbitrage via HTTP bridge ({order.PairDisplay}, +{order.NetProfitEx:0.##} Ex)");
+                }
                 return (false, $"Bridge HTTP {(int)resp.StatusCode}: {body}");
             }
             catch

@@ -949,7 +949,11 @@ namespace ForbiddenRitesSuite.Routine
                 m.Contains("ExplodesOnDeath", StringComparison.OrdinalIgnoreCase) ||
                 m.Contains("BearerOnDeath", StringComparison.OrdinalIgnoreCase) ||
                 m.Contains("BeaconOnDeath", StringComparison.OrdinalIgnoreCase) ||
-                m.Contains("AnomalyOnDeath", StringComparison.OrdinalIgnoreCase))
+                m.Contains("AnomalyOnDeath", StringComparison.OrdinalIgnoreCase) ||
+                m.Contains("delayed_blast", StringComparison.OrdinalIgnoreCase) ||
+                n.Contains("delayed_blast", StringComparison.OrdinalIgnoreCase) ||
+                m.Contains("DrowningOrb", StringComparison.OrdinalIgnoreCase) ||
+                n.Contains("Drowning Orb", StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }
@@ -964,6 +968,9 @@ namespace ForbiddenRitesSuite.Routine
 
         private static int CountFriendlyBoneMinions()
         {
+            if (_frameSnapshot.TryGetCachedFriendlyBoneMinions(out int cached))
+                return cached;
+
             int count = 0;
             try
             {
@@ -985,6 +992,7 @@ namespace ForbiddenRitesSuite.Routine
                     }
                     catch (InvalidDataException) { }
                 }
+                _frameSnapshot.SetCachedFriendlyBoneMinions(count);
             }
             catch (InvalidDataException) { }
             return count;
@@ -1267,14 +1275,19 @@ namespace ForbiddenRitesSuite.Routine
 
         private static int CountActiveFriendlyEffigies()
         {
+            if (_frameSnapshot.TryGetCachedFriendlyEffigies(out int cached))
+                return cached;
+
             try
             {
-                return LokiPoe.ObjectManager.GetObjectsByType<Monster>()
+                int count = LokiPoe.ObjectManager.GetObjectsByType<Monster>()
                     .Count(m => m != null && m.IsValid && !m.IsDead && m.Reaction == Reaction.Friendly &&
                                 m.Distance <= 55f &&
                                 ((m.Name ?? string.Empty).Contains("Effigy", StringComparison.OrdinalIgnoreCase) ||
                                  (m.Metadata ?? string.Empty).Contains("DarkEffigy", StringComparison.OrdinalIgnoreCase) ||
                                  (m.Metadata ?? string.Empty).Contains("Totem", StringComparison.OrdinalIgnoreCase)));
+                _frameSnapshot.SetCachedFriendlyEffigies(count);
+                return count;
             }
             catch
             {
@@ -1734,6 +1747,36 @@ namespace ForbiddenRitesSuite.Routine
                 out urgentExplosion);
         }
 
+        public static bool ShouldBypassEntityPathCheckForMonster(
+            Rarity rarity,
+            bool isAliveHostile,
+            bool matchesVolatileOrExplosionMetadata,
+            out bool continueLoop)
+        {
+            if (rarity == Rarity.Unique)
+            {
+                continueLoop = false;
+                return true;
+            }
+
+            if (!isAliveHostile)
+            {
+                continueLoop = true;
+                return false;
+            }
+
+            if (rarity == Rarity.Rare)
+            {
+                // Still inspect ActorComponent.TryGetDeployedEffects (Section B) for living Rare monsters
+                // (e.g. delayed_blast / DrowningOrb / slam AoE telegraphs). Only run Section A if volatile metadata matches.
+                continueLoop = false;
+                return !matchesVolatileOrExplosionMetadata;
+            }
+
+            continueLoop = !matchesVolatileOrExplosionMetadata;
+            return false;
+        }
+
         public static bool TryFindGroundHazardEscape(Vector2i myPos, out Vector2i safeSpot, out bool urgentExplosion)
         {
             safeSpot = Vector2i.Zero;
@@ -1793,11 +1836,12 @@ namespace ForbiddenRitesSuite.Routine
                 if (obj is Monster friendlyMon && (friendlyMon.IsFriendly || friendlyMon.Reaction == Reaction.Friendly))
                     continue;
                 bool isUniqueObj = obj is Monster uMon && uMon.Rarity == Rarity.Unique;
-                if (obj.Distance > (isUniqueObj ? 95f : 45f))
+                bool isRareObj = obj is Monster rMon && rMon.Rarity == Rarity.Rare;
+                if (obj.Distance > (isUniqueObj ? 95f : (isRareObj ? 65f : 45f)))
                     continue;
 
-                // Never treat living hostile monsters (especially Unique bosses!) as ThreatSense entity-path hazards (Section A),
-                // but DO still inspect their ActorComponent.TryGetDeployedEffects (Section B) for boss slam/AoE ground telegraphs!
+                // Never treat living hostile Unique/Rare monsters as ThreatSense entity-path hazards (Section A) unless volatile,
+                // but DO still inspect their ActorComponent.TryGetDeployedEffects (Section B) for boss/rare slam & AoE ground telegraphs!
                 bool skipEntityPathCheck = false;
                 if (obj is Monster mon)
                 {
@@ -1815,26 +1859,26 @@ namespace ForbiddenRitesSuite.Routine
                         }
                     }
 
-                    if (mon.Rarity == Rarity.Unique)
-                    {
-                        skipEntityPathCheck = true;
-                    }
-                    else if (!mon.IsAliveHostile)
-                    {
-                        // Never treat dead monster corpses (e.g. Drowned Crawler) as ThreatSense hazards
+                    bool matchesVolatile =
+                        IsVolatileOrOnDeathExplosionMetadata(mon.Name, mon.Metadata) ||
+                        (mon.Metadata != null && (mon.Metadata.Contains("Volatile", StringComparison.OrdinalIgnoreCase) ||
+                                                  mon.Metadata.Contains("Crystal", StringComparison.OrdinalIgnoreCase) ||
+                                                  mon.Metadata.Contains("Bearer", StringComparison.OrdinalIgnoreCase) ||
+                                                  mon.Metadata.Contains("delayed_blast", StringComparison.OrdinalIgnoreCase) ||
+                                                  mon.Metadata.Contains("DrowningOrb", StringComparison.OrdinalIgnoreCase) ||
+                                                  mon.Metadata.Contains("FungalBurstDaemon", StringComparison.OrdinalIgnoreCase) ||
+                                                  mon.Metadata.Contains("ObsidianStorm", StringComparison.OrdinalIgnoreCase) ||
+                                                  mon.Metadata.Contains("OrbitTornado", StringComparison.OrdinalIgnoreCase))) ||
+                        (mon.Name != null && (mon.Name.Contains("Volatile", StringComparison.OrdinalIgnoreCase) ||
+                                              mon.Name.Contains("Drowning Orb", StringComparison.OrdinalIgnoreCase)));
+
+                    skipEntityPathCheck = ShouldBypassEntityPathCheckForMonster(
+                        mon.Rarity,
+                        mon.IsAliveHostile,
+                        matchesVolatile,
+                        out bool continueLoop);
+                    if (continueLoop)
                         continue;
-                    }
-                    else if (!IsVolatileOrOnDeathExplosionMetadata(mon.Name, mon.Metadata) &&
-                             (mon.Metadata == null || (!mon.Metadata.Contains("Volatile", StringComparison.OrdinalIgnoreCase) &&
-                                                       !mon.Metadata.Contains("Crystal", StringComparison.OrdinalIgnoreCase) &&
-                                                       !mon.Metadata.Contains("Bearer", StringComparison.OrdinalIgnoreCase) &&
-                                                       !mon.Metadata.Contains("FungalBurstDaemon", StringComparison.OrdinalIgnoreCase) &&
-                                                       !mon.Metadata.Contains("ObsidianStorm", StringComparison.OrdinalIgnoreCase) &&
-                                                       !mon.Metadata.Contains("OrbitTornado", StringComparison.OrdinalIgnoreCase))) &&
-                             (mon.Name == null || !mon.Name.Contains("Volatile", StringComparison.OrdinalIgnoreCase)))
-                    {
-                        continue;
-                    }
                 }
 
                 // A. Check ThreatSense ground explosion / volatile entity paths & standalone ground DoT effects

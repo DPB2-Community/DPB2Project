@@ -79,6 +79,32 @@ namespace ForbiddenRitesSuite.Routine
             }
         }
 
+        /// <summary>
+        /// Excludes stationary decoy/blocker adds ('Totem' / 'Bone Wall') spawned near Unique bosses (e.g. Ciara),
+        /// while preserving high-priority mechanic totems (Karui Totem / Cage Totem).
+        /// </summary>
+        public static bool ShouldFilterStationaryBossAdd(string name, string metadata, bool nearUniqueBoss)
+        {
+            if (!nearUniqueBoss)
+                return false;
+
+            string n = name ?? string.Empty;
+            string m = metadata ?? string.Empty;
+
+            if (n.Contains("Karui Totem", StringComparison.OrdinalIgnoreCase) ||
+                n.Contains("Cage Totem", StringComparison.OrdinalIgnoreCase) ||
+                m.Contains("KaruiTotem", StringComparison.OrdinalIgnoreCase) ||
+                m.Contains("CageTotem", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            return n.Contains("Bone Wall", StringComparison.OrdinalIgnoreCase) ||
+                   m.Contains("BoneWall", StringComparison.OrdinalIgnoreCase) ||
+                   n.Contains("Totem", StringComparison.OrdinalIgnoreCase) ||
+                   m.Contains("Totem", StringComparison.OrdinalIgnoreCase);
+        }
+
         public static double GetPriorityTargetBonus(string name, string metadata)
         {
             string n = name ?? string.Empty;
@@ -770,22 +796,15 @@ namespace ForbiddenRitesSuite.Routine
             if (m == null || tokens == null || tokens.Length == 0) return false;
             try
             {
-                var auras = m.Auras;
-                if (auras == null) return false;
-                foreach (var au in auras)
+                string blob = _frameSnapshot.GetOrReadMonsterAuraBlob(m);
+                if (string.IsNullOrEmpty(blob))
+                    return false;
+                for (int i = 0; i < tokens.Length; i++)
                 {
-                    if (au == null) continue;
-                    string internalName = au.InternalName ?? string.Empty;
-                    string name = au.Name ?? string.Empty;
-                    foreach (var t in tokens)
-                    {
-                        if (string.IsNullOrEmpty(t)) continue;
-                        if (internalName.Contains(t, StringComparison.OrdinalIgnoreCase) ||
-                            name.Contains(t, StringComparison.OrdinalIgnoreCase))
-                        {
-                            return true;
-                        }
-                    }
+                    string t = tokens[i];
+                    if (string.IsNullOrEmpty(t)) continue;
+                    if (blob.Contains(t, StringComparison.OrdinalIgnoreCase))
+                        return true;
                 }
             }
             catch { }

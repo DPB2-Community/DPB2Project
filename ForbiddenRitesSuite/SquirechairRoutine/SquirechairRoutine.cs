@@ -36,6 +36,8 @@ namespace ForbiddenRitesSuite.SquirechairRoutine
         private readonly Stopwatch _tornadoCd = new Stopwatch();
         private readonly Stopwatch _frostBombCd = new Stopwatch();
         private readonly Stopwatch _dodgeCd = new Stopwatch();
+        private readonly Stopwatch _hazardDodgeCd = new Stopwatch();
+        private readonly Stopwatch _bleedFlaskCd = new Stopwatch();
         private readonly Stopwatch _raiseShieldCd = new Stopwatch();
         private readonly Stopwatch _kiteCd = new Stopwatch();
         private readonly Stopwatch _moveLogCd = new Stopwatch();
@@ -108,6 +110,8 @@ namespace ForbiddenRitesSuite.SquirechairRoutine
             _tornadoCd.Reset();
             _frostBombCd.Reset();
             _dodgeCd.Reset();
+            _hazardDodgeCd.Reset();
+            _bleedFlaskCd.Reset();
             _kiteCd.Reset();
             _moveLogCd.Reset();
             _perSkillLogCds.Clear();
@@ -159,21 +163,84 @@ namespace ForbiddenRitesSuite.SquirechairRoutine
             int curWeaponSet = 2;
             try { curWeaponSet = LokiPoe.InstanceInfo.WeaponSet; } catch { }
 
+            // -1. Bleeding Life Flask override (react immediately to bleed/corrupted blood even at high HP).
+            try
+            {
+                bool isBleeding = HasAnyAuraMatch(BleedingAuraSubstrings);
+                bool lifeFlaskActive = HasAnyAuraMatch(new[] { "flask_effect_life" });
+                long msSinceBleedFlask = _bleedFlaskCd.IsRunning ? _bleedFlaskCd.ElapsedMilliseconds : long.MaxValue;
+                if (ShouldUseBleedingLifeFlaskOverride(isBleeding, LokiPoe.Me.HealthPercent, lifeFlaskActive, msSinceBleedFlask))
+                {
+                    var flasks = LokiPoe.InGameState.QuickFlaskHud.InventoryControl?.Inventory?.Items;
+                    var lifeFlask = flasks?.FirstOrDefault(f => f != null && f.CanUse &&
+                        (f.Class == ItemClasses.LifeFlask || (f.FullName ?? string.Empty).Contains("Life", StringComparison.OrdinalIgnoreCase)));
+                    if (lifeFlask != null)
+                    {
+                        int slotToUse = lifeFlask.LocationTopLeft.X + 1;
+                        if (!LokiPoe.InGameState.QuickFlaskHud.IsFlaskInCooldown(slotToUse) &&
+                            LokiPoe.InGameState.QuickFlaskHud.UseFlaskInSlot(slotToUse))
+                        {
+                            _bleedFlaskCd.Restart();
+                            Log.InfoFormat("[SquirechairRoutine] Bleeding override: used Life Flask in slot {0} (HP={1:F0}%).",
+                                slotToUse, LokiPoe.Me.HealthPercent);
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            // -0.5. Ground hazard, Rare/Unique deployed effect & beam urgent dodge (runs even when hostiles.Count == 0).
+            bool hasUrgentHazard = false;
+            Vector2i hazardSafeSpot = Vector2i.Zero;
+            if (TryFindGroundHazardEscape(LokiPoe.Me.Position, out hazardSafeSpot, out hasUrgentHazard))
+            {
+                long hazardCdMs = hasUrgentHazard ? 1800 : 3200;
+                if (hasUrgentHazard && _pendingBannerPlaceOnWs1)
+                {
+                    Log.WarnFormat("[SquirechairRoutine] War Banner swap WS2 -> WS1 aborted due to urgent hazard/beam (curWS={0}).", curWeaponSet);
+                    _pendingBannerPlaceOnWs1 = false;
+                    _pendingBannerSwapSw.Reset();
+                    if (curWeaponSet == 1)
+                        _pendingSnapBackToWs2 = true;
+                }
+
+                if (hazardSafeSpot != Vector2i.Zero &&
+                    PlayerMoverManager.Current != null &&
+                    (!_hazardDodgeCd.IsRunning || _hazardDodgeCd.ElapsedMilliseconds >= hazardCdMs))
+                {
+                    _hazardDodgeCd.Restart();
+                    PlayerMoverManager.Current.MoveTowards(hazardSafeSpot);
+                    if (hasUrgentHazard)
+                    {
+                        LokiPoe.Input.SimulateKeyEvent(System.Windows.Forms.Keys.Space, true, false, false);
+                        Log.InfoFormat("[SquirechairRoutine] Urgent hazard/beam dodge roll -> {0} (HP={1:F0}%).",
+                            hazardSafeSpot, LokiPoe.Me.HealthPercent);
+                    }
+                    else
+                    {
+                        Log.DebugFormat("[SquirechairRoutine] Stepping off ground hazard -> {0}.", hazardSafeSpot);
+                    }
+                    await Coroutine.Sleep(hasUrgentHazard ? 140 : 90);
+                    return LogicResult.Provided;
+                }
+            }
+
             // 0. WS2 Spirit-Aura Lock (runs even when hostiles.Count == 0 so mule can never strand on WS1 after a pack dies mid-swap!).
             if (_pendingBannerPlaceOnWs1 && useSquireStage)
             {
-                if (curWeaponSet != 1)
+                if (ShouldAbortWarBannerSwap(LokiPoe.Me.HealthPercent, hasUrgentHazard, true, curWeaponSet, _pendingBannerSwapSw.IsRunning ? _pendingBannerSwapSw.ElapsedMilliseconds : 0))
                 {
-                    if (_pendingBannerSwapSw.IsRunning && _pendingBannerSwapSw.ElapsedMilliseconds < 650)
-                    {
-                        await Coroutine.Sleep(100);
-                        return LogicResult.Provided;
-                    }
-                    Log.WarnFormat("[SquirechairRoutine] War Banner swap WS2 -> WS1 aborted after {0}ms (still WS{1}) — returning to WS2.",
-                        _pendingBannerSwapSw.ElapsedMilliseconds, curWeaponSet);
+                    Log.WarnFormat("[SquirechairRoutine] War Banner swap WS2 -> WS1 aborted (HP={0:F0}%, urgentHazard={1}, curWS={2}, elapsed={3}ms) — returning to WS2.",
+                        LokiPoe.Me.HealthPercent, hasUrgentHazard, curWeaponSet, _pendingBannerSwapSw.ElapsedMilliseconds);
                     _pendingBannerPlaceOnWs1 = false;
                     _pendingBannerSwapSw.Reset();
-                    _pendingSnapBackToWs2 = true;
+                    if (curWeaponSet == 1)
+                        _pendingSnapBackToWs2 = true;
+                }
+                else if (curWeaponSet != 1)
+                {
+                    await Coroutine.Sleep(100);
+                    return LogicResult.Provided;
                 }
                 else
                 {
@@ -559,6 +626,266 @@ namespace ForbiddenRitesSuite.SquirechairRoutine
             return LogicResult.Unprovided;
         }
 
+        private static readonly string[] BleedingAuraSubstrings =
+        {
+            "bleeding",
+            "corrupted_blood",
+            "corrupted_blood_rain",
+            "physical_damage_and_bleed"
+        };
+
+        private static readonly string[] BeamHazardAuraSubstrings =
+        {
+            "searing_bond_in_beam",
+            "chaos_bond_in_beam",
+            "twilightsorceror_fire_beam",
+            "twilightsorceror_fire_beam_damage",
+            "seawitch_lightning_beam",
+            "tangle_drowning",
+            "drowning"
+        };
+
+        private static readonly string[] GroundHazardExplosionSubstrings =
+        {
+            "VolatilePlants",
+            "VolatileCore",
+            "Volatile Core",
+            "TreeVolatile",
+            "volatile_explode",
+            "flameblood_volatile",
+            "volatile_root",
+            "VolatileRocks",
+            "exploding_orb",
+            "delayed_blast",
+            "LivingCrystals",
+            "ExplodingCrystals",
+            "FungalBurstDaemon",
+            "DrowningOrb",
+            "Drowning Orb",
+            "BearerOnDeath",
+            "BeaconOnDeath",
+            "ExplodesOnDeath",
+            "VolatileOnDeath",
+            "OnDeathExplosion"
+        };
+
+        public static bool IsBeamOrDrowningHazardAura(string auraName)
+        {
+            if (string.IsNullOrWhiteSpace(auraName))
+                return false;
+            for (int i = 0; i < BeamHazardAuraSubstrings.Length; i++)
+            {
+                if (auraName.Contains(BeamHazardAuraSubstrings[i], StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        public static bool ShouldAbortWarBannerSwap(
+            float healthPercent,
+            bool hasUrgentHazard,
+            bool pendingSwapOnWs1,
+            int curWeaponSet,
+            long swapElapsedMs)
+        {
+            if (healthPercent < 70f || hasUrgentHazard)
+                return true;
+            return pendingSwapOnWs1 && curWeaponSet != 1 && swapElapsedMs >= 650;
+        }
+
+        public static bool ShouldUseBleedingLifeFlaskOverride(
+            bool isBleeding,
+            float healthPercent,
+            bool isLifeFlaskActive,
+            long msSinceLastUse)
+        {
+            if (!isBleeding || healthPercent >= 95f)
+                return false;
+            if (isLifeFlaskActive && healthPercent >= 60f)
+                return false;
+            return msSinceLastUse >= 2500;
+        }
+
+        public static bool ShouldFilterStationaryBossAdd(string name, string metadata, bool nearUniqueBoss)
+        {
+            if (!nearUniqueBoss)
+                return false;
+            string n = name ?? string.Empty;
+            string m = metadata ?? string.Empty;
+            if (n.Contains("Karui Totem", StringComparison.OrdinalIgnoreCase) ||
+                n.Contains("Cage Totem", StringComparison.OrdinalIgnoreCase) ||
+                m.Contains("KaruiTotem", StringComparison.OrdinalIgnoreCase) ||
+                m.Contains("CageTotem", StringComparison.OrdinalIgnoreCase))
+                return false;
+            return n.Contains("Bone Wall", StringComparison.OrdinalIgnoreCase) ||
+                   m.Contains("BoneWall", StringComparison.OrdinalIgnoreCase) ||
+                   n.Contains("Totem", StringComparison.OrdinalIgnoreCase) ||
+                   m.Contains("Totem", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool HasAnyAuraMatch(string[] substrings)
+        {
+            try
+            {
+                var auras = LokiPoe.Me?.Auras;
+                if (auras == null) return false;
+                foreach (var a in auras)
+                {
+                    if (a == null) continue;
+                    string iName = a.InternalName ?? string.Empty;
+                    string dName = a.Name ?? string.Empty;
+                    for (int i = 0; i < substrings.Length; i++)
+                    {
+                        string token = substrings[i];
+                        if (iName.Contains(token, StringComparison.OrdinalIgnoreCase) ||
+                            dName.Contains(token, StringComparison.OrdinalIgnoreCase))
+                            return true;
+                    }
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        private static bool TryComputeEscapeSpot(Vector2i myPos, Vector2i hazardPos, float stepDist, out Vector2i safeSpot)
+        {
+            safeSpot = Vector2i.Zero;
+            int dx = myPos.X - hazardPos.X;
+            int dy = myPos.Y - hazardPos.Y;
+            float len = (float)Math.Sqrt(dx * dx + dy * dy);
+            if (len < 0.1f)
+            {
+                dx = 1;
+                dy = 0;
+                len = 1f;
+            }
+
+            Vector2i raw = new Vector2i(
+                myPos.X + (int)(dx / len * stepDist),
+                myPos.Y + (int)(dy / len * stepDist));
+            try
+            {
+                if (ExilePather.IsWalkable(raw))
+                {
+                    safeSpot = raw;
+                    return true;
+                }
+                Vector2i snap = ExilePather.FastWalkablePositionFor(raw, 16, true);
+                if (snap != Vector2i.Zero)
+                {
+                    safeSpot = snap;
+                    return true;
+                }
+            }
+            catch { }
+            safeSpot = raw;
+            return true;
+        }
+
+        public static bool TryFindGroundHazardEscape(Vector2i myPos, out Vector2i safeSpot, out bool urgentExplosion)
+        {
+            safeSpot = Vector2i.Zero;
+            urgentExplosion = false;
+            try
+            {
+                var objects = LokiPoe.ObjectManager.Objects;
+                if (objects == null) return false;
+
+                Vector2i nearestThreatPos = Vector2i.Zero;
+                float nearestThreatDist = float.MaxValue;
+
+                // Urgent beam or drowning debuff escape
+                var auras = LokiPoe.Me?.Auras;
+                bool hasBeamOrDrown = false;
+                if (auras != null)
+                {
+                    foreach (var a in auras)
+                    {
+                        if (a == null) continue;
+                        if (IsBeamOrDrowningHazardAura(a.InternalName) || IsBeamOrDrowningHazardAura(a.Name))
+                        {
+                            hasBeamOrDrown = true;
+                            break;
+                        }
+                    }
+                }
+
+                foreach (var obj in objects)
+                {
+                    if (obj == null || !obj.IsValid || obj == LokiPoe.Me || obj is Player)
+                        continue;
+
+                    if (obj is Monster fMon && (fMon.IsFriendly || fMon.Reaction == Reaction.Friendly))
+                        continue;
+
+                    bool isUnique = obj is Monster uMon && uMon.Rarity == Rarity.Unique;
+                    bool isRare = obj is Monster rMon && rMon.Rarity == Rarity.Rare;
+                    if (obj.Distance > (isUnique ? 95f : (isRare ? 65f : 45f)))
+                        continue;
+
+                    if (obj is Monster mon)
+                    {
+                        if (mon.IsAliveHostile && mon.Distance < nearestThreatDist)
+                        {
+                            nearestThreatDist = mon.Distance;
+                            nearestThreatPos = mon.Position;
+                        }
+                        if (!mon.IsAliveHostile && !isUnique)
+                            continue;
+                    }
+
+                    // A. Standalone / volatile explosion metadata check (skip non-volatile Rare/Unique bodies)
+                    string meta = obj.Metadata ?? string.Empty;
+                    string name = obj.Name ?? string.Empty;
+                    if (!(isUnique || isRare) && obj.Distance <= 22f)
+                    {
+                        for (int i = 0; i < GroundHazardExplosionSubstrings.Length; i++)
+                        {
+                            string token = GroundHazardExplosionSubstrings[i];
+                            if (meta.Contains(token, StringComparison.OrdinalIgnoreCase) ||
+                                name.Contains(token, StringComparison.OrdinalIgnoreCase))
+                            {
+                                urgentExplosion = obj.Distance <= 16f;
+                                return TryComputeEscapeSpot(myPos, obj.Position, urgentExplosion ? 30f : 22f, out safeSpot);
+                            }
+                        }
+                    }
+
+                    // B. ActorComponent deployed ground effects (includes Rare & Unique monsters)
+                    try
+                    {
+                        var actor = obj.Components?.ActorComponent;
+                        if (actor == null || !actor.TryGetDeployedEffects(out var effects) || effects == null)
+                            continue;
+                        foreach (var fx in effects)
+                        {
+                            if (fx == null || fx.Geometry == null || !fx.Geometry.IsActive)
+                                continue;
+                            float radius = fx.Geometry.Radius ?? fx.Geometry.BaseRadius ?? 0f;
+                            if (radius <= 0f || radius > 80f)
+                                continue;
+                            float distToCenter = myPos.Distance(fx.Destination);
+                            if (distToCenter <= radius + 7f)
+                            {
+                                urgentExplosion = distToCenter <= Math.Max(16f, radius * 0.65f);
+                                return TryComputeEscapeSpot(myPos, fx.Destination, Math.Max(22f, radius + 12f), out safeSpot);
+                            }
+                        }
+                    }
+                    catch { }
+                }
+
+                if (hasBeamOrDrown)
+                {
+                    Vector2i awayFrom = nearestThreatPos != Vector2i.Zero ? nearestThreatPos : myPos + new Vector2i(10, 0);
+                    urgentExplosion = true;
+                    return TryComputeEscapeSpot(myPos, awayFrom, 32f, out safeSpot);
+                }
+            }
+            catch { }
+            return false;
+        }
+
         private static List<Monster> GetValidHostiles(float maxRange)
         {
             var result = new List<Monster>();
@@ -566,9 +893,15 @@ namespace ForbiddenRitesSuite.SquirechairRoutine
             {
                 var mobs = LokiPoe.ObjectManager.GetObjectsByType<Monster>();
                 if (mobs == null) return result;
+                bool hasLiveUniqueBossNearby = mobs.Any(x =>
+                    x != null && x.IsValid && x.IsAliveHostile && x.IsTargetable &&
+                    x.Rarity == Rarity.Unique && x.Distance <= 110f);
                 foreach (var m in mobs)
                 {
                     if (m == null || !m.IsValid || !m.IsAliveHostile || !m.IsTargetable || m.IsHidden || m.IsImprisoned || m.CannotDie || m.Distance > maxRange)
+                        continue;
+                    if (hasLiveUniqueBossNearby && m.Rarity != Rarity.Unique &&
+                        ShouldFilterStationaryBossAdd(m.Name, m.Metadata, nearUniqueBoss: true))
                         continue;
                     string meta = m.Metadata ?? string.Empty;
                     string name = m.Name ?? string.Empty;

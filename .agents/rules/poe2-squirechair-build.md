@@ -45,3 +45,16 @@ description: Ruetoo PoE2 1.0 Squirechair Autobomber (Summon Squire / Whirling As
   - **Socket & Level Milestones:** `Summon Squire` unlocks its **3rd socket at `Lv 40`**, **4th at `Lv 65`**, and **5th (final) socket + Gem Lv 20 at character `Lv 90`** (character `Lv 91` only raises the Squire minion itself to `Lv 90` since `minion = char - 1`).
   - **TFT Leech Safety:** `Summon Squire` has no manual unsummon button (unchecking WS1/WS2 alone may not dismiss him). Strip his items & skills before lenient leech runs, skip explicit `"No Squire"` listings (party crash risk), and lock **`WS2`** (`Chronal Sceptre` + Tower Shield) for maximum survivability/auras.
   - **PoE2 Item Filter Gotchas (`LECHER MASTER.filter` / `HOVER.filter`):** Never use DPB2's display class **`"Support Skill Gem"`** in a PoE2 `.filter` `Class` rule (fails to load — rely on the bottom `Hide` catch-all). The in-game filter dropdown renders plain filenames only (no `# v4` comments or color codes). Keep 3 synced filters in both `main` & `slots\mule\Documents\My Games\Path of Exile 2\`: **`LECHER MASTER.filter`** (strict `<1c` VOD-safe leeching), **`HOVER.filter`** (post-map jackpot/`GCP`/`T15+`/`iLvl 83` sweeper), and **`Shared_Lich_Squire_Meta_1_0.filter`** (normal duo farming).
+
+## Verified 1.0 Upgrade & Trade2 Contracts (2026-12-28)
+
+- **`Ancestral Call` Bug Scope:** The unfixed `1.0.1 Hotfix 5` crash bug applies specifically to **`Ancestral Call` linked on `Summon Squire`'s own skills** — **not** to the player's `Engage` skill (which runs `Ancestral Call II` per Ruetoo's own `BuildGemPlan`).
+- **Gloves Idol Sockets (`Ulaman's Gaze` + `Boar Idol`):** **`Ulaman's Gaze`** grants `Critical Hit chance is Lucky against Parried enemies` and **`Boar Idol`** grants `Gain 1 Rage on Melee Hit`. Both socket into **`Summon Squire`'s `2`-socket `+2` Melee Gloves** (not `Greentusk`).
+- **Dead Mod Alert:** `Minions deal #% increased Damage with Command Skills` does **not** scale `Summon Squire`'s autonomous `Whirling Assault` (`[Melee, Strike, AoE, Attack]`).
+- **Verified PoE2 `1.0` Trade2 Hashes:**
+  - Minion Breach Ring: `explicit.stat_491450213` (Crit Chance), `explicit.stat_1854213750` (Crit Multi), `explicit.stat_1589917703` (`Amanamu` Minion Dmg) — divide displayed values by `1.40` when `Quality (Minion Modifiers): +40%`.
+  - Belt `Minions #% increased AoE`: `explicit.stat_3811191316`.
+  - `Armour also applies to Elemental Damage`: `explicit.stat_3362812763`.
+  - `Aura Skills #% increased Magnitudes`: `explicit.stat_315791320`.
+  - `Bolting Quarterstaff` (`weapon.warstaff`, `3`-sock) is pure Elemental (`100%` scales with `Elemental Weakness` + `Exposure`; ideal runes: `5%` extra all Ele + `20%` extra random Ele + `50%` vs Rare/Unique).
+- **Flask / Charm Traps:** Skip `Thawing Charm` when Boots already roll `Cannot Be Frozen` (e.g. `Grim Road`); skip `Olroth's Resolve` on `0`-Ward builds (`132%` more charges, Guard scales only off Runic Ward); skip `Opportunity` Life Flask (`Cannot be Used manually` — Perfect Timing only).

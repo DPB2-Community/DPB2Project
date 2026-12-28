@@ -310,6 +310,11 @@ namespace ForbiddenRitesSuite.Bot
             return hpPct;
         }
 
+        public static bool IsNoReviveMapMod(int mapContainsPosPortals) => mapContainsPosPortals <= -5;
+
+        public static bool ShouldLogWaitForPartyRez(bool isTimerRunning, long elapsedMs, long intervalMs = 10000) =>
+            !isTimerRunning || elapsedMs >= intervalMs;
+
         public static bool ShouldAttemptCoopAllyRevive(
             bool inCombatZone,
             bool inParty,
@@ -404,7 +409,7 @@ namespace ForbiddenRitesSuite.Bot
                         mapPosPortals = pVal;
                 }
                 catch { }
-                if (mapPosPortals <= -5)
+                if (IsNoReviveMapMod(mapPosPortals))
                 {
                     _unrevivableAlliesInCurrentMap.Add(downedNameKey);
                     IsRevivingAlly = false;
@@ -1382,10 +1387,11 @@ namespace ForbiddenRitesSuite.Bot
                         {
                             // In PoE2 co-op / locked boss arenas, the Resurrect button is visible but disabled while a teammate
                             // is alive in the fight. Never spam clicks on a disabled button (anti-detection / opsec).
-                            if (!_waitForPartyRezLogSw.IsRunning || _waitForPartyRezLogSw.ElapsedMilliseconds >= 10000)
+                            if (ShouldLogWaitForPartyRez(_waitForPartyRezLogSw.IsRunning, _waitForPartyRezLogSw.ElapsedMilliseconds))
                             {
                                 _waitForPartyRezLogSw.Restart();
-                                Log.Info("[ResurrectionTask] Resurrect button is visible but disabled (waiting for party revive or boss end without clicking).");
+                                Log.InfoFormat("[ResurrectionTask] WaitForPartyRez: Resurrect button is visible but disabled (waiting for party revive or boss end without clicking, waitVisible={0}).",
+                                    LokiPoe.InGameState.ResurrectPanel.IsWaitForPartyRezVisible);
                             }
                             await Coroutine.Sleep(2000);
                             return true;
@@ -1471,10 +1477,10 @@ namespace ForbiddenRitesSuite.Bot
                 if (LokiPoe.InGameState.ResurrectPanel.IsOpened &&
                     LokiPoe.InGameState.ResurrectPanel.IsWaitForPartyRezVisible)
                 {
-                    if (!_waitForPartyRezLogSw.IsRunning || _waitForPartyRezLogSw.ElapsedMilliseconds >= 10000)
+                    if (ShouldLogWaitForPartyRez(_waitForPartyRezLogSw.IsRunning, _waitForPartyRezLogSw.ElapsedMilliseconds))
                     {
                         _waitForPartyRezLogSw.Restart();
-                        Log.Info("[ResurrectionTask] 'respawn_button' is disabled while 'Wait for Party Members to Revive you' is active; waiting for teammate revive.");
+                        Log.Info("[ResurrectionTask] WaitForPartyRez: 'respawn_button' is disabled while 'Wait for Party Members to Revive you' is active; waiting for teammate revive.");
                     }
                     await Coroutine.Sleep(500);
                     return true;

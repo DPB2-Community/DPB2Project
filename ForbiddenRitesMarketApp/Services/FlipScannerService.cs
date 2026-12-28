@@ -8,6 +8,7 @@ namespace ForbiddenRitesMarketApp.Services
     {
         public double MinMarginPct { get; set; } = 30.0;
         public double MinProfitEx { get; set; } = 2.0;
+        public double MinItemFlipProfitEx { get; set; } = 15.0;
         public double MaxBankrollPct { get; set; } = 25.0;
         public double MaxGoldPerExalt { get; set; } = 5000.0;
         public int GoldReserveFloor { get; set; } = 30000;
@@ -310,6 +311,7 @@ namespace ForbiddenRitesMarketApp.Services
             int maxTargets = 8,
             CancellationToken ct = default)
         {
+            cfg ??= new FlipGuardrailConfig();
             if (_baselines.Count == 0 || DateTime.UtcNow - LastBaselineRefreshUtc > TimeSpan.FromMinutes(15))
                 await RefreshBaselinesAsync(league, rates, ct);
 
@@ -396,6 +398,8 @@ namespace ForbiddenRitesMarketApp.Services
             string source = "Scan",
             string searchUrl = "")
         {
+            cfg ??= new FlipGuardrailConfig();
+            double minItemProfit = Math.Max(0.0, cfg.MinItemFlipProfitEx);
             double buyEx = Math.Round(rates.ToExaltedOrbs(listing.PriceAmount, listing.PriceCurrency), 2);
             double median = baselineMedianEx > 0 ? baselineMedianEx : (target?.BaselineMedianEx ?? 0);
 
@@ -423,8 +427,8 @@ namespace ForbiddenRitesMarketApp.Services
                 failures.Add("Zero price");
             if (marginPct < cfg.MinMarginPct)
                 failures.Add($"Margin {marginPct:0.#}%<{cfg.MinMarginPct:0.#}%");
-            if (netProfit < cfg.MinProfitEx)
-                failures.Add($"Profit {netProfit:0.##}<{cfg.MinProfitEx:0.##}Ex");
+            if (netProfit < minItemProfit)
+                failures.Add($"ItemProfit {netProfit:0.##}<{minItemProfit:0.##}Ex");
 
             if (snapshot != null)
             {
@@ -520,13 +524,15 @@ namespace ForbiddenRitesMarketApp.Services
 
                 int exIdx = currencies.FindIndex(c => c.Equals("exalted", StringComparison.OrdinalIgnoreCase));
                 int bankrollEx = snapshot?.Bankroll?.ExaltedOrbs ?? 100;
-                double maxGiveEx = Math.Max(5.0, bankrollEx * (cfg.MaxBankrollPct / 100.0));
-                int goldFloor = snapshot?.EffectiveGoldReserveFloor ?? cfg.GoldReserveFloor;
+                double maxGiveEx = bankrollEx * (Math.Clamp(cfg.MaxBankrollPct, 1.0, 100.0) / 100.0);
+                int goldFloor = snapshot != null ? Math.Max(snapshot.EffectiveGoldReserveFloor, cfg.GoldReserveFloor) : cfg.GoldReserveFloor;
                 int availGold = snapshot != null ? Math.Max(0, snapshot.Bankroll.Gold - goldFloor) : 100000;
 
                 // Index all valid pairs for both same-pair and cross-currency lookup
                 var pairBook = new Dictionary<(string A, string B), (double BidBPerA, double AskBPerA, double VolA, double VolB)>();
 
+                if (maxGiveEx >= 1.0)
+                {
                 foreach (var row in pairs.OfType<JArray>())
                 {
                     if (row.Count < 10) continue;
@@ -563,11 +569,13 @@ namespace ForbiddenRitesMarketApp.Services
                     double hourlyVolEx = Math.Max(volA * curAInEx, volB * curBInEx);
                     if (hourlyVolEx < 20.0) continue; // Filter illiquid trap pairs
 
-                    // Trade sizing: buy units of curA with curB at bid, resell at ask
+                    // Trade sizing: buy units of curA with curB at bid, resell at ask (strictly capped by maxGiveEx)
                     double unitBudgetEx = Math.Min(maxGiveEx, Math.Max(2.0, curAInEx));
-                    double unitsA = Math.Max(1.0, Math.Floor(unitBudgetEx / Math.Max(0.1, curAInEx)));
+                    double unitsA = Math.Floor(unitBudgetEx / Math.Max(0.1, curAInEx));
+                    if (unitsA < 1.0) continue;
                     double giveAmountB = Math.Round(unitsA * bidRateBPerA, 2);
                     double returnAmountB = Math.Round(unitsA * askRateBPerA, 2);
+                    if (giveAmountB * curBInEx > maxGiveEx) continue;
 
                     double grossProfitEx = (returnAmountB - giveAmountB) * curBInEx;
                     int estGoldFee = EstimateCurrencyExchangeGoldFee(curA, unitsA, curAInEx)
@@ -628,8 +636,10 @@ namespace ForbiddenRitesMarketApp.Services
                             if (crossSpreadPct < 8.0) continue;
 
                             double unitBudgetEx = Math.Min(maxGiveEx, Math.Max(2.0, curAInEx));
-                            double unitsA = Math.Max(1.0, Math.Floor(unitBudgetEx / Math.Max(0.1, curAInEx)));
+                            double unitsA = Math.Floor(unitBudgetEx / Math.Max(0.1, curAInEx));
+                            if (unitsA < 1.0) continue;
                             double giveAmountBuy = Math.Round(unitsA * buyBook.BidBPerA, 2);
+                            if (giveAmountBuy * buyQuoteInEx > maxGiveEx) continue;
                             double returnAmountSell = Math.Round(unitsA * sellBook.AskBPerA, 2);
                             double grossProfitEx = (revInEx - costInEx) * unitsA;
                             if (grossProfitEx < 1.0) continue;
@@ -660,14 +670,20 @@ namespace ForbiddenRitesMarketApp.Services
                         }
                     }
                 }
+                }
             }
             catch
             {
                 // Return any collected opportunities
             }
 
-            // Include 3-to-1 Reforging Bench arbitrage across Essences, Runes, Liquid Emotions,
-            // plus empirical EODdb weighted families (Catalysts, Refined Catalysts, Soul Cores) and Rune Extraction.
+            // Include Exalted -> Divine wealth preservation when surplus exceeds working reserve,
+            // plus 3-to-1 Reforging Bench arbitrage across Essences, Runes, Liquid Emotions,
+            // empirical EODdb weighted families (Catalysts, Refined Catalysts, Soul Cores) and Rune Extraction.
+            var treasuryOpp = EvaluateTreasuryPreservationOpportunity(rates, snapshot, cfg);
+            if (treasuryOpp != null && IsQueueableFaustusArbitrageOrder(treasuryOpp, cfg, snapshot, out _))
+                opportunities.Add(treasuryOpp);
+
             opportunities.AddRange(ScanReforgeArbitrage(_baselines, snapshot, cfg));
             opportunities.AddRange(ScanEmpiricalWeightedReforgeArbitrage(_baselines, snapshot, cfg));
             opportunities.AddRange(ScanExtractionArbitrage(_baselines, snapshot, cfg));
@@ -676,6 +692,69 @@ namespace ForbiddenRitesMarketApp.Services
                 .OrderByDescending(o => o.ProfitPer1kGold)
                 .ThenByDescending(o => o.NetProfitEx)
                 .ToList();
+        }
+
+        /// <summary>
+        /// Evaluates Exalted-to-Divine wealth preservation against Exalt purchasing-power decay:
+        /// keeps a 250 Ex working liquidity reserve and caps single-order exposure to MaxBankrollPct (&lt;= 25%).
+        /// </summary>
+        public static ArbitrageOrder EvaluateTreasuryPreservationOpportunity(
+            EconomyRateService rates,
+            LiveCharacterSnapshot snapshot,
+            FlipGuardrailConfig cfg)
+        {
+            if (rates == null || snapshot?.Bankroll == null)
+                return null;
+
+            double divRate = rates.DivineToExaltRate;
+            if (divRate <= 1.0)
+                return null;
+
+            const int WorkingExaltReserve = 250;
+            int exOwned = snapshot.Bankroll.ExaltedOrbs;
+            int surplusEx = exOwned - WorkingExaltReserve;
+            if (surplusEx < divRate)
+                return null;
+
+            double maxBankPct = cfg != null ? Math.Clamp(cfg.MaxBankrollPct, 1.0, 100.0) : 25.0;
+            double maxSpendEx = exOwned * (maxBankPct / 100.0);
+            double cappedBudgetEx = Math.Min(surplusEx, maxSpendEx);
+            int targetDivines = (int)Math.Floor(cappedBudgetEx / divRate);
+            while (targetDivines >= 1)
+            {
+                int candidateGive = Math.Max(1, (int)Math.Round(targetDivines * divRate));
+                if (candidateGive <= surplusEx && candidateGive <= maxSpendEx)
+                    break;
+                targetDivines--;
+            }
+
+            if (targetDivines < 1)
+                return null;
+
+            int giveEx = Math.Max(1, (int)Math.Round(targetDivines * divRate));
+            int goldFee = EstimateCurrencyExchangeGoldFee("Divine Orb", targetDivines, divRate);
+            int goldFloor = Math.Max(snapshot.EffectiveGoldReserveFloor, cfg?.GoldReserveFloor ?? 30000);
+            if (goldFee <= 0 || snapshot.Bankroll.Gold - goldFee < goldFloor)
+                return null;
+
+            return new ArbitrageOrder
+            {
+                OrderKind = "TreasuryRotation",
+                HaveCurrency = "Exalted Orb",
+                WantCurrency = "Divine Orb",
+                GiveAmount = giveEx,
+                ExpectedReceiveAmount = targetDivines,
+                BidRate = Math.Round(divRate, 2),
+                AskRate = Math.Round(divRate, 2),
+                SpreadPct = 0.0,
+                NetProfitEx = 0.0,
+                ProfitMarginPct = 0.0,
+                GoldFee = goldFee,
+                ProfitPer1kGold = 0.0,
+                HourlyVolumeEx = 0.0,
+                Status = "Pending",
+                StatusMessage = $"[TREASURY] Exalted -> Divine Preservation ({giveEx} Ex -> {targetDivines} Div; reserve {WorkingExaltReserve} Ex)"
+            };
         }
 
         // Default uniform family member lists; if the user has linked their own EODdb membership and saved
@@ -977,6 +1056,136 @@ namespace ForbiddenRitesMarketApp.Services
                 TryAddReforgePair(LiquidEmotionChain[i], LiquidEmotionChain[i + 1]);
 
             return results;
+        }
+
+        private static bool IsExaltedCurrencyName(string currencyName)
+        {
+            if (string.IsNullOrWhiteSpace(currencyName))
+                return false;
+
+            string key = currencyName.Trim().ToLowerInvariant();
+            return key == "exalted" || key == "exalted orb" || key == "ex" || key == "exalt";
+        }
+
+        private static double EstimateTreasuryOrBulkValueEx(ArbitrageOrder arb)
+        {
+            if (arb == null)
+                return 0.1;
+            if (IsExaltedCurrencyName(arb.HaveCurrency) && arb.GiveAmount > 0)
+                return Math.Max(0.1, arb.GiveAmount);
+            if (IsExaltedCurrencyName(arb.WantCurrency) && arb.ExpectedReceiveAmount > 0)
+                return Math.Max(0.1, arb.ExpectedReceiveAmount);
+            if (arb.BidRate > 0 && arb.GiveAmount > 0)
+                return Math.Max(0.1, arb.GiveAmount * arb.BidRate);
+            return Math.Max(0.1, Math.Max(arb.NetProfitEx, arb.GiveAmount));
+        }
+
+        /// <summary>
+        /// Validates that an ArbitrageOrder is a genuine Faustus Currency Exchange Maker-side order
+        /// (never a [CRAFT]/Reforge/Extraction row) and satisfies margin, profit, Gold-per-Exalt, bankroll, and Gold reserve floor guardrails.
+        /// [TREASURY] and [BULK] orders are exempt from MinMarginPct and MinProfitEx while still strictly enforcing
+        /// non-crafting exclusion, GoldFee &gt; 0, GoldReserveFloor, MaxBankrollPct, and MaxGoldPerExalt.
+        /// </summary>
+        public static bool IsQueueableFaustusArbitrageOrder(
+            ArbitrageOrder arb,
+            FlipGuardrailConfig cfg,
+            LiveCharacterSnapshot snapshot,
+            out string rejectReason)
+        {
+            rejectReason = string.Empty;
+            if (arb == null)
+            {
+                rejectReason = "Order is null.";
+                return false;
+            }
+
+            string status = arb.StatusMessage ?? string.Empty;
+            if (status.Contains("[CRAFT]", StringComparison.OrdinalIgnoreCase) ||
+                status.Contains("Reforge:", StringComparison.OrdinalIgnoreCase) ||
+                status.Contains("Weighted Reforge:", StringComparison.OrdinalIgnoreCase) ||
+                status.Contains("Rune Extraction", StringComparison.OrdinalIgnoreCase))
+            {
+                rejectReason = $"Non-Faustus crafting/extraction opportunity: {status}";
+                return false;
+            }
+
+            if (string.IsNullOrWhiteSpace(arb.HaveCurrency) || string.IsNullOrWhiteSpace(arb.WantCurrency) ||
+                arb.HaveQuantity <= 0 || arb.WantQuantity <= 0)
+            {
+                rejectReason = "Invalid currency pair or quantity.";
+                return false;
+            }
+
+            string orderKind = arb.OrderKind ?? string.Empty;
+            bool isTreasuryOrBulk =
+                status.Contains("[TREASURY]", StringComparison.OrdinalIgnoreCase) ||
+                status.Contains("[BULK]", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(orderKind, "TreasuryRotation", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(orderKind, "BulkLiquidation", StringComparison.OrdinalIgnoreCase);
+
+            if (arb.GoldFee <= 0)
+            {
+                rejectReason = "Missing verified Faustus Gold fee.";
+                return false;
+            }
+
+            if (cfg != null)
+            {
+                if (!isTreasuryOrBulk)
+                {
+                    double minMargin = Math.Max(0.0, cfg.MinMarginPct);
+                    double minProfit = Math.Max(0.0, cfg.MinProfitEx);
+                    if (arb.ProfitMarginPct < minMargin)
+                    {
+                        rejectReason = $"Margin {arb.ProfitMarginPct:0.#}% < {minMargin:0.#}%.";
+                        return false;
+                    }
+                    if (arb.NetProfitEx < minProfit)
+                    {
+                        rejectReason = $"NetProfit {arb.NetProfitEx:0.##} Ex < {minProfit:0.##} Ex.";
+                        return false;
+                    }
+                }
+
+                double denomEx = isTreasuryOrBulk
+                    ? EstimateTreasuryOrBulkValueEx(arb)
+                    : Math.Max(0.1, arb.NetProfitEx);
+                double goldPerEx = arb.GoldFee / denomEx;
+                if (cfg.MaxGoldPerExalt > 0 && goldPerEx > cfg.MaxGoldPerExalt)
+                {
+                    rejectReason = $"Gold/Ex {goldPerEx:0} > {cfg.MaxGoldPerExalt}.";
+                    return false;
+                }
+            }
+
+            if (snapshot?.Bankroll != null)
+            {
+                int cfgFloor = cfg?.GoldReserveFloor ?? 30000;
+                int reserveFloor = Math.Max(snapshot.EffectiveGoldReserveFloor, cfgFloor);
+                if (snapshot.Bankroll.Gold - arb.GoldFee < reserveFloor)
+                {
+                    rejectReason = $"Gold {snapshot.Bankroll.Gold - arb.GoldFee} < reserve floor {reserveFloor}.";
+                    return false;
+                }
+
+                if (IsExaltedCurrencyName(arb.HaveCurrency))
+                {
+                    if (snapshot.Bankroll.ExaltedOrbs <= 0)
+                    {
+                        rejectReason = "Exalted bankroll is 0.";
+                        return false;
+                    }
+                    double maxBankPct = cfg != null ? Math.Clamp(cfg.MaxBankrollPct, 1.0, 100.0) : 25.0;
+                    double maxAllowedEx = snapshot.Bankroll.ExaltedOrbs * (maxBankPct / 100.0);
+                    if (arb.GiveAmount > maxAllowedEx)
+                    {
+                        rejectReason = $"Cost {arb.GiveAmount:0.##} Ex > {maxBankPct:0.#}% bankroll ({maxAllowedEx:0.##} Ex).";
+                        return false;
+                    }
+                }
+            }
+
+            return true;
         }
     }
 }

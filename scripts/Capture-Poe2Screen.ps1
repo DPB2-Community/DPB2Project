@@ -7,7 +7,8 @@
     ClientOrigin, AspectRatio, and SavedPath.
 #>
 param(
-    [string]$OutputPath = (Join-Path (Split-Path -Parent $PSScriptRoot) "captures\poe2_live.png")
+    [string]$OutputPath = (Join-Path (Split-Path -Parent $PSScriptRoot) "captures\poe2_live.png"),
+    [int]$ProcessId = 0
 )
 
 $ErrorActionPreference = "Stop"
@@ -46,11 +47,20 @@ public static class Poe2Win32Capture {
 }
 "@
 
-$proc = Get-Process -Name "PathOfExile*" -ErrorAction SilentlyContinue |
-    Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } |
-    Select-Object -First 1
+$proc = if ($ProcessId -gt 0) {
+    Get-Process -Id $ProcessId -ErrorAction SilentlyContinue |
+        Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } |
+        Select-Object -First 1
+} else {
+    Get-Process -Name "PathOfExile*" -ErrorAction SilentlyContinue |
+        Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } |
+        Select-Object -First 1
+}
 
 if ($null -eq $proc) {
+    if ($ProcessId -gt 0) {
+        throw "No running PathOfExile* window found for ProcessId=$ProcessId."
+    }
     throw "No running PathOfExile* window found."
 }
 

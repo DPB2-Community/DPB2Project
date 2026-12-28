@@ -80,6 +80,64 @@ public class AuditRemediationTests
     }
 
     [Fact]
+    public void SessionTracker_LoadingOrZeroGoldBounce_DoesNotInflateGoldGained()
+    {
+        var tracker = new SessionTracker();
+        var t0 = new DateTime(2026, 4, 5, 12, 0, 0, DateTimeKind.Utc);
+
+        tracker.Update(new HealthSnapshot
+        {
+            InGame = true,
+            IsAreaLoadingStateActive = false,
+            Level = 90,
+            Experience = 1_000_000,
+            Gold = 604_870,
+            Position = "500,500",
+            AreaHash = 2001
+        }, null, t0);
+
+        // Loading-screen bounce with non-minimal position/XP and Gold=0
+        tracker.Update(new HealthSnapshot
+        {
+            InGame = true,
+            IsAreaLoadingStateActive = true,
+            Level = 90,
+            Experience = 1_000_000,
+            Gold = 0,
+            Position = "500,500",
+            AreaHash = 2001
+        }, null, t0.AddSeconds(2));
+
+        // Transient Gold=0 frame right after load
+        tracker.Update(new HealthSnapshot
+        {
+            InGame = true,
+            IsAreaLoadingStateActive = false,
+            Level = 90,
+            Experience = 1_000_000,
+            Gold = 0,
+            Position = "510,500",
+            AreaHash = 2002
+        }, null, t0.AddSeconds(4));
+
+        // Real gold resumes +500
+        tracker.Update(new HealthSnapshot
+        {
+            InGame = true,
+            IsAreaLoadingStateActive = false,
+            Level = 90,
+            Experience = 1_000_100,
+            Gold = 605_370,
+            Position = "520,500",
+            AreaHash = 2002
+        }, null, t0.AddSeconds(6));
+
+        var snap = tracker.GetSnapshot(t0.AddSeconds(6));
+        Assert.Equal(500, snap.GoldGained);
+        Assert.Equal(100, snap.XpGained);
+    }
+
+    [Fact]
     public void RecoveryPolicy_PrunesExpiredCountsInGetters_AndReconfiguresThresholds()
     {
         var policy = new RecoveryPolicy(new[] { 10, 30 }, windowMinutes: 10, maxCrashes: 3, maxDeaths: 3);

@@ -2860,8 +2860,10 @@ namespace EmpiricalTests
             // 4. TradeSellerMode defaults & task suppression wiring
             s_total++;
             var s = ForbiddenRitesSettings.Instance;
-            bool defaultsOk = s.TradeSellerMode == TradeSellerMode.DryRunLogOnly &&
-                              s.TradeSellerMinValueEx == 20 &&
+            bool defaultsOk = s.TradeSellerMode == TradeSellerMode.DryRunStageVerify &&
+                              s.TradeSellerMinValueEx == 100 &&
+                              s.MaxSingleItemExaltPercent <= 25 &&
+                              s.MinGoldReserveFloor >= 30000 &&
                               s.TradeSellerBuyerTimeoutSeconds == 35 &&
                               s.TradeSellerNaturalReplies;
             string rootDir = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", ".."));
@@ -4516,7 +4518,10 @@ namespace EmpiricalTests
             bool autoBuyDefaultFalse = !Regex.IsMatch(xamlSrc, @"x:Name=""ChkAutoBuy[^""]*""[^>]*IsChecked=""True""") &&
                                        !Regex.IsMatch(xamlSrc, @"x:Name=""ChkFullAutoFlip""[^>]*IsChecked=""True""");
             bool settingsDefaultsOk = ForbiddenRitesSettings.Instance.EnableAutonomousTrade2HttpBuyer == false &&
-                                      ForbiddenRitesSettings.Instance.TradeSellerMode == TradeSellerMode.DryRunLogOnly;
+                                      ForbiddenRitesSettings.Instance.TradeSellerMode == TradeSellerMode.DryRunStageVerify &&
+                                      ForbiddenRitesSettings.Instance.TradeSellerMinValueEx == 100 &&
+                                      ForbiddenRitesSettings.Instance.MaxSingleItemExaltPercent <= 25 &&
+                                      ForbiddenRitesSettings.Instance.MinGoldReserveFloor >= 30000;
             bool hideoutUniqueAtziriGate = Poe2MarketAndMerchantEngine.IsAtzirisDisdainBlockedByEternalLife("Atziri's Disdain", false, false) &&
                                            !Poe2MarketAndMerchantEngine.IsAtzirisDisdainBlockedByEternalLife("Atziri's Disdain", false, true);
 

@@ -116,6 +116,61 @@ namespace ForbiddenRitesSuite.Bot
             }
         }
 
+        public const int RiteOfTheNamelessMinWaystoneTier = 11;
+        public const int InnerDeliriumMinWaystoneTier = 6;
+
+        /// <summary>
+        /// Pure calculation for the effective minimum Waystone tier required by an Atlas node
+        /// per DPB2 0.4.6.24+ semantics (Rite of the Nameless >= T11, inner Delirium >= T6).
+        /// Returns 0 when raw data is unavailable and neither special rule applies.
+        /// </summary>
+        public static int ComputeEffectiveMinWaystoneTierRequired(
+            int rawNodeMinTier,
+            bool isSelectedForRite,
+            bool isInnerDelirium)
+        {
+            int required = Math.Max(0, rawNodeMinTier);
+            if (isSelectedForRite && required < RiteOfTheNamelessMinWaystoneTier)
+                required = RiteOfTheNamelessMinWaystoneTier;
+            if (isInnerDelirium && required < InnerDeliriumMinWaystoneTier)
+                required = InnerDeliriumMinWaystoneTier;
+            return required;
+        }
+
+        /// <summary>
+        /// Returns the effective minimum Waystone tier required for <paramref name="node"/>,
+        /// combining <see cref="AtlasPanel2.AtlasNode.MinWaystoneTierRequired"/> with documented
+        /// Rite of the Nameless (T11) and inner Delirium (T6) floors.
+        /// </summary>
+        public static int GetMinWaystoneTierRequired(AtlasPanel2.AtlasNode node)
+        {
+            if (node == null)
+                return 0;
+
+            int rawTier = 0;
+            try
+            {
+                rawTier = (int)node.MinWaystoneTierRequired;
+            }
+            catch { }
+
+            bool isSelectedForRite = false;
+            try
+            {
+                isSelectedForRite = node.IsSelectedForCruxOfNothingness;
+            }
+            catch { }
+
+            bool isInnerDelirium = false;
+            try
+            {
+                isInnerDelirium = IsJadoAnomalyNode(node);
+            }
+            catch { }
+
+            return ComputeEffectiveMinWaystoneTierRequired(rawTier, isSelectedForRite, isInnerDelirium);
+        }
+
         public static int GetMinWaystoneExplicitModsRequired(AtlasPanel2.AtlasNode node)
         {
             if (node == null)
@@ -2053,7 +2108,7 @@ namespace ForbiddenRitesSuite.Bot
                 .Where(n => !n.IsCompleted &&
                             n.CanBeUsed &&
                             TryGetIsAccessRequirementMet(n) != false &&
-                            n.MinWaystoneTierRequired <= effectiveCap &&
+                            GetMinWaystoneTierRequired(n) <= effectiveCap &&
                             (ignoredCoordinates == null || !ignoredCoordinates.Contains(n.Coordinate)))
                 .ToList();
 
@@ -2065,7 +2120,7 @@ namespace ForbiddenRitesSuite.Bot
                     .Where(n => !n.IsCompleted &&
                                 n.CanBeUsed &&
                                 TryGetIsAccessRequirementMet(n) != false &&
-                                n.MinWaystoneTierRequired <= Math.Max(1, maxAvailableWaystoneTier) &&
+                                GetMinWaystoneTierRequired(n) <= Math.Max(1, maxAvailableWaystoneTier) &&
                                 (ignoredCoordinates == null || !ignoredCoordinates.Contains(n.Coordinate)))
                     .ToList();
             }
@@ -2152,7 +2207,7 @@ namespace ForbiddenRitesSuite.Bot
                         IsPrecursorFortressProgressionNode(n) ||
                         n.IsCorruptedNexus ||
                         IsExpeditionCalderaNode(n) ||
-                        (effectiveCap >= 6 && IsJadoAnomalyNode(n) && n.MinWaystoneTierRequired <= effectiveCap) ||
+                        (effectiveCap >= 6 && IsJadoAnomalyNode(n) && GetMinWaystoneTierRequired(n) <= effectiveCap) ||
                         (hildaNeedsVisit && IsHildaCampsiteNode(n)) ||
                         IsGreatBeastHuntNode(n);
 

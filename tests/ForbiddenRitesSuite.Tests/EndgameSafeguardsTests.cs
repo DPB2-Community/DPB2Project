@@ -359,13 +359,17 @@ namespace ForbiddenRitesSuite.Tests
             Assert.False(TownVendorAndStashTask.ShouldStashStrayLowTierWaystone(3, 15, runHighestAfter: false, drainT1: false));
             Assert.False(TownVendorAndStashTask.ShouldStashStrayLowTierWaystone(3, 15, runHighestAfter: true, drainT1: false, isProtectedReforge: true));
 
-            // Post-craft lethal-roll retry triggers when 0 T14+ remain or <2 highest-tier remain, bounded to MaxPostCraftWaystoneRetries
+            // Post-craft lethal-roll retry triggers when 0 T14+ remain or < DesiredBackpackRunnableWaystoneCount (1) highest-tier remain, bounded to MaxPostCraftWaystoneRetries
+            Assert.Equal(1, TownVendorAndStashTask.DesiredBackpackRunnableWaystoneCount);
             Assert.True(TownVendorAndStashTask.ShouldRetryHighestWaystoneReplenish(
                 runnableT14PlusCount: 0, runnableHighestTierCount: 0, highestStashTier: 15,
                 runHighestAfter: true, drainT1: false, retryPass: 0));
             Assert.True(TownVendorAndStashTask.ShouldRetryHighestWaystoneReplenish(
-                runnableT14PlusCount: 1, runnableHighestTierCount: 1, highestStashTier: 15,
+                runnableT14PlusCount: 1, runnableHighestTierCount: 0, highestStashTier: 15,
                 runHighestAfter: true, drainT1: false, retryPass: 1));
+            Assert.False(TownVendorAndStashTask.ShouldRetryHighestWaystoneReplenish(
+                runnableT14PlusCount: 1, runnableHighestTierCount: 1, highestStashTier: 15,
+                runHighestAfter: true, drainT1: false, retryPass: 0));
             Assert.False(TownVendorAndStashTask.ShouldRetryHighestWaystoneReplenish(
                 runnableT14PlusCount: 0, runnableHighestTierCount: 0, highestStashTier: 15,
                 runHighestAfter: true, drainT1: false, retryPass: 2));
@@ -946,6 +950,351 @@ namespace ForbiddenRitesSuite.Tests
             // 3. Tightened WS2 post-cast delay caps at 95ms
             Assert.Equal(95, ForbiddenRitesSuite.Routine.ForbiddenRitesRoutine.ComputeWeaponSet2PostCastDelayMs(450, 95f));
             Assert.Equal(0, ForbiddenRitesSuite.Routine.ForbiddenRitesRoutine.ComputeWeaponSet2PostCastDelayMs(450, 60f));
+        }
+
+        [Fact]
+        public void WaystoneCraftingReserves_And_EndgameHubBackoff_PreventMagicT15MapsAndRedundantHubClicks()
+        {
+            // 1. T14/T15 Waystones use 0 Regal/Alch reserve and <=10 Exalt reserve so 2-mod Magic T15 Waystones are always upgraded to Rare
+            var t15Reserves = TownVendorAndStashTask.GetStashWaystoneCraftReserves(15);
+            Assert.Equal(0, t15Reserves.AlchReserve);
+            Assert.Equal(0, t15Reserves.RegalReserve);
+            Assert.Equal(10, t15Reserves.ExaltReserve);
+
+            var t15MinStacks = MapDeviceTask.GetWaystoneCraftCurrencyMinStacks(wsTier: 15, needsExplicitUpgrade: false);
+            Assert.Equal(1, t15MinStacks.MinRegalStack);
+            Assert.Equal(3, t15MinStacks.MinExaltStack);
+
+            // Verify pouchSpecs is not nested inside if (!hasWisdom)
+            string root = SuiteTestHelpers.ResolveRepoRoot();
+            string suppliesSrc = SuiteTestHelpers.ReadPartialSources(
+                Path.Combine(root, "ForbiddenRitesSuite", "ForbiddenRitesBot"),
+                "Task.TownVendorAndStash");
+            int wisdomIdx = suppliesSrc.IndexOf("if (!hasWisdom && currTab != null)", StringComparison.Ordinal);
+            int pouchIdx = suppliesSrc.IndexOf("var pouchSpecs =", StringComparison.Ordinal);
+            Assert.True(wisdomIdx >= 0 && pouchIdx > wisdomIdx);
+
+            // 2. EndgameHubUnlockTask backoff suppresses hidden hub retries for 10 maps while QuestStateText is unchanged, and unblocks when quest advances
+            Assert.True(EndgameHubUnlockTask.ShouldSkipBackedOffHub(
+                hasBackoff: true, backoffMapCount: 0, backoffQuestStateText: "Travel to Caer Tarth",
+                currentCompletedMapsCount: 9, currentQuestStateText: "Travel to Caer Tarth"));
+            Assert.False(EndgameHubUnlockTask.ShouldSkipBackedOffHub(
+                hasBackoff: true, backoffMapCount: 0, backoffQuestStateText: "Travel to Caer Tarth",
+                currentCompletedMapsCount: 10, currentQuestStateText: "Travel to Caer Tarth"));
+            Assert.False(EndgameHubUnlockTask.ShouldSkipBackedOffHub(
+                hasBackoff: true, backoffMapCount: 0, backoffQuestStateText: "Travel to Caer Tarth",
+                currentCompletedMapsCount: 1, currentQuestStateText: "Speak with Aoife in Caer Tarth"));
+
+            string hubSrc = File.ReadAllText(Path.Combine(root, "ForbiddenRitesSuite", "ForbiddenRitesBot", "Task.EndgameHubUnlock.cs"));
+            Assert.Contains("AtlasUi.AtlasMapDeviceUi.IsOpened", hubSrc);
+        }
+
+        [Fact]
+        public void EndgameMapTask_HoldsExitFor100fPlusGroundLootAndMechanicTrackerDrops_UntilLootedOrTimedOut()
+        {
+            // 180f pre-exit loot hold covers 100f-160f boss drops (e.g. Waystone (Tier 15) @ 100f)
+            Assert.Equal(180f, EndgameMapTask.PreExitLootHoldRadius);
+
+            // Pending tracked GroundLoot (e.g. MechanicTracker Waystone at 100f-160f) holds exit before timeout
+            Assert.True(EndgameMapTask.ShouldHoldMapExitForGroundLoot(
+                hasNearbyVisibleLoot: false,
+                hasPendingTrackedGroundLoot: true,
+                frontierExhausted: false,
+                exitHoldElapsedMs: 4000L));
+
+            // Releases once looted (both flags false)
+            Assert.False(EndgameMapTask.ShouldHoldMapExitForGroundLoot(
+                hasNearbyVisibleLoot: false,
+                hasPendingTrackedGroundLoot: false,
+                frontierExhausted: false,
+                exitHoldElapsedMs: 4000L));
+
+            // Releases cleanly on bounded timeout when frontier exhausted (10s) or hard ceiling (15s) even if item is unreachable
+            Assert.False(EndgameMapTask.ShouldHoldMapExitForGroundLoot(
+                hasNearbyVisibleLoot: true,
+                hasPendingTrackedGroundLoot: true,
+                frontierExhausted: true,
+                exitHoldElapsedMs: 10000L,
+                maxHoldTimeoutMs: 10000L));
+            Assert.False(EndgameMapTask.ShouldHoldMapExitForGroundLoot(
+                hasNearbyVisibleLoot: false,
+                hasPendingTrackedGroundLoot: true,
+                frontierExhausted: false,
+                exitHoldElapsedMs: 15000L,
+                maxHoldTimeoutMs: 10000L));
+
+            // Once latched as timed out in this area, repeated checks (even with elapsedMs=0 after Stopwatch reset) NEVER re-arm the hold
+            Assert.False(EndgameMapTask.ShouldHoldMapExitForGroundLoot(
+                hasNearbyVisibleLoot: true,
+                hasPendingTrackedGroundLoot: true,
+                frontierExhausted: false,
+                exitHoldElapsedMs: 0L,
+                maxHoldTimeoutMs: 10000L,
+                lootHoldAlreadyTimedOut: true));
+
+            // Source contract: all pre-portal and portal-entry loot checks use PreExitLootHoldRadius (180f) + HasPendingTrackedGroundLoot + _lootHoldTimedOutAreaHash latch
+            string root = SuiteTestHelpers.ResolveRepoRoot();
+            string mapSrc = File.ReadAllText(Path.Combine(root, "ForbiddenRitesSuite", "ForbiddenRitesBot", "EndgameMapTask.cs"));
+            Assert.Contains("HasNearbyLootableWorldItem(PreExitLootHoldRadius)", mapSrc);
+            Assert.Contains("HasPendingTrackedGroundLoot(currentHash, LokiPoe.MyPosition, PreExitLootHoldRadius)", mapSrc);
+            Assert.Contains("_lootHoldTimedOutAreaHash", mapSrc);
+            Assert.DoesNotContain("HasNearbyLootableWorldItem(60f)", mapSrc);
+            Assert.DoesNotContain("HasNearbyLootableWorldItem(90f)", mapSrc);
+            Assert.DoesNotContain("HasNearbyLootableWorldItem(95f)", mapSrc);
+        }
+
+        [Fact]
+        public void MidMapPortalPrevention_RequiresAtomicDropRemainingPortalsAndNoBossLootSettle_AndPreTraverseStashesExtras()
+        {
+            // 1. Portal budget math accounts for MapContainsPosPortals, deaths, prior trips, and duo (2-portal) round trips
+            Assert.Equal(3, TownVendorAndStashTask.ComputeRemainingMapPortals(mapContainsPosPortals: 0, deathsInMap: 1, priorTripPortalsUsed: 0, partySize: 2));
+            Assert.Equal(1, TownVendorAndStashTask.ComputeRemainingMapPortals(mapContainsPosPortals: 0, deathsInMap: 1, priorTripPortalsUsed: 2, partySize: 2));
+            Assert.Equal(1, TownVendorAndStashTask.ComputeRemainingMapPortals(mapContainsPosPortals: -3, deathsInMap: 0, priorTripPortalsUsed: 0, partySize: 2));
+
+            // 2. Mid-map portal is blocked at 51/60 (needs >=52 valuable cells after atomic drop), low portals (<2), boss fight/settle, or nearby loot
+            Assert.False(TownVendorAndStashTask.ShouldCreateMidMapTownPortal(
+                isMap: true, usedCells: 51, preSubAreaDumpRequested: false, remainingPortalsAfterTrip: 4, inBossFightOrLootSettle: false, hasNearbyLoot: false));
+            Assert.True(TownVendorAndStashTask.ShouldCreateMidMapTownPortal(
+                isMap: true, usedCells: 52, preSubAreaDumpRequested: false, remainingPortalsAfterTrip: 3, inBossFightOrLootSettle: false, hasNearbyLoot: false));
+            Assert.False(TownVendorAndStashTask.ShouldCreateMidMapTownPortal(
+                isMap: true, usedCells: 56, preSubAreaDumpRequested: false, remainingPortalsAfterTrip: 1, inBossFightOrLootSettle: false, hasNearbyLoot: false));
+            Assert.False(TownVendorAndStashTask.ShouldCreateMidMapTownPortal(
+                isMap: true, usedCells: 56, preSubAreaDumpRequested: false, remainingPortalsAfterTrip: 4, inBossFightOrLootSettle: true, hasNearbyLoot: false));
+            Assert.False(TownVendorAndStashTask.ShouldCreateMidMapTownPortal(
+                isMap: true, usedCells: 56, preSubAreaDumpRequested: false, remainingPortalsAfterTrip: 4, inBossFightOrLootSettle: false, hasNearbyLoot: true));
+
+            // 3. Boss fight & 8.5s/15s loot-settle guard stays active while Unique boss is alive/dying OR drops haven't settled
+            Assert.True(EndgameMapTask.EvaluateBossFightOrLootSettleActive(liveOrDyingUniqueBossPresent: true, bossKilledLogged: false, bossDropsSettled: false, bossKillSettleElapsedMs: -1));
+            Assert.True(EndgameMapTask.EvaluateBossFightOrLootSettleActive(liveOrDyingUniqueBossPresent: false, bossKilledLogged: true, bossDropsSettled: false, bossKillSettleElapsedMs: 4000));
+            Assert.False(EndgameMapTask.EvaluateBossFightOrLootSettleActive(liveOrDyingUniqueBossPresent: false, bossKilledLogged: true, bossDropsSettled: true, bossKillSettleElapsedMs: 4000));
+
+            // 4. Pre-Traverse Hideout hygiene stashes leftover unslotted Waystones/Tablets once per node
+            Assert.True(MapDeviceTask.ShouldStashExtraMapSuppliesBeforeTraverse(extraWaystoneCount: 1, extraTabletCount: 4, hasNearbyStash: true, alreadyAttemptedForNode: false));
+            Assert.False(MapDeviceTask.ShouldStashExtraMapSuppliesBeforeTraverse(extraWaystoneCount: 1, extraTabletCount: 4, hasNearbyStash: true, alreadyAttemptedForNode: true));
+            Assert.False(MapDeviceTask.ShouldStashExtraMapSuppliesBeforeTraverse(extraWaystoneCount: 0, extraTabletCount: 0, hasNearbyStash: true, alreadyAttemptedForNode: false));
+
+            // 5. Reopen-after-pre-Traverse-stash skips NoRunnableWaystone sustain loop until live AtlasMapDeviceUi opens
+            Assert.True(MapDeviceTask.ShouldAllowProceedWithoutBackpackWaystoneWhenSlottedStashDone(atlasUiOpened: false, mapDeviceUiOpened: false, hasStashedExtraSuppliesCoord: true));
+            Assert.True(MapDeviceTask.ShouldAllowProceedWithoutBackpackWaystoneWhenSlottedStashDone(atlasUiOpened: true, mapDeviceUiOpened: false, hasStashedExtraSuppliesCoord: true));
+            Assert.False(MapDeviceTask.ShouldAllowProceedWithoutBackpackWaystoneWhenSlottedStashDone(atlasUiOpened: true, mapDeviceUiOpened: true, hasStashedExtraSuppliesCoord: true));
+            Assert.False(MapDeviceTask.ShouldAllowProceedWithoutBackpackWaystoneWhenSlottedStashDone(atlasUiOpened: false, mapDeviceUiOpened: false, hasStashedExtraSuppliesCoord: false));
+
+            // 6. Omen protection & self-upgrade non-bypass guard
+            Assert.True(Poe2LootTriageEngine.IsOmenItem("Omen of Amelioration", "Omen"));
+            Assert.True(Poe2LootTriageEngine.IsOmenItem("Omen of Gambling", "Omen"));
+            Assert.True(Poe2LootTriageEngine.IsHighValueSpecialDrop("Omen of Amelioration", "Omen", string.Empty));
+            Assert.True(Poe2LootTriageEngine.IsHighValueSpecialDrop("Omen of Gambling", string.Empty, string.Empty));
+            Assert.False(Poe2LootTriageEngine.EvaluateFieldDropMapTrashDecision(isNonGearOrOmenOrProtectedUnique: true, isFieldDropTrashCandidate: true, isPendingSelfUpgrade: false));
+            Assert.False(Poe2LootTriageEngine.EvaluateFieldDropMapTrashDecision(isNonGearOrOmenOrProtectedUnique: false, isFieldDropTrashCandidate: true, isPendingSelfUpgrade: true));
+            Assert.True(Poe2LootTriageEngine.EvaluateFieldDropMapTrashDecision(isNonGearOrOmenOrProtectedUnique: false, isFieldDropTrashCandidate: true, isPendingSelfUpgrade: false));
+
+            // 7. Source wiring contracts via ReadPartialSources for split partial classes
+            string root = SuiteTestHelpers.ResolveRepoRoot();
+            string botDir = Path.Combine(root, "ForbiddenRitesSuite", "ForbiddenRitesBot");
+            string stashSrc = SuiteTestHelpers.ReadPartialSources(botDir, "Task.TownVendorAndStash");
+            string idSrc = File.ReadAllText(Path.Combine(botDir, "Task.AutoIdentifyAndEquip.cs"));
+            string triageSrc = File.ReadAllText(Path.Combine(botDir, "Poe2LootTriageEngine.cs"));
+            string mapDevSrc = File.ReadAllText(Path.Combine(botDir, "MapDeviceTask.cs"));
+            Assert.Contains("RunAtomicInMapIdAndDropPassAsync()", stashSrc);
+            Assert.Contains("IsBossFightOrLootSettleActive(currentHash)", stashSrc);
+            Assert.Contains("AutoDropTrashInZones", idSrc);
+            Assert.Contains("MarkFieldDroppedItem", idSrc);
+            Assert.Contains("IsOmenItem(", idSrc);
+            Assert.Contains("IsOmenItem(", triageSrc);
+            Assert.DoesNotContain("Poe2LootTriageEngine.ClassifyBackpackItem(item, settings) == ItemTriageDisposition.DisenchantOrVendorTrash", idSrc.Substring(idSrc.IndexOf("ShouldDropMapTrashItem", StringComparison.Ordinal), 700));
+            Assert.Contains("ShouldStashExtraMapSuppliesBeforeTraverse(", mapDevSrc);
+            Assert.Contains("ShouldAllowProceedWithoutBackpackWaystoneWhenSlottedStashDone(", mapDevSrc);
+        }
+
+        [Fact]
+        public void MicroBatch3_FullBagCooldownBackedOffBossKeysBreachOriginHandYieldAndBridgeDetour()
+        {
+            // 1. Non-permanent !CanFitItem uses atomic map drop once + transient cooldown (no permanent _blacklistedIds.Add)
+            Assert.True(LootAndInteractTask.ShouldUseInMapDropAndCooldownForFullInventory(isMap: true, autoDropTrashInZones: true, alreadyTriedAtomicDropForItem: false));
+            Assert.False(LootAndInteractTask.ShouldUseInMapDropAndCooldownForFullInventory(isMap: true, autoDropTrashInZones: true, alreadyTriedAtomicDropForItem: true));
+            Assert.False(LootAndInteractTask.ShouldUseInMapDropAndCooldownForFullInventory(isMap: false, autoDropTrashInZones: true, alreadyTriedAtomicDropForItem: false));
+
+            // 2. Backed-off Endgame Hubs skip withdrawing Boss Keys into backpack
+            Assert.True(EndgameHubUnlockTask.TryGetBossKeyHub("An Audience with the King", out var ritualHub));
+            Assert.Equal(LokiPoe.InGameState.WorldUi.EndGameRightWaypointType.CaerTarth, ritualHub);
+            Assert.True(EndgameHubUnlockTask.TryGetBossKeyHub("Breachstone", out var breachHub));
+            Assert.Equal(LokiPoe.InGameState.WorldUi.EndGameRightWaypointType.MonasteryOfKeepers, breachHub);
+            Assert.True(EndgameHubUnlockTask.TryGetBossKeyHub("Simulacrum", out var delHub));
+            Assert.Equal(LokiPoe.InGameState.WorldUi.EndGameRightWaypointType.TheWitheredWillow, delHub);
+            Assert.False(TownVendorAndStashTask.ShouldWithdrawBossKey("Breachstone", hasActiveQuestForKey: true, farmDuplicateBossKeys: false, alreadyInBackpack: false, hubBackedOff: true));
+            Assert.True(TownVendorAndStashTask.ShouldWithdrawBossKey("Breachstone", hasActiveQuestForKey: true, farmDuplicateBossKeys: false, alreadyInBackpack: false, hubBackedOff: false));
+
+            // 3. Breach post-stabilize origin-return timer pauses arrival settle until <=45f of origin (25s total cap)
+            Assert.True(LootAndInteractTask.ShouldContinueBreachPostStabilizeHold(distToOrigin: 180f, totalStabilizedMs: 18000L, originArrivalSettleMs: 0L, uniqueBreachMobAlive: false, uniqueSeenAfterStabilize: false));
+            Assert.False(LootAndInteractTask.ShouldContinueBreachPostStabilizeHold(distToOrigin: 180f, totalStabilizedMs: 25000L, originArrivalSettleMs: 0L, uniqueBreachMobAlive: false, uniqueSeenAfterStabilize: false));
+            Assert.True(LootAndInteractTask.ShouldContinueBreachPostStabilizeHold(distToOrigin: 30f, totalStabilizedMs: 19000L, originArrivalSettleMs: 3000L, uniqueBreachMobAlive: false, uniqueSeenAfterStabilize: false));
+            Assert.False(LootAndInteractTask.ShouldContinueBreachPostStabilizeHold(distToOrigin: 30f, totalStabilizedMs: 22000L, originArrivalSettleMs: 6000L, uniqueBreachMobAlive: false, uniqueSeenAfterStabilize: false));
+
+            // 4. Clasped Hand / BreachHand <=65f combat yield only when safe and solo/leader
+            Assert.True(LootAndInteractTask.EvaluateActionableBreachHand(isPartyFollowLeader: false, isActiveBreach: true, isValidUnopenedTargetableHand: true, dist: 45f, hpPct: 85f, esPct: 60f, esMax: 7900f, uniqueBossClose45: false));
+            Assert.False(LootAndInteractTask.EvaluateActionableBreachHand(isPartyFollowLeader: true, isActiveBreach: true, isValidUnopenedTargetableHand: true, dist: 45f, hpPct: 85f, esPct: 60f, esMax: 7900f, uniqueBossClose45: false));
+            Assert.False(LootAndInteractTask.EvaluateActionableBreachHand(isPartyFollowLeader: false, isActiveBreach: true, isValidUnopenedTargetableHand: true, dist: 45f, hpPct: 65f, esPct: 60f, esMax: 7900f, uniqueBossClose45: false));
+            Assert.False(LootAndInteractTask.EvaluateActionableBreachHand(isPartyFollowLeader: false, isActiveBreach: true, isValidUnopenedTargetableHand: true, dist: 45f, hpPct: 85f, esPct: 35f, esMax: 7900f, uniqueBossClose45: false));
+            Assert.False(LootAndInteractTask.EvaluateActionableBreachHand(isPartyFollowLeader: false, isActiveBreach: true, isValidUnopenedTargetableHand: true, dist: 45f, hpPct: 85f, esPct: 60f, esMax: 7900f, uniqueBossClose45: true));
+            // BreachHand metadata/settings/lock/path parity matches LootAndInteractTask chest interaction even when hasNearbyHostile20 == true
+            Assert.True(LootAndInteractTask.IsBreachHandChestMetadataEligible(openShrinesAndChests: true, deliriumFogSprint: false, wispTetherActive: false, distToSelf: 40f, distToWisp: 0f, isLocked: false, isHighValueOrQuestChest: true, hasPathToHand: true));
+            Assert.False(LootAndInteractTask.IsBreachHandChestMetadataEligible(openShrinesAndChests: false, deliriumFogSprint: false, wispTetherActive: false, distToSelf: 40f, distToWisp: 0f, isLocked: false, isHighValueOrQuestChest: true, hasPathToHand: true));
+            Assert.False(LootAndInteractTask.IsBreachHandChestMetadataEligible(openShrinesAndChests: true, deliriumFogSprint: false, wispTetherActive: false, distToSelf: 40f, distToWisp: 0f, isLocked: true, isHighValueOrQuestChest: true, hasPathToHand: true));
+            Assert.False(LootAndInteractTask.IsBreachHandChestMetadataEligible(openShrinesAndChests: true, deliriumFogSprint: true, wispTetherActive: false, distToSelf: 40f, distToWisp: 0f, isLocked: false, isHighValueOrQuestChest: true, hasPathToHand: true));
+            Assert.False(LootAndInteractTask.IsBreachHandChestMetadataEligible(openShrinesAndChests: true, deliriumFogSprint: false, wispTetherActive: true, distToSelf: 40f, distToWisp: 45f, isLocked: false, isHighValueOrQuestChest: true, hasPathToHand: true));
+
+            // 4b. curBestBpTier=0 -> withdraw T15 updates curBestBpTier=15 -> subsequent T13..T1 yield 0 needed
+            Assert.Equal(1, TownVendorAndStashTask.ComputeMapsTabWaystoneWithdrawCount(drainT1: false, runHighestAfter: true, desiredCount: 1, runnableT1: 0, runnableWaystones: 0, curBestBpTier: 0, candidateTier: 15));
+            Assert.Equal(0, TownVendorAndStashTask.ComputeMapsTabWaystoneWithdrawCount(drainT1: false, runHighestAfter: true, desiredCount: 1, runnableT1: 0, runnableWaystones: 1, curBestBpTier: 15, candidateTier: 13));
+
+            // 6. PartyFollow A* bridge detour selects walkable path corner <=65f instead of straight-line river interpolation
+            var myPos = new DreamPoeBot.Common.Vector2i(775, 320);
+            var finalDest = new DreamPoeBot.Common.Vector2i(743, 189);
+            var bridgePath = new[]
+            {
+                new DreamPoeBot.Common.Vector2i(820, 290), // 54f detour toward bridge
+                new DreamPoeBot.Common.Vector2i(840, 210), // 128f bridge apex
+                finalDest
+            };
+            var chosenCorner = PartyFollowTask.SelectFollowDetourCorner(myPos, bridgePath, finalDest);
+            Assert.Equal(new DreamPoeBot.Common.Vector2i(820, 290), chosenCorner);
+
+            // Fix 8: RitualFavorsUi walk-to-altar fallback proceeds to cached _knownRitualAltarPosById when frontier is exhausted (even if RitualsRemaining > 0)
+            Assert.True(LootAndInteractTask.ShouldYieldRitualShopWhenNoLiveTargetableAltars(
+                ritualsRemaining: 1, targetableLiveAltarCount: 0, frontierExhausted: false, cachedKnownAltarCount: 1));
+            Assert.False(LootAndInteractTask.ShouldYieldRitualShopWhenNoLiveTargetableAltars(
+                ritualsRemaining: 1, targetableLiveAltarCount: 0, frontierExhausted: true, cachedKnownAltarCount: 1));
+            Assert.True(LootAndInteractTask.ShouldYieldRitualShopWhenNoLiveTargetableAltars(
+                ritualsRemaining: 1, targetableLiveAltarCount: 0, frontierExhausted: true, cachedKnownAltarCount: 0));
+            // Close-range !IsTargetable cached altar: blacklists immediately when RitualsRemaining==0; cools down once then blacklists/latches when >0
+            var rem0Last = LootAndInteractTask.EvaluateCloseNonTargetableRitualAltarFailure(currentRitualsRemaining: 0, previousCloseAttempts: 0, remainingCandidateAltarsAfterFail: 0);
+            Assert.True(rem0Last.ShouldBlacklistAltar && rem0Last.ShouldLatchInspected);
+            var rem1Try1 = LootAndInteractTask.EvaluateCloseNonTargetableRitualAltarFailure(currentRitualsRemaining: 1, previousCloseAttempts: 0, remainingCandidateAltarsAfterFail: 1);
+            Assert.False(rem1Try1.ShouldBlacklistAltar);
+            Assert.False(rem1Try1.ShouldLatchInspected);
+            var rem1Try2 = LootAndInteractTask.EvaluateCloseNonTargetableRitualAltarFailure(currentRitualsRemaining: 1, previousCloseAttempts: rem1Try1.NextCloseAttempts, remainingCandidateAltarsAfterFail: 0);
+            Assert.True(rem1Try2.ShouldBlacklistAltar && rem1Try2.ShouldLatchInspected);
+
+            // Fix 9: Endgame maps never run campaign sub-island exit sweeps between visited breadcrumbs
+            Assert.False(ZoneExplorerTask.ShouldRunSubIslandExitSweep(isMapArea: true));
+            Assert.True(ZoneExplorerTask.ShouldRunSubIslandExitSweep(isMapArea: false));
+
+            // Source contracts for !CanFitItem cooldown, CombatTask Breach hand yield, Ritual cached altar & ZoneExplorer map sweep guard
+            string root = SuiteTestHelpers.ResolveRepoRoot();
+            string botDir = Path.Combine(root, "ForbiddenRitesSuite", "ForbiddenRitesBot");
+            string lootSrc = File.ReadAllText(Path.Combine(botDir, "Task.LootAndInteract.cs"));
+            string combatSrc = File.ReadAllText(Path.Combine(botDir, "Task.Combat.cs"));
+            string stashSrcAll = SuiteTestHelpers.ReadPartialSources(botDir, "Task.TownVendorAndStash");
+            string explorerSrcAll = SuiteTestHelpers.ReadPartialSources(botDir, "Task.ZoneExplorer");
+            Assert.Contains("FullInventoryLootCooldownMs", lootSrc);
+            Assert.Contains("HasNearbyActionableBreachHand(65f)", combatSrc);
+            Assert.Contains("FindNearestActionableBreachHand(65f)", lootSrc);
+            Assert.Contains("curBestBpTier = Math.Max(curBestBpTier, tier);", stashSrcAll);
+            Assert.Contains("ShouldRunSubIslandExitSweep(", explorerSrcAll);
+            Assert.Contains("Ritual Favors ready (TotalRitualsInZone={0}, RitualsRemaining={1}", lootSrc);
+            int fullInvIdx = lootSrc.IndexOf("Inventory full for '{0}'", StringComparison.Ordinal);
+            Assert.True(fullInvIdx > 0);
+            Assert.DoesNotContain("_blacklistedIds.Add(worldItem.Id)", lootSrc.Substring(Math.Max(0, fullInvIdx - 250), 350));
+        }
+
+        [Fact]
+        public void MicroBatch4_MuleSurvivability_RareDeployedEffects_DelayedBlast_And_DrowningOrb()
+        {
+            // Rare alive hostiles must NOT continue past Section B (TryGetDeployedEffects must still run)
+            bool skipNormal = ForbiddenRitesSuite.Routine.ForbiddenRitesRoutine.ShouldBypassEntityPathCheckForMonster(
+                DreamPoeBot.Loki.Game.GameData.Rarity.Normal, isAliveHostile: true, matchesVolatileOrExplosionMetadata: false, out bool contNormal);
+            Assert.True(contNormal);
+            Assert.False(skipNormal);
+
+            bool skipRare = ForbiddenRitesSuite.Routine.ForbiddenRitesRoutine.ShouldBypassEntityPathCheckForMonster(
+                DreamPoeBot.Loki.Game.GameData.Rarity.Rare, isAliveHostile: true, matchesVolatileOrExplosionMetadata: false, out bool contRare);
+            Assert.False(contRare);
+            Assert.True(skipRare);
+
+            bool skipRareVolatile = ForbiddenRitesSuite.Routine.ForbiddenRitesRoutine.ShouldBypassEntityPathCheckForMonster(
+                DreamPoeBot.Loki.Game.GameData.Rarity.Rare, isAliveHostile: true, matchesVolatileOrExplosionMetadata: true, out bool contRareVolatile);
+            Assert.False(contRareVolatile);
+            Assert.False(skipRareVolatile);
+
+            bool skipUnique = ForbiddenRitesSuite.Routine.ForbiddenRitesRoutine.ShouldBypassEntityPathCheckForMonster(
+                DreamPoeBot.Loki.Game.GameData.Rarity.Unique, isAliveHostile: true, matchesVolatileOrExplosionMetadata: false, out bool contUnique);
+            Assert.False(contUnique);
+            Assert.True(skipUnique);
+
+            Assert.True(ForbiddenRitesSuite.Routine.ForbiddenRitesRoutine.IsVolatileOrOnDeathExplosionMetadata("Delayed Blast", "Metadata/Effects/delayed_blast"));
+            Assert.True(ForbiddenRitesSuite.Routine.ForbiddenRitesRoutine.IsVolatileOrOnDeathExplosionMetadata("Drowning Orb", "Metadata/Monsters/RiverHag/DrowningOrb"));
+
+            // SquirechairRoutine survivability contracts
+            string root = SuiteTestHelpers.ResolveRepoRoot();
+            string squireSrc = File.ReadAllText(Path.Combine(root, "ForbiddenRitesSuite", "SquirechairRoutine", "SquirechairRoutine.cs"));
+            Assert.Contains("TryFindGroundHazardEscape(", squireSrc);
+            Assert.Contains("IsBeamOrDrowningHazardAura(", squireSrc);
+            Assert.Contains("ShouldAbortWarBannerSwap(", squireSrc);
+            Assert.Contains("ShouldUseBleedingLifeFlaskOverride(", squireSrc);
+            Assert.Contains("ShouldFilterStationaryBossAdd(", squireSrc);
+            Assert.Contains("actor.TryGetDeployedEffects(", squireSrc);
+            Assert.Contains("delayed_blast", squireSrc);
+            Assert.Contains("DrowningOrb", squireSrc);
+            Assert.Contains("Keys.Space", squireSrc);
+            Assert.DoesNotContain("Environment.TickCount64", squireSrc);
+            Assert.DoesNotContain("Thread.Sleep", squireSrc);
+            Assert.DoesNotContain("Task.Run", squireSrc);
+        }
+
+        [Fact]
+        public void MicroBatch4_FollowerMechanicTrackerExclusions_BlocksStrongboxEssenceAndRitual()
+        {
+            Assert.True(LootAndInteractTask.IsExcludedFollowerBacktrackLabel("Rare Chest 'Iron Strongbox'"));
+            Assert.True(LootAndInteractTask.IsExcludedFollowerBacktrackLabel("Essence Monolith 'Whispering Essence'"));
+            Assert.True(LootAndInteractTask.IsExcludedFollowerBacktrackLabel("RitualAltar @ (10,20)"));
+            Assert.False(LootAndInteractTask.IsExcludedFollowerBacktrackLabel("Item 'Divine Orb'"));
+
+            Assert.False(LootAndInteractTask.ShouldAllowLoggedPoiBacktrack(
+                BotOperatingMode.PartyFollowLeader, true, true, 40f,
+                "Rare Chest 'Strongbox'", false, true));
+            Assert.False(LootAndInteractTask.ShouldAllowLoggedPoiBacktrack(
+                BotOperatingMode.PartyFollowLeader, true, true, 40f,
+                "Essence Monolith 'Greed'", false, true));
+            Assert.False(LootAndInteractTask.ShouldAllowLoggedPoiBacktrack(
+                BotOperatingMode.PartyFollowLeader, true, true, 40f,
+                "Ritual Altar", false, true));
+
+            // Solo mode remains allowed
+            Assert.True(LootAndInteractTask.ShouldAllowLoggedPoiBacktrack(
+                BotOperatingMode.SoloCampaignAndMaps, true, false, 80f,
+                "Essence Monolith 'Greed'", false, true));
+        }
+
+        [Fact]
+        public void MicroBatch4_BossAddFiltering_ExcludesTotemAndBoneWallNearUniqueBossButKeepsPriorityTotems()
+        {
+            Assert.True(ForbiddenRitesSuite.Routine.ForbiddenRitesRoutine.ShouldFilterStationaryBossAdd(
+                "Bone Wall", "Metadata/Monsters/Boss/BoneWall", nearUniqueBoss: true));
+            Assert.True(ForbiddenRitesSuite.Routine.ForbiddenRitesRoutine.ShouldFilterStationaryBossAdd(
+                "Ciara's Totem", "Metadata/Monsters/Totems/CiaraTotem", nearUniqueBoss: true));
+            Assert.False(ForbiddenRitesSuite.Routine.ForbiddenRitesRoutine.ShouldFilterStationaryBossAdd(
+                "Bone Wall", "Metadata/Monsters/Boss/BoneWall", nearUniqueBoss: false));
+            Assert.False(ForbiddenRitesSuite.Routine.ForbiddenRitesRoutine.ShouldFilterStationaryBossAdd(
+                "Karui Totem", "Metadata/Monsters/KaruiTotem", nearUniqueBoss: true));
+            Assert.False(ForbiddenRitesSuite.Routine.ForbiddenRitesRoutine.ShouldFilterStationaryBossAdd(
+                "Cage Totem", "Metadata/Monsters/CageTotem", nearUniqueBoss: true));
+        }
+
+        [Fact]
+        public void MicroBatch4_TelemetryAndCoopRevivePolish()
+        {
+            Assert.True(ResurrectionTask.IsNoReviveMapMod(-5));
+            Assert.True(ResurrectionTask.IsNoReviveMapMod(-6));
+            Assert.False(ResurrectionTask.IsNoReviveMapMod(-4));
+            Assert.False(ResurrectionTask.IsNoReviveMapMod(0));
+
+            Assert.True(ResurrectionTask.ShouldLogWaitForPartyRez(isTimerRunning: false, elapsedMs: 0));
+            Assert.False(ResurrectionTask.ShouldLogWaitForPartyRez(isTimerRunning: true, elapsedMs: 5000));
+            Assert.True(ResurrectionTask.ShouldLogWaitForPartyRez(isTimerRunning: true, elapsedMs: 10000));
+
+            Assert.True(LootAndInteractTask.ShouldCountLootTelemetryTimeout("Waystone (Tier 15)", "Waystone"));
+            Assert.True(LootAndInteractTask.ShouldCountLootTelemetryTimeout("Ritual Tablet", "Tablet"));
+            Assert.False(LootAndInteractTask.ShouldCountLootTelemetryTimeout("Orb of Augmentation", "StackableCurrency"));
         }
     }
 }

@@ -166,6 +166,30 @@ namespace ForbiddenRitesSuite.Bot
 
         [JsonProperty("combos")]
         public List<TradeCraftPlanCombo> Combos { get; set; } = new List<TradeCraftPlanCombo>();
+
+        [JsonProperty("preferredOrbTier")]
+        public string PreferredOrbTier { get; set; } = string.Empty;
+
+        [JsonProperty("expectedSellEx")]
+        public double ExpectedSellEx { get; set; }
+
+        [JsonProperty("estimatedCraftCostEx")]
+        public double EstimatedCraftCostEx { get; set; }
+
+        [JsonProperty("targetExpectedProfitRatio")]
+        public double TargetExpectedProfitRatio { get; set; } = 1.25;
+    }
+
+    public sealed class CraftPlanTelemetryEntry
+    {
+        public string PlanName { get; set; } = string.Empty;
+        public int Attempts { get; set; }
+        public int PromotionSuccesses { get; set; }
+        public int ProfitStopHits { get; set; }
+        public double TotalSpentEx { get; set; }
+        public double TotalCraftedValueEx { get; set; }
+        public double HitRatePct { get; set; }
+        public double RoiPct { get; set; }
     }
 
     public sealed class AutoCraftingTelemetrySnapshot
@@ -181,6 +205,8 @@ namespace ForbiddenRitesSuite.Bot
         public int ActiveCraftPlansCount { get; set; }
         public string LastCraftSummary { get; set; } = "Idle";
         public DateTime LastUpdatedUtc { get; set; } = DateTime.UtcNow;
+        public Dictionary<string, CraftPlanTelemetryEntry> PerPlanStats { get; set; } =
+            new Dictionary<string, CraftPlanTelemetryEntry>(StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -255,6 +281,23 @@ namespace ForbiddenRitesSuite.Bot
             EnsureCraftPlansLoaded();
             lock (StateLock)
             {
+                var perPlanCopy = new Dictionary<string, CraftPlanTelemetryEntry>(StringComparer.OrdinalIgnoreCase);
+                foreach (var kvp in Telemetry.PerPlanStats)
+                {
+                    var e = kvp.Value;
+                    perPlanCopy[kvp.Key] = new CraftPlanTelemetryEntry
+                    {
+                        PlanName = e.PlanName,
+                        Attempts = e.Attempts,
+                        PromotionSuccesses = e.PromotionSuccesses,
+                        ProfitStopHits = e.ProfitStopHits,
+                        TotalSpentEx = Math.Round(e.TotalSpentEx, 2),
+                        TotalCraftedValueEx = Math.Round(e.TotalCraftedValueEx, 2),
+                        HitRatePct = Math.Round(e.HitRatePct, 2),
+                        RoiPct = Math.Round(e.RoiPct, 2)
+                    };
+                }
+
                 return new AutoCraftingTelemetrySnapshot
                 {
                     CraftsAttempted = Telemetry.CraftsAttempted,
@@ -267,8 +310,27 @@ namespace ForbiddenRitesSuite.Bot
                     CompletedMapsSinceLastBatch = _completedMapsSinceBatch,
                     ActiveCraftPlansCount = ActiveCraftPlans.Count(p => p.Enabled),
                     LastCraftSummary = Telemetry.LastCraftSummary,
-                    LastUpdatedUtc = Telemetry.LastUpdatedUtc
+                    LastUpdatedUtc = Telemetry.LastUpdatedUtc,
+                    PerPlanStats = perPlanCopy
                 };
+            }
+        }
+
+        public static void ResetTelemetryForTesting()
+        {
+            lock (StateLock)
+            {
+                Telemetry.CraftsAttempted = 0;
+                Telemetry.ZeroRngRescuesCompleted = 0;
+                Telemetry.CurrencySpentEx = 0.0;
+                Telemetry.SelfUpgradesCrafted = 0;
+                Telemetry.ProfitStopHitsListed = 0;
+                Telemetry.EstimatedCraftedValueEx = 0.0;
+                Telemetry.QueuedDesecratedCount = 0;
+                Telemetry.CompletedMapsSinceLastBatch = 0;
+                Telemetry.LastCraftSummary = "Idle";
+                Telemetry.LastUpdatedUtc = DateTime.UtcNow;
+                Telemetry.PerPlanStats.Clear();
             }
         }
 
@@ -559,24 +621,26 @@ namespace ForbiddenRitesSuite.Bot
 
         private static void SeedBaselineCurrencyRates()
         {
+            // Baseline Conquerors of Wraeclast (2026-12-28) live rates in Exalted Orbs
             CurrencyExaltRates["Exalted Orb"] = 1.0;
-            CurrencyExaltRates["Greater Exalted Orb"] = 19.0;
-            CurrencyExaltRates["Perfect Exalted Orb"] = 505.0;
-            CurrencyExaltRates["Orb of Transmutation"] = 0.08;
-            CurrencyExaltRates["Greater Orb of Transmutation"] = 2.0;
-            CurrencyExaltRates["Perfect Orb of Transmutation"] = 20.0;
-            CurrencyExaltRates["Orb of Augmentation"] = 0.08;
-            CurrencyExaltRates["Greater Orb of Augmentation"] = 1.4;
-            CurrencyExaltRates["Perfect Orb of Augmentation"] = 45.0;
-            CurrencyExaltRates["Regal Orb"] = 1.2;
-            CurrencyExaltRates["Greater Regal Orb"] = 19.0;
-            CurrencyExaltRates["Perfect Regal Orb"] = 40.0;
+            CurrencyExaltRates["Greater Exalted Orb"] = 6.0;
+            CurrencyExaltRates["Perfect Exalted Orb"] = 820.0;
+            CurrencyExaltRates["Orb of Transmutation"] = 0.26;
+            CurrencyExaltRates["Greater Orb of Transmutation"] = 0.46;
+            CurrencyExaltRates["Perfect Orb of Transmutation"] = 22.0;
+            CurrencyExaltRates["Orb of Augmentation"] = 0.25;
+            CurrencyExaltRates["Greater Orb of Augmentation"] = 0.50;
+            CurrencyExaltRates["Perfect Orb of Augmentation"] = 84.0;
+            CurrencyExaltRates["Regal Orb"] = 0.92;
+            CurrencyExaltRates["Greater Regal Orb"] = 2.34;
+            CurrencyExaltRates["Perfect Regal Orb"] = 25.29;
             CurrencyExaltRates["Orb of Alchemy"] = 1.5;
-            CurrencyExaltRates["Chaos Orb"] = 33.5;
-            CurrencyExaltRates["Greater Chaos Orb"] = 37.5;
-            CurrencyExaltRates["Perfect Chaos Orb"] = 1051.0;
-            CurrencyExaltRates["Divine Orb"] = 380.0;
-            CurrencyExaltRates["Orb of Annulment"] = 65.0;
+            CurrencyExaltRates["Chaos Orb"] = 16.5;
+            CurrencyExaltRates["Greater Chaos Orb"] = 47.06;
+            CurrencyExaltRates["Perfect Chaos Orb"] = 1229.0;
+            CurrencyExaltRates["Divine Orb"] = 375.0;
+            CurrencyExaltRates["Orb of Annulment"] = 145.0;
+            CurrencyExaltRates["Fracturing Orb"] = 1292.0;
             CurrencyExaltRates["Vaal Orb"] = 8.0;
             CurrencyExaltRates["Orb of Chance"] = 10.0;
             CurrencyExaltRates["Artificer's Orb"] = 3.0;
@@ -584,18 +648,63 @@ namespace ForbiddenRitesSuite.Bot
             CurrencyExaltRates["Chilling Flux"] = 0.4;
             CurrencyExaltRates["Crackling Flux"] = 0.4;
             CurrencyExaltRates["Void Flux"] = 0.8;
-            CurrencyExaltRates["Preserved Jawbone"] = 1.2;
-            CurrencyExaltRates["Preserved Rib"] = 1.2;
-            CurrencyExaltRates["Preserved Collarbone"] = 1.2;
-            CurrencyExaltRates["Preserved Cranium"] = 1.5;
-            CurrencyExaltRates["Preserved Vertebrae"] = 1.5;
-            CurrencyExaltRates["Omen of Sinistral Exaltation"] = 6.0;
-            CurrencyExaltRates["Omen of Dextral Exaltation"] = 6.0;
+            CurrencyExaltRates["Preserved Jawbone"] = 6.1;
+            CurrencyExaltRates["Preserved Rib"] = 6.1;
+            CurrencyExaltRates["Preserved Collarbone"] = 48.0;
+            CurrencyExaltRates["Preserved Cranium"] = 73.6;
+            CurrencyExaltRates["Preserved Vertebrae"] = 6.1;
+            CurrencyExaltRates["Ancient Jawbone"] = 2222.0;
+            CurrencyExaltRates["Ancient Collarbone"] = 811.0;
+            CurrencyExaltRates["Ancient Rib"] = 691.0;
+            CurrencyExaltRates["Omen of Sinistral Exaltation"] = 18.9;
+            CurrencyExaltRates["Omen of Dextral Exaltation"] = 12.6;
             CurrencyExaltRates["Omen of Catalysing Exaltation"] = 10.0;
             CurrencyExaltRates["Omen of Homogenising Exaltation"] = 14.0;
-            CurrencyExaltRates["Omen of Sinistral Necromancy"] = 8.0;
-            CurrencyExaltRates["Omen of Dextral Necromancy"] = 8.0;
-            CurrencyExaltRates["Omen of Whittling"] = 95.0;
+            CurrencyExaltRates["Omen of Sinistral Necromancy"] = 110.2;
+            CurrencyExaltRates["Omen of Dextral Necromancy"] = 83.7;
+            CurrencyExaltRates["Omen of Whittling"] = 1825.0;
+            CurrencyExaltRates["Omen of Light"] = 6835.0;
+            CurrencyExaltRates["Omen of Sinistral Annulment"] = 2656.0;
+            CurrencyExaltRates["Omen of Dextral Annulment"] = 2323.0;
+            CurrencyExaltRates["Omen of Sinistral Erasure"] = 2536.0;
+            CurrencyExaltRates["Omen of Dextral Erasure"] = 2140.0;
+            CurrencyExaltRates["Omen of Abyssal Echoes"] = 784.0;
+            CurrencyExaltRates["Omen of Amelioration"] = 58.8;
+            CurrencyExaltRates["Greater Essence of Sorcery"] = 0.93;
+            CurrencyExaltRates["Greater Essence of Command"] = 1.09;
+            CurrencyExaltRates["Greater Essence of Alacrity"] = 0.53;
+            CurrencyExaltRates["Greater Essence of Enhancement"] = 0.43;
+            CurrencyExaltRates["Greater Essence of Battle"] = 0.16;
+            CurrencyExaltRates["Greater Essence of Ruin"] = 5.77;
+            CurrencyExaltRates["Greater Essence of Haste"] = 6.44;
+            CurrencyExaltRates["Greater Essence of Opulence"] = 29.86;
+            CurrencyExaltRates["Perfect Essence of Battle"] = 37.80;
+            CurrencyExaltRates["Perfect Essence of Haste"] = 25.57;
+            CurrencyExaltRates["Perfect Essence of Enhancement"] = 18.69;
+            CurrencyExaltRates["Perfect Essence of Opulence"] = 8.20;
+            CurrencyExaltRates["Perfect Essence of Command"] = 6.60;
+            CurrencyExaltRates["Essence of Horror"] = 331.3;
+            CurrencyExaltRates["Essence of Hysteria"] = 231.9;
+            CurrencyExaltRates["Essence of the Breach"] = 52.2;
+            CurrencyExaltRates["Soul Core of Azcapa"] = 538.0;
+            CurrencyExaltRates["Soul Core of Jiquani"] = 313.0;
+            CurrencyExaltRates["Soul Core of Tacati"] = 110.0;
+            CurrencyExaltRates["Soul Core of Quipolatl"] = 94.5;
+            CurrencyExaltRates["Soul Core of Citaqualotl"] = 68.9;
+            CurrencyExaltRates["Concentrated Liquid Isolation"] = 1599.0;
+            CurrencyExaltRates["Potent Liquid Ferocity"] = 889.0;
+            CurrencyExaltRates["Concentrated Liquid Suffering"] = 489.0;
+            CurrencyExaltRates["Concentrated Liquid Fear"] = 172.0;
+            CurrencyExaltRates["Liquid Despair"] = 52.3;
+            CurrencyExaltRates["Liquid Disgust"] = 16.8;
+            CurrencyExaltRates["Refined Necrotic Catalyst"] = 395.9;
+            CurrencyExaltRates["Refined Reaver Catalyst"] = 109.1;
+            CurrencyExaltRates["Reaver Catalyst"] = 108.4;
+            CurrencyExaltRates["Sibilant Catalyst"] = 52.9;
+            CurrencyExaltRates["Xoph's Catalyst"] = 29.4;
+            CurrencyExaltRates["Skittering Catalyst"] = 24.3;
+            CurrencyExaltRates["Masterwork Rune"] = 217.0;
+            CurrencyExaltRates["Orb of Extraction"] = 814.0;
         }
 
         public static double GetCurrencyExaltRate(string currencyName, double fallbackEx = 0.5)
@@ -798,6 +907,19 @@ namespace ForbiddenRitesSuite.Bot
         /// <summary>
         /// Guard 3: Computes exact conditional mod probability over the 82 extracted PoE2 spawn-weight corpora.
         /// </summary>
+        private static bool IsJewelCorpusName(string corpusName)
+        {
+            if (string.IsNullOrWhiteSpace(corpusName))
+                return false;
+
+            return corpusName.Contains("Jewel", StringComparison.OrdinalIgnoreCase) ||
+                   corpusName.Contains("Time-Lost", StringComparison.OrdinalIgnoreCase) ||
+                   corpusName.Equals("Sapphire", StringComparison.OrdinalIgnoreCase) ||
+                   corpusName.Equals("Emerald", StringComparison.OrdinalIgnoreCase) ||
+                   corpusName.Equals("Ruby", StringComparison.OrdinalIgnoreCase) ||
+                   corpusName.Equals("Diamond", StringComparison.OrdinalIgnoreCase);
+        }
+
         public static OrbOddsCalculation ComputeExactOrbHitOdds(
             string corpusName,
             int itemLevel,
@@ -808,7 +930,7 @@ namespace ForbiddenRitesSuite.Bot
             IEnumerable<string> blockedGroups = null)
         {
             EnsureWeightsLoaded();
-            bool isJewel = corpusName != null && corpusName.Contains("Jewel", StringComparison.OrdinalIgnoreCase);
+            bool isJewel = IsJewelCorpusName(corpusName);
             int minFloor = GetOrbTierMinModLevel(family, tier, isJewel);
 
             var result = new OrbOddsCalculation
@@ -1066,6 +1188,424 @@ namespace ForbiddenRitesSuite.Bot
         // =========================================================================
         // SECTION 3: 3-TIER BANKROLL GATE, GROUND CHASE BASES & PRE-VENDOR TRIAGE
         // =========================================================================
+
+        private static readonly HashSet<string> Tier3ProtectedCurrencyNames =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "Perfect Orb of Augmentation",
+                "Perfect Orb of Transmutation",
+                "Perfect Exalted Orb",
+                "Perfect Chaos Orb",
+                "Omen of Whittling",
+                "Omen of Light",
+                "Fracturing Orb",
+                "Omen of Sinistral Annulment",
+                "Omen of Dextral Annulment",
+                "Omen of Sinistral Erasure",
+                "Omen of Dextral Erasure"
+            };
+
+        public static bool IsTier3ProtectedCurrency(string currencyName)
+        {
+            if (string.IsNullOrWhiteSpace(currencyName))
+                return false;
+
+            string trimmed = currencyName.Trim();
+            if (Tier3ProtectedCurrencyNames.Contains(trimmed))
+                return true;
+
+            if (trimmed.StartsWith("Ancient ", StringComparison.OrdinalIgnoreCase) &&
+                (trimmed.Contains("Jawbone", StringComparison.OrdinalIgnoreCase) ||
+                 trimmed.Contains("Collarbone", StringComparison.OrdinalIgnoreCase) ||
+                 trimmed.Contains("Rib", StringComparison.OrdinalIgnoreCase) ||
+                 trimmed.Contains("Cranium", StringComparison.OrdinalIgnoreCase) ||
+                 trimmed.Contains("Vertebrae", StringComparison.OrdinalIgnoreCase) ||
+                 trimmed.Contains("Bone", StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+
+            return false;
+        }
+
+        public static bool CanSpendTier3Currency(
+            ForbiddenRitesSettings settings,
+            StashBankrollSnapshot bankroll,
+            TradeCraftPlanImport plan,
+            double expectedSaleEx,
+            double unitOrbCostEx,
+            int attempts90Pct,
+            out string reason)
+        {
+            if (settings == null || !settings.EnableAutoCrafting)
+            {
+                reason = "Auto-crafting is disabled.";
+                return false;
+            }
+
+            if (!settings.EnableTier3ProfitPlanHighCurrency)
+            {
+                reason = "EnableTier3ProfitPlanHighCurrency is disabled.";
+                return false;
+            }
+
+            if (plan == null || !plan.AllowTier3Currency)
+            {
+                reason = "CraftPlan does not enable allowTier3Currency.";
+                return false;
+            }
+
+            if (bankroll == null)
+            {
+                reason = "Bankroll snapshot is null.";
+                return false;
+            }
+
+            if (bankroll.ExaltedOrbs < settings.MinExaltReserveForTier2Crafting)
+            {
+                reason = $"Exalted reserve {bankroll.ExaltedOrbs} < MinExaltReserveForTier2Crafting ({settings.MinExaltReserveForTier2Crafting}).";
+                return false;
+            }
+
+            if (unitOrbCostEx <= 0.0)
+            {
+                reason = "Unit orb cost must be positive.";
+                return false;
+            }
+
+            int effectiveAttempts90 = Math.Max(1, attempts90Pct);
+            double orbMeanCostEx = attempts90Pct > 0
+                ? unitOrbCostEx * (effectiveAttempts90 / 2.302585)
+                : unitOrbCostEx;
+            double meanCostEx = Math.Max(plan.EstimatedCraftCostEx, orbMeanCostEx);
+            double effectiveSaleEx = expectedSaleEx > 0.0 ? expectedSaleEx : plan.ExpectedSellEx;
+            double requiredRatio = plan.TargetExpectedProfitRatio > 1.0 ? plan.TargetExpectedProfitRatio : 1.25;
+
+            if (effectiveSaleEx <= 0.0 || effectiveSaleEx < requiredRatio * meanCostEx)
+            {
+                reason = $"Expected sale {effectiveSaleEx:0.#} Ex < {requiredRatio:0.##}x expected craft cost {meanCostEx:0.#} Ex.";
+                return false;
+            }
+
+            double n90CostEx = effectiveAttempts90 * unitOrbCostEx;
+            double maxBankrollSpendEx = bankroll.ExaltedOrbs * (settings.MaxCraftBankrollFractionPercent / 100.0);
+            if (n90CostEx > maxBankrollSpendEx)
+            {
+                reason = $"N90 bankroll cost {n90CostEx:0.#} Ex > {settings.MaxCraftBankrollFractionPercent}% bankroll cap ({maxBankrollSpendEx:0.#} Ex).";
+                return false;
+            }
+
+            reason = $"Tier-3 spend approved: EV={effectiveSaleEx:0.#}/{meanCostEx:0.#} Ex ({effectiveSaleEx / meanCostEx:0.##}x), N90={n90CostEx:0.#} Ex <= {maxBankrollSpendEx:0.#} Ex.";
+            return true;
+        }
+
+        public static TradeCraftPlanImport FindMatchingCraftPlan(Item item)
+        {
+            if (item == null || !item.IsValid)
+                return null;
+
+            return FindMatchingCraftPlan(item.Class, item.Name ?? item.FullName, item.ItemLevel);
+        }
+
+        public static TradeCraftPlanImport FindMatchingCraftPlan(string itemClass, string baseName, int itemLevel)
+        {
+            var plans = EnsureCraftPlansLoaded();
+            if (plans == null || plans.Count == 0)
+                return null;
+
+            string cls = itemClass ?? string.Empty;
+            string name = baseName ?? string.Empty;
+
+            foreach (var plan in plans)
+            {
+                if (plan == null || !plan.Enabled || itemLevel < plan.MinItemLevel)
+                    continue;
+
+                if (plan.BaseTypes != null && plan.BaseTypes.Any(b =>
+                    !string.IsNullOrWhiteSpace(b) &&
+                    (name.Equals(b, StringComparison.OrdinalIgnoreCase) ||
+                     name.Contains(b, StringComparison.OrdinalIgnoreCase))))
+                {
+                    return plan;
+                }
+            }
+
+            ResolveCorpusAndOrbCeilingForItem(cls, name, null, out string resolvedCorpus, out _, out _);
+            if (!string.IsNullOrWhiteSpace(resolvedCorpus))
+            {
+                foreach (var plan in plans)
+                {
+                    if (plan != null && plan.Enabled && itemLevel >= plan.MinItemLevel &&
+                        string.Equals(plan.Corpus, resolvedCorpus, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return plan;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        public static bool ResolveCorpusAndOrbCeilingForItem(
+            Item item,
+            TradeCraftPlanImport plan,
+            out string corpusName,
+            out OrbQualityTier maxAutonomousMagicTier,
+            out int safeTargetModLevel)
+        {
+            if (item == null || !item.IsValid)
+            {
+                corpusName = plan?.Corpus ?? string.Empty;
+                maxAutonomousMagicTier = OrbQualityTier.Greater;
+                safeTargetModLevel = 44;
+                return false;
+            }
+
+            int armour = 0;
+            int evasion = 0;
+            int es = 0;
+            try { armour = item.ArmorValue; } catch { }
+            try { evasion = item.BaseEvasion; } catch { }
+            try { es = item.BaseEnergyShield; } catch { }
+
+            return ResolveCorpusAndOrbCeilingForItem(
+                item.Class,
+                item.Name ?? item.FullName,
+                plan,
+                out corpusName,
+                out maxAutonomousMagicTier,
+                out safeTargetModLevel,
+                armour,
+                evasion,
+                es);
+        }
+
+        public static bool ResolveCorpusAndOrbCeilingForItem(
+            string itemClass,
+            string baseName,
+            TradeCraftPlanImport plan,
+            out string corpusName,
+            out OrbQualityTier maxAutonomousMagicTier,
+            out int safeTargetModLevel,
+            int baseArmour = 0,
+            int baseEvasion = 0,
+            int baseEnergyShield = 0)
+        {
+            EnsureWeightsLoaded();
+            string cls = itemClass ?? string.Empty;
+            string name = baseName ?? string.Empty;
+
+            maxAutonomousMagicTier = OrbQualityTier.Greater;
+            safeTargetModLevel = 44;
+            corpusName = plan?.Corpus ?? string.Empty;
+
+            // 1. Jewels (tierless iLvl 1 pool -> strictly Normal L_min = 0)
+            if (cls.Contains("Jewel", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("Time-Lost", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("Sapphire", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("Emerald", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("Ruby", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("Diamond", StringComparison.OrdinalIgnoreCase))
+            {
+                if (name.Contains("Time-Lost", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (name.Contains("Emerald", StringComparison.OrdinalIgnoreCase)) corpusName = "Time-Lost_Emerald";
+                    else if (name.Contains("Ruby", StringComparison.OrdinalIgnoreCase)) corpusName = "Time-Lost_Ruby";
+                    else if (name.Contains("Diamond", StringComparison.OrdinalIgnoreCase)) corpusName = "Time-Lost_Diamond";
+                    else corpusName = "Time-Lost_Sapphire";
+                }
+                else if (name.Contains("Emerald", StringComparison.OrdinalIgnoreCase)) corpusName = "Emerald";
+                else if (name.Contains("Ruby", StringComparison.OrdinalIgnoreCase)) corpusName = "Ruby";
+                else if (name.Contains("Diamond", StringComparison.OrdinalIgnoreCase)) corpusName = "Diamond";
+                else corpusName = "Sapphire";
+
+                maxAutonomousMagicTier = OrbQualityTier.Normal;
+                safeTargetModLevel = 0;
+                return true;
+            }
+
+            // 2. Foci (+2 Spell Skills is iLvl 41 -> strictly Normal L_min = 0; Guard 7 blocks +Spirit)
+            if (cls.Contains("Focus", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("Focus", StringComparison.OrdinalIgnoreCase))
+            {
+                corpusName = "Foci";
+                maxAutonomousMagicTier = OrbQualityTier.Normal;
+                safeTargetModLevel = 0;
+                return true;
+            }
+
+            // 3. Quivers (+1/+2 Proj & Attack Speed bands -> Normal L_min = 0)
+            if (cls.Contains("Quiver", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("Quiver", StringComparison.OrdinalIgnoreCase))
+            {
+                corpusName = "Quivers";
+                maxAutonomousMagicTier = OrbQualityTier.Normal;
+                safeTargetModLevel = 0;
+                return true;
+            }
+
+            // 4. Weapons (check Quarterstaff before Staff; Crossbow before Bow)
+            if (cls.Contains("Quarterstaff", StringComparison.OrdinalIgnoreCase) ||
+                name.Contains("Quarterstaff", StringComparison.OrdinalIgnoreCase))
+            {
+                corpusName = "Quarterstaves";
+            }
+            else if (cls.Contains("Wand", StringComparison.OrdinalIgnoreCase) ||
+                     name.Contains("Wand", StringComparison.OrdinalIgnoreCase))
+            {
+                corpusName = "Wands";
+            }
+            else if (cls.Contains("Staff", StringComparison.OrdinalIgnoreCase) ||
+                     name.Contains("Staff", StringComparison.OrdinalIgnoreCase))
+            {
+                corpusName = "Staves";
+            }
+            else if (cls.Contains("Sceptre", StringComparison.OrdinalIgnoreCase) ||
+                     name.Contains("Sceptre", StringComparison.OrdinalIgnoreCase))
+            {
+                corpusName = "Sceptres";
+            }
+            else if (cls.Contains("Crossbow", StringComparison.OrdinalIgnoreCase) ||
+                     name.Contains("Crossbow", StringComparison.OrdinalIgnoreCase))
+            {
+                corpusName = "Crossbows";
+            }
+            else if (cls.Contains("Bow", StringComparison.OrdinalIgnoreCase) ||
+                     name.Contains("Bow", StringComparison.OrdinalIgnoreCase))
+            {
+                corpusName = "Bows";
+            }
+            else if (cls.Contains("Ring", StringComparison.OrdinalIgnoreCase) ||
+                     name.Contains("Ring", StringComparison.OrdinalIgnoreCase))
+            {
+                corpusName = "Rings";
+            }
+            else if (cls.Contains("Belt", StringComparison.OrdinalIgnoreCase) ||
+                     name.Contains("Belt", StringComparison.OrdinalIgnoreCase))
+            {
+                corpusName = "Belts";
+            }
+            else if (cls.Contains("Amulet", StringComparison.OrdinalIgnoreCase) ||
+                     name.Contains("Amulet", StringComparison.OrdinalIgnoreCase))
+            {
+                corpusName = "Amulets";
+                // +2/+3 Skills on Amulets include iLvl 41 (+2) -> Normal when targeting skill suffixes or preferredOrbTier == "normal"
+                bool skillFocusOnly = plan?.DesiredMods != null && plan.DesiredMods.Count > 0 &&
+                                      plan.DesiredMods.All(m => m.Contains("Skills", StringComparison.OrdinalIgnoreCase));
+                if (skillFocusOnly)
+                {
+                    maxAutonomousMagicTier = OrbQualityTier.Normal;
+                    safeTargetModLevel = 0;
+                }
+            }
+            else if (cls.Contains("Boots", StringComparison.OrdinalIgnoreCase) ||
+                     name.Contains("Sandals", StringComparison.OrdinalIgnoreCase) ||
+                     name.Contains("Boots", StringComparison.OrdinalIgnoreCase) ||
+                     name.Contains("Shoes", StringComparison.OrdinalIgnoreCase) ||
+                     name.Contains("Greaves", StringComparison.OrdinalIgnoreCase))
+            {
+                corpusName = ResolveArmourDefenseCorpus("Boots", name, baseArmour, baseEvasion, baseEnergyShield, "Boots_int");
+            }
+            else if (cls.Contains("Body Armour", StringComparison.OrdinalIgnoreCase) ||
+                     name.Contains("Raiment", StringComparison.OrdinalIgnoreCase) ||
+                     name.Contains("Robe", StringComparison.OrdinalIgnoreCase) ||
+                     name.Contains("Vestment", StringComparison.OrdinalIgnoreCase) ||
+                     name.Contains("Regalia", StringComparison.OrdinalIgnoreCase))
+            {
+                corpusName = ResolveArmourDefenseCorpus("Body_Armours", name, baseArmour, baseEvasion, baseEnergyShield, "Body_Armours_int");
+            }
+            else if (cls.Contains("Helmet", StringComparison.OrdinalIgnoreCase) ||
+                     name.Contains("Tiara", StringComparison.OrdinalIgnoreCase) ||
+                     name.Contains("Circlet", StringComparison.OrdinalIgnoreCase) ||
+                     name.Contains("Crown", StringComparison.OrdinalIgnoreCase) ||
+                     name.Contains("Helm", StringComparison.OrdinalIgnoreCase))
+            {
+                corpusName = ResolveArmourDefenseCorpus("Helmets", name, baseArmour, baseEvasion, baseEnergyShield, "Helmets_int");
+            }
+            else if (cls.Contains("Gloves", StringComparison.OrdinalIgnoreCase) ||
+                     name.Contains("Gloves", StringComparison.OrdinalIgnoreCase) ||
+                     name.Contains("Wraps", StringComparison.OrdinalIgnoreCase) ||
+                     name.Contains("Gauntlets", StringComparison.OrdinalIgnoreCase))
+            {
+                corpusName = ResolveArmourDefenseCorpus("Gloves", name, baseArmour, baseEvasion, baseEnergyShield, "Gloves_int");
+            }
+            else if (cls.Contains("Buckler", StringComparison.OrdinalIgnoreCase) ||
+                     name.Contains("Buckler", StringComparison.OrdinalIgnoreCase))
+            {
+                corpusName = "Bucklers";
+            }
+            else if (cls.Contains("Shield", StringComparison.OrdinalIgnoreCase) ||
+                     cls.Contains("Targe", StringComparison.OrdinalIgnoreCase) ||
+                     name.Contains("Shield", StringComparison.OrdinalIgnoreCase))
+            {
+                corpusName = ResolveArmourDefenseCorpus("Shields", name, baseArmour, baseEvasion, baseEnergyShield, "Shields_str_int");
+            }
+
+            if (plan != null && string.Equals(plan.PreferredOrbTier, "normal", StringComparison.OrdinalIgnoreCase))
+            {
+                maxAutonomousMagicTier = OrbQualityTier.Normal;
+                safeTargetModLevel = 0;
+            }
+
+            return !string.IsNullOrWhiteSpace(corpusName) &&
+                   (CorpusWeights.Count == 0 || CorpusWeights.ContainsKey(corpusName));
+        }
+
+        private static string ResolveArmourDefenseCorpus(
+            string prefix,
+            string baseName,
+            int armour,
+            int evasion,
+            int es,
+            string fallbackCorpus)
+        {
+            bool hasStr = armour > 0;
+            bool hasDex = evasion > 0;
+            bool hasInt = es > 0;
+
+            if (!hasStr && !hasDex && !hasInt)
+            {
+                string n = baseName ?? string.Empty;
+                if (n.Contains("Quickslip", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasDex = true;
+                    hasInt = true;
+                }
+                else if (n.Contains("Dragonscale", StringComparison.OrdinalIgnoreCase) ||
+                         n.Contains("Cavalry", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasStr = true;
+                    hasDex = true;
+                }
+                else if (n.Contains("Sandals", StringComparison.OrdinalIgnoreCase) ||
+                         n.Contains("Raiment", StringComparison.OrdinalIgnoreCase) ||
+                         n.Contains("Robe", StringComparison.OrdinalIgnoreCase) ||
+                         n.Contains("Tiara", StringComparison.OrdinalIgnoreCase) ||
+                         n.Contains("Circlet", StringComparison.OrdinalIgnoreCase) ||
+                         n.Contains("Wraps", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasInt = true;
+                }
+            }
+
+            string suffix = string.Empty;
+            if (hasStr && hasDex && hasInt) suffix = "str_dex_int";
+            else if (hasStr && hasDex) suffix = "str_dex";
+            else if (hasStr && hasInt) suffix = "str_int";
+            else if (hasDex && hasInt) suffix = "dex_int";
+            else if (hasStr) suffix = "str";
+            else if (hasDex) suffix = "dex";
+            else if (hasInt) suffix = "int";
+
+            if (!string.IsNullOrEmpty(suffix))
+            {
+                string candidate = $"{prefix}_{suffix}";
+                if (CorpusWeights.Count == 0 || CorpusWeights.ContainsKey(candidate))
+                    return candidate;
+            }
+
+            return fallbackCorpus;
+        }
 
         public static bool CanSpendTier2Currency(
             ForbiddenRitesSettings settings,
@@ -1521,14 +2061,20 @@ namespace ForbiddenRitesSuite.Bot
         /// </summary>
         public static double EvaluateProfitStopMetaValueEx(Item item, ForbiddenRitesSettings settings, out string archetypeReason)
         {
+            return EvaluateProfitStopMetaValueEx(item, settings, out archetypeReason, out _);
+        }
+
+        public static double EvaluateProfitStopMetaValueEx(Item item, ForbiddenRitesSettings settings, out string archetypeReason, out string matchedPlanName)
+        {
             archetypeReason = string.Empty;
+            matchedPlanName = string.Empty;
             if (item == null || !item.IsValid || !item.IsIdentified)
                 return 0.0;
 
             string cls = item.Class ?? string.Empty;
             string baseName = item.Name ?? string.Empty;
 
-            // 1. Check loaded EconTrade CraftPlans combos first
+            // 1. Check loaded EconTrade CraftPlans combos first (matched by base/corpus so combos never cross-price wrong slots)
             var plans = EnsureCraftPlansLoaded();
             if (plans.Count > 0 && item.Affixes != null)
             {
@@ -1537,10 +2083,20 @@ namespace ForbiddenRitesSuite.Bot
                     .Select(a => $"{a.DisplayName} {a.InternalName}")
                     .ToList();
 
-                double divRate = GetCurrencyExaltRate("Divine Orb", 380.0);
+                ResolveCorpusAndOrbCeilingForItem(item, null, out string itemCorpus, out _, out _);
+                double divRate = GetCurrencyExaltRate("Divine Orb", 375.0);
                 foreach (var plan in plans)
                 {
                     if (plan.Combos == null) continue;
+                    bool baseMatch = plan.BaseTypes != null && plan.BaseTypes.Any(b =>
+                        !string.IsNullOrWhiteSpace(b) &&
+                        (baseName.Equals(b, StringComparison.OrdinalIgnoreCase) ||
+                         baseName.Contains(b, StringComparison.OrdinalIgnoreCase)));
+                    bool corpusMatch = !string.IsNullOrWhiteSpace(itemCorpus) &&
+                        string.Equals(plan.Corpus, itemCorpus, StringComparison.OrdinalIgnoreCase);
+                    if (!baseMatch && !corpusMatch)
+                        continue;
+
                     foreach (var combo in plan.Combos)
                     {
                         if (combo.Mods != null && combo.Mods.Count > 0 &&
@@ -1549,6 +2105,7 @@ namespace ForbiddenRitesSuite.Bot
                             double valEx = combo.UndercutExalt > 0 ? combo.UndercutExalt : (combo.UndercutDivine * divRate);
                             if (valEx > 0)
                             {
+                                matchedPlanName = plan.PlanName ?? string.Empty;
                                 archetypeReason = $"CraftPlan '{plan.PlanName}' combo '{combo.Name}'";
                                 return valEx;
                             }
@@ -1927,9 +2484,12 @@ namespace ForbiddenRitesSuite.Bot
             int playerLvl = 1;
             try { if (LokiPoe.IsInGame && LokiPoe.Me != null) playerLvl = LokiPoe.Me.Level; } catch { }
             double minProfitEx = GetDynamicMinSaleFloorEx(playerLvl, s);
-            double estValueEx = EvaluateProfitStopMetaValueEx(item, s, out string reason);
+            double estValueEx = EvaluateProfitStopMetaValueEx(item, s, out string reason, out string matchedPlanName);
             if (estValueEx < minProfitEx)
                 return false;
+
+            if (string.IsNullOrWhiteSpace(matchedPlanName))
+                matchedPlanName = FindMatchingCraftPlan(item)?.PlanName ?? string.Empty;
 
             // Never sell an item that is an immediate constrained upgrade for our own character!
             if (Poe2LootTriageEngine.IsWitchEquipCandidate(item) && item.FitsEquipRequirements)
@@ -1958,13 +2518,10 @@ namespace ForbiddenRitesSuite.Bot
                 goldSpent: 0,
                 orderId: $"CRAFT-{Guid.NewGuid():N}");
 
-            lock (StateLock)
-            {
-                Telemetry.ProfitStopHitsListed++;
-                Telemetry.EstimatedCraftedValueEx += listPriceEx;
-                Telemetry.LastCraftSummary = $"Profit-Stop '{item.FullName ?? item.Name}' ({reason}) -> Queued for Ange @ {listPriceEx:0.#} Ex";
-                Telemetry.LastUpdatedUtc = DateTime.UtcNow;
-            }
+            RecordCraftProfitStopHit(
+                matchedPlanName,
+                listPriceEx,
+                $"Profit-Stop '{item.FullName ?? item.Name}' ({reason}) -> Queued for Ange @ {listPriceEx:0.#} Ex");
 
             Log.InfoFormat("[Poe2AutoCraftingEngine] PROFIT-STOP HIT: '{0}' matched [{1}] (~{2:0.#} Ex)! Queued for Ange MerchantUI at {3:0.#} Ex (15% undercut).",
                 item.FullName ?? item.Name, reason, estValueEx, listPriceEx);
@@ -2394,8 +2951,16 @@ namespace ForbiddenRitesSuite.Bot
 
                     Vector2i anchorPos = bpItem.LocationTopLeft;
                     bool isJewel = (bpItem.Class ?? string.Empty).Contains("Jewel", StringComparison.OrdinalIgnoreCase);
+                    var matchedPlan = FindMatchingCraftPlan(bpItem);
+                    string planName = matchedPlan?.PlanName ?? string.Empty;
+                    ResolveCorpusAndOrbCeilingForItem(
+                        bpItem,
+                        matchedPlan,
+                        out string resolvedCorpus,
+                        out OrbQualityTier maxAutonomousMagicTier,
+                        out int safeTargetModLevel);
 
-                    // Step A: Normal Chase Base / Jewel -> Tiered Transmute + Augment (or direct Regal on no-magic-stage bases like Absent Amulet)
+                    // Step A: Normal Chase Base / Jewel -> Safe Corpus-Aware Transmute + Augment (capped at Normal/Greater unless Tier-3 EV & N90 gate passes!)
                     if (bpItem.Rarity == Rarity.Normal)
                     {
                         if (!SupportsMagicStage(bpItem.Name))
@@ -2403,21 +2968,29 @@ namespace ForbiddenRitesSuite.Bot
                             var rTier = SelectSafeOrbTier(50, OrbFamily.Regal, CraftCurrencyTier.Tier1Autonomous, isJewel);
                             string rOrb = TryFindAvailableOrbTierName(OrbFamily.Regal, rTier);
                             if (!string.IsNullOrEmpty(rOrb) &&
+                                (!IsTier3ProtectedCurrency(rOrb) || CanSpendTier3ForPlanOrb(s, bankroll, matchedPlan, resolvedCorpus, OrbFamily.Regal, rOrb, bpItem.ItemLevel)) &&
                                 await TryApplyCurrencyFromBackpackOrStashAsync(rOrb, bpItem.LocalId, InventoryTabType.Currency))
                             {
-                                RecordCraftSpend(rOrb, $"Regaled no-magic-stage '{bpItem.Name}' with {rOrb} -> Rare");
+                                RecordCraftSpend(rOrb, $"Regaled no-magic-stage '{bpItem.Name}' with {rOrb} -> Rare", planName);
                                 craftedAny = true;
                                 bpItem = FindItemAtBackpackAnchor(anchorPos);
                             }
                         }
                         else
                         {
-                            var tTier = SelectSafeOrbTier(isJewel ? 0 : 70, OrbFamily.Transmutation, CraftCurrencyTier.Tier1Autonomous, isJewel);
+                            OrbQualityTier tTier = ResolveStepAMagicOrbTier(
+                                OrbFamily.Transmutation, bpItem, matchedPlan, resolvedCorpus, maxAutonomousMagicTier, s, bankroll);
                             string tOrb = TryFindAvailableOrbTierName(OrbFamily.Transmutation, tTier);
+                            if (!string.IsNullOrEmpty(tOrb) && IsTier3ProtectedCurrency(tOrb) &&
+                                !CanSpendTier3ForPlanOrb(s, bankroll, matchedPlan, resolvedCorpus, OrbFamily.Transmutation, tOrb, bpItem.ItemLevel))
+                            {
+                                tOrb = TryFindAvailableOrbTierName(OrbFamily.Transmutation, maxAutonomousMagicTier);
+                            }
                             if (!string.IsNullOrEmpty(tOrb) &&
+                                (!IsTier3ProtectedCurrency(tOrb) || CanSpendTier3ForPlanOrb(s, bankroll, matchedPlan, resolvedCorpus, OrbFamily.Transmutation, tOrb, bpItem.ItemLevel)) &&
                                 await TryApplyCurrencyFromBackpackOrStashAsync(tOrb, bpItem.LocalId, InventoryTabType.Currency))
                             {
-                                RecordCraftSpend(tOrb, $"Transmuted '{bpItem.Name}' with {tOrb}");
+                                RecordCraftSpend(tOrb, $"Transmuted '{bpItem.Name}' with {tOrb} (Corpus={resolvedCorpus}, L_min={safeTargetModLevel})", planName);
                                 craftedAny = true;
                                 bpItem = FindItemAtBackpackAnchor(anchorPos);
                             }
@@ -2426,13 +2999,19 @@ namespace ForbiddenRitesSuite.Bot
 
                     if (bpItem != null && bpItem.Rarity == Rarity.Magic && SafeCountAffixes(bpItem) < 2)
                     {
-                        int targetFloor = (!isJewel && CanRollSpiritOnItemClass(bpItem.Class)) ? 54 : 70;
-                        var aTier = SelectSafeOrbTier(isJewel ? 0 : targetFloor, OrbFamily.Augmentation, CraftCurrencyTier.Tier1Autonomous, isJewel);
+                        OrbQualityTier aTier = ResolveStepAMagicOrbTier(
+                            OrbFamily.Augmentation, bpItem, matchedPlan, resolvedCorpus, maxAutonomousMagicTier, s, bankroll);
                         string aOrb = TryFindAvailableOrbTierName(OrbFamily.Augmentation, aTier);
+                        if (!string.IsNullOrEmpty(aOrb) && IsTier3ProtectedCurrency(aOrb) &&
+                            !CanSpendTier3ForPlanOrb(s, bankroll, matchedPlan, resolvedCorpus, OrbFamily.Augmentation, aOrb, bpItem.ItemLevel))
+                        {
+                            aOrb = TryFindAvailableOrbTierName(OrbFamily.Augmentation, maxAutonomousMagicTier);
+                        }
                         if (!string.IsNullOrEmpty(aOrb) &&
+                            (!IsTier3ProtectedCurrency(aOrb) || CanSpendTier3ForPlanOrb(s, bankroll, matchedPlan, resolvedCorpus, OrbFamily.Augmentation, aOrb, bpItem.ItemLevel)) &&
                             await TryApplyCurrencyFromBackpackOrStashAsync(aOrb, bpItem.LocalId, InventoryTabType.Currency))
                         {
-                            RecordCraftSpend(aOrb, $"Augmented '{bpItem.Name}' with {aOrb}");
+                            RecordCraftSpend(aOrb, $"Augmented '{bpItem.Name}' with {aOrb} (Corpus={resolvedCorpus}, L_min={safeTargetModLevel})", planName);
                             craftedAny = true;
                             bpItem = FindItemAtBackpackAnchor(anchorPos);
                         }
@@ -2450,10 +3029,17 @@ namespace ForbiddenRitesSuite.Bot
                                 ? InventoryTabType.Essence
                                 : InventoryTabType.Currency;
 
-                            if (await TryApplyCurrencyFromBackpackOrStashAsync(essenceOrRegal, bpItem.LocalId, tabHint) ||
-                                await TryApplyCurrencyFromBackpackOrStashAsync("Regal Orb", bpItem.LocalId, InventoryTabType.Currency))
+                            if (await TryApplyCurrencyFromBackpackOrStashAsync(essenceOrRegal, bpItem.LocalId, tabHint))
                             {
-                                RecordCraftSpend(essenceOrRegal, $"Promoted Magic '{bpItem.Name}' -> Rare");
+                                RecordCraftSpend(essenceOrRegal, $"Promoted Magic '{bpItem.Name}' -> Rare", planName);
+                                RecordCraftPromotionSuccess(planName);
+                                craftedAny = true;
+                                bpItem = FindItemAtBackpackAnchor(anchorPos);
+                            }
+                            else if (await TryApplyCurrencyFromBackpackOrStashAsync("Regal Orb", bpItem.LocalId, InventoryTabType.Currency))
+                            {
+                                RecordCraftSpend("Regal Orb", $"Promoted Magic '{bpItem.Name}' -> Rare", planName);
+                                RecordCraftPromotionSuccess(planName);
                                 craftedAny = true;
                                 bpItem = FindItemAtBackpackAnchor(anchorPos);
                             }
@@ -2489,10 +3075,11 @@ namespace ForbiddenRitesSuite.Bot
                                 bool allowTier2Here = s.EnableTier2OmenAndPerfectOrbCrafting && bpItem.ItemLevel >= 78 && bankroll.ExaltedOrbs >= Math.Max(50, s.MinExaltReserveForTier2Crafting);
 
                                 if (allowTier2Here && !hasDesecrated && !string.IsNullOrEmpty(boneName) &&
+                                    !IsTier3ProtectedCurrency(boneName) &&
                                     CanDesecrateSide(bpItem.Class, isPrefix: false) &&
                                     await TryApplyCurrencyFromBackpackOrStashAsync(boneName, bpItem.LocalId, InventoryTabType.AbyssStash))
                                 {
-                                    RecordCraftSpend(boneName, $"Desecrated '{bpItem.Name}' with {boneName} (queued for Well of Souls)");
+                                    RecordCraftSpend(boneName, $"Desecrated '{bpItem.Name}' with {boneName} (queued for Well of Souls)", planName);
                                     lock (StateLock)
                                     {
                                         _queuedDesecratedCount++;
@@ -2516,7 +3103,7 @@ namespace ForbiddenRitesSuite.Bot
                                         string slammedName = "item";
                                         bpItem = FindItemAtBackpackAnchor(anchorPos);
                                         try { if (bpItem != null && bpItem.IsValid) slammedName = bpItem.FullName ?? bpItem.Name ?? "item"; } catch { }
-                                        RecordCraftSpend("Exalted Orb", $"Controlled Exalt slam on '{slammedName}'");
+                                        RecordCraftSpend("Exalted Orb", $"Controlled Exalt slam on '{slammedName}'", planName);
                                         craftedAny = true;
                                         if (bpItem != null && TryRouteProfitStopHitToMerchantQueue(bpItem, s))
                                             break;
@@ -2831,6 +3418,62 @@ namespace ForbiddenRitesSuite.Bot
             }
         }
 
+        private static OrbQualityTier ResolveStepAMagicOrbTier(
+            OrbFamily family,
+            Item item,
+            TradeCraftPlanImport plan,
+            string resolvedCorpus,
+            OrbQualityTier maxAutonomousMagicTier,
+            ForbiddenRitesSettings settings,
+            StashBankrollSnapshot bankroll)
+        {
+            if (maxAutonomousMagicTier == OrbQualityTier.Normal)
+                return OrbQualityTier.Normal;
+
+            if (settings != null && settings.EnableTier3ProfitPlanHighCurrency &&
+                plan != null && plan.AllowTier3Currency && item != null)
+            {
+                string perfOrbName = GetOrbCurrencyItemName(family, OrbQualityTier.Perfect);
+                if (CanSpendTier3ForPlanOrb(settings, bankroll, plan, resolvedCorpus, family, perfOrbName, item.ItemLevel))
+                    return OrbQualityTier.Perfect;
+            }
+
+            return maxAutonomousMagicTier;
+        }
+
+        private static bool CanSpendTier3ForPlanOrb(
+            ForbiddenRitesSettings settings,
+            StashBankrollSnapshot bankroll,
+            TradeCraftPlanImport plan,
+            string corpusName,
+            OrbFamily family,
+            string orbName,
+            int itemLevel)
+        {
+            if (plan == null || !plan.AllowTier3Currency)
+                return false;
+
+            double unitCostEx = GetCurrencyExaltRate(orbName, 84.0);
+            double divRate = GetCurrencyExaltRate("Divine Orb", 375.0);
+            double expectedSaleEx = plan.ExpectedSellEx > 0.0
+                ? plan.ExpectedSellEx
+                : (plan.Combos != null && plan.Combos.Count > 0
+                    ? plan.Combos.Max(c => c.UndercutExalt > 0.0 ? c.UndercutExalt : c.UndercutDivine * divRate)
+                    : 0.0);
+
+            int attempts90 = 0;
+            string modSub = plan.DesiredMods?.FirstOrDefault() ?? string.Empty;
+            if (!string.IsNullOrWhiteSpace(corpusName) && !string.IsNullOrWhiteSpace(modSub))
+            {
+                var odds = ComputeExactOrbHitOdds(corpusName, itemLevel, family, OrbQualityTier.Perfect, null, modSub);
+                attempts90 = odds.Attempts90thPercentile;
+            }
+            if (attempts90 <= 0)
+                attempts90 = 20;
+
+            return CanSpendTier3Currency(settings, bankroll, plan, expectedSaleEx, unitCostEx, attempts90, out _);
+        }
+
         private static string TryFindAvailableOrbTierName(OrbFamily family, OrbQualityTier maxTier)
         {
             for (int t = (int)maxTier; t >= 0; t--)
@@ -2891,7 +3534,67 @@ namespace ForbiddenRitesSuite.Bot
                 ?.FirstOrDefault(i => i != null && i.IsValid && i.LocationTopLeft == pos);
         }
 
-        private static void RecordCraftSpend(string currencyName, string summary)
+        private static CraftPlanTelemetryEntry GetOrCreatePerPlanEntryLocked(string planName)
+        {
+            string key = planName.Trim();
+            if (!Telemetry.PerPlanStats.TryGetValue(key, out var entry))
+            {
+                entry = new CraftPlanTelemetryEntry { PlanName = key };
+                Telemetry.PerPlanStats[key] = entry;
+            }
+            return entry;
+        }
+
+        private static void RecalculatePerPlanMetricsLocked(CraftPlanTelemetryEntry entry)
+        {
+            if (entry == null) return;
+            entry.HitRatePct = entry.Attempts > 0
+                ? Math.Round((entry.ProfitStopHits * 100.0) / entry.Attempts, 2)
+                : 0.0;
+            entry.RoiPct = entry.TotalSpentEx > 0.0
+                ? Math.Round(((entry.TotalCraftedValueEx - entry.TotalSpentEx) * 100.0) / entry.TotalSpentEx, 2)
+                : 0.0;
+        }
+
+        public static void RecordCraftProfitStopHit(string planName, double listPriceEx, string summary = null)
+        {
+            lock (StateLock)
+            {
+                Telemetry.ProfitStopHitsListed++;
+                Telemetry.EstimatedCraftedValueEx += listPriceEx;
+                if (!string.IsNullOrWhiteSpace(summary))
+                    Telemetry.LastCraftSummary = summary;
+                Telemetry.LastUpdatedUtc = DateTime.UtcNow;
+
+                if (!string.IsNullOrWhiteSpace(planName))
+                {
+                    var entry = GetOrCreatePerPlanEntryLocked(planName);
+                    entry.ProfitStopHits++;
+                    entry.TotalCraftedValueEx += listPriceEx;
+                    RecalculatePerPlanMetricsLocked(entry);
+                }
+            }
+        }
+
+        public static void RecordCraftPromotionSuccess(string planName)
+        {
+            if (string.IsNullOrWhiteSpace(planName))
+                return;
+
+            lock (StateLock)
+            {
+                var entry = GetOrCreatePerPlanEntryLocked(planName);
+                entry.PromotionSuccesses++;
+                Telemetry.LastUpdatedUtc = DateTime.UtcNow;
+            }
+        }
+
+        public static void RecordCraftSpend(string currencyName, string summary)
+        {
+            RecordCraftSpend(currencyName, summary, null);
+        }
+
+        public static void RecordCraftSpend(string currencyName, string summary, string planName)
         {
             double ex = GetCurrencyExaltRate(currencyName, 0.25);
             lock (StateLock)
@@ -2900,6 +3603,14 @@ namespace ForbiddenRitesSuite.Bot
                 Telemetry.CurrencySpentEx += ex;
                 Telemetry.LastCraftSummary = summary;
                 Telemetry.LastUpdatedUtc = DateTime.UtcNow;
+
+                if (!string.IsNullOrWhiteSpace(planName))
+                {
+                    var entry = GetOrCreatePerPlanEntryLocked(planName);
+                    entry.Attempts++;
+                    entry.TotalSpentEx += ex;
+                    RecalculatePerPlanMetricsLocked(entry);
+                }
             }
             Log.InfoFormat("[Poe2AutoCraftingEngine] {0} (~{1:0.##} Ex).", summary, ex);
         }

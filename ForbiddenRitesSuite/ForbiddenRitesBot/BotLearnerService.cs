@@ -141,6 +141,16 @@ namespace ForbiddenRitesSuite.Bot
 
         public Dictionary<string, FaustusPairStats> FaustusPairs { get; set; } =
             new Dictionary<string, FaustusPairStats>(StringComparer.OrdinalIgnoreCase);
+
+        public double AngeEarningsCollectedEx { get; set; }
+    }
+
+    public sealed class ActiveMerchantListingEntry
+    {
+        public string Category { get; set; } = "Rare_Gear";
+        public int UndercutPercent { get; set; } = 15;
+        public double ListedPriceEx { get; set; }
+        public DateTime FirstListedUtc { get; set; } = DateTime.UtcNow;
     }
 
     public sealed class ListedMerchantItemsState
@@ -150,6 +160,9 @@ namespace ForbiddenRitesSuite.Bot
 
         public Dictionary<string, int> ItemRepriceStage { get; set; } =
             new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        public Dictionary<string, ActiveMerchantListingEntry> ActiveMerchantListings { get; set; } =
+            new Dictionary<string, ActiveMerchantListingEntry>(StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -723,6 +736,95 @@ namespace ForbiddenRitesSuite.Bot
             }
         }
 
+        public static void SaveListedMerchantState(
+            Dictionary<string, DateTime> timestamps,
+            Dictionary<string, int> stages,
+            Dictionary<string, ActiveMerchantListingEntry> activeListings)
+        {
+            EnsureInitialized();
+            lock (SyncLock)
+            {
+                _listedItemsState.ListedItemTimestampsUtc = timestamps != null
+                    ? new Dictionary<string, DateTime>(timestamps, StringComparer.OrdinalIgnoreCase)
+                    : new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+
+                _listedItemsState.ItemRepriceStage = stages != null
+                    ? new Dictionary<string, int>(stages, StringComparer.OrdinalIgnoreCase)
+                    : new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+                var copiedListings = new Dictionary<string, ActiveMerchantListingEntry>(StringComparer.OrdinalIgnoreCase);
+                if (activeListings != null)
+                {
+                    foreach (var kvp in activeListings)
+                    {
+                        if (string.IsNullOrWhiteSpace(kvp.Key) || kvp.Value == null)
+                            continue;
+                        copiedListings[kvp.Key] = new ActiveMerchantListingEntry
+                        {
+                            Category = string.IsNullOrWhiteSpace(kvp.Value.Category) ? "Rare_Gear" : kvp.Value.Category,
+                            UndercutPercent = Math.Clamp(kvp.Value.UndercutPercent, 5, 25),
+                            ListedPriceEx = Math.Max(0.0, SanitizeFinite(kvp.Value.ListedPriceEx, 0.0)),
+                            FirstListedUtc = kvp.Value.FirstListedUtc
+                        };
+                    }
+                }
+                _listedItemsState.ActiveMerchantListings = copiedListings;
+                _listedItemsDirty = true;
+            }
+        }
+
+        public static void LoadListedMerchantState(
+            out Dictionary<string, DateTime> timestamps,
+            out Dictionary<string, int> stages,
+            out Dictionary<string, ActiveMerchantListingEntry> activeListings)
+        {
+            EnsureInitialized();
+            lock (SyncLock)
+            {
+                timestamps = new Dictionary<string, DateTime>(_listedItemsState.ListedItemTimestampsUtc, StringComparer.OrdinalIgnoreCase);
+                stages = new Dictionary<string, int>(_listedItemsState.ItemRepriceStage, StringComparer.OrdinalIgnoreCase);
+                activeListings = new Dictionary<string, ActiveMerchantListingEntry>(StringComparer.OrdinalIgnoreCase);
+                if (_listedItemsState.ActiveMerchantListings != null)
+                {
+                    foreach (var kvp in _listedItemsState.ActiveMerchantListings)
+                    {
+                        if (string.IsNullOrWhiteSpace(kvp.Key) || kvp.Value == null)
+                            continue;
+                        activeListings[kvp.Key] = new ActiveMerchantListingEntry
+                        {
+                            Category = string.IsNullOrWhiteSpace(kvp.Value.Category) ? "Rare_Gear" : kvp.Value.Category,
+                            UndercutPercent = Math.Clamp(kvp.Value.UndercutPercent, 5, 25),
+                            ListedPriceEx = Math.Max(0.0, SanitizeFinite(kvp.Value.ListedPriceEx, 0.0)),
+                            FirstListedUtc = kvp.Value.FirstListedUtc
+                        };
+                    }
+                }
+            }
+        }
+
+        public static void RecordAngeEarningsCollected(double collectedEx)
+        {
+            if (!double.IsFinite(collectedEx) || collectedEx <= 0.0)
+                return;
+
+            EnsureInitialized();
+            lock (SyncLock)
+            {
+                double current = Math.Max(0.0, SanitizeFinite(_marketState.AngeEarningsCollectedEx, 0.0));
+                _marketState.AngeEarningsCollectedEx = current + collectedEx;
+                _marketDirty = true;
+            }
+        }
+
+        public static double GetAngeEarningsCollectedEx()
+        {
+            EnsureInitialized();
+            lock (SyncLock)
+            {
+                return Math.Max(0.0, SanitizeFinite(_marketState.AngeEarningsCollectedEx, 0.0));
+            }
+        }
+
         public static object GetDiagnosticsSnapshot()
         {
             EnsureInitialized();
@@ -768,7 +870,9 @@ namespace ForbiddenRitesSuite.Bot
                         undercutCategories = _marketState.UndercutBandits.Count,
                         rareCalibrationBuckets = _marketState.RareCalibration.Count,
                         faustusPairs = _marketState.FaustusPairs.Count,
-                        listedItemsTracked = _listedItemsState.ListedItemTimestampsUtc.Count
+                        listedItemsTracked = _listedItemsState.ListedItemTimestampsUtc.Count,
+                        activeMerchantListingsTracked = _listedItemsState.ActiveMerchantListings?.Count ?? 0,
+                        angeEarningsCollectedEx = Math.Round(Math.Max(0.0, SanitizeFinite(_marketState.AngeEarningsCollectedEx, 0.0)), 2)
                     }
                 };
             }
@@ -853,6 +957,7 @@ namespace ForbiddenRitesSuite.Bot
             m.FaustusPairs = m.FaustusPairs != null
                 ? new Dictionary<string, FaustusPairStats>(m.FaustusPairs, StringComparer.OrdinalIgnoreCase)
                 : new Dictionary<string, FaustusPairStats>(StringComparer.OrdinalIgnoreCase);
+            m.AngeEarningsCollectedEx = Math.Max(0.0, SanitizeFinite(m.AngeEarningsCollectedEx, 0.0));
 
             foreach (var entry in m.RareCalibration.Values)
             {
@@ -870,6 +975,11 @@ namespace ForbiddenRitesSuite.Bot
             l.ItemRepriceStage = l.ItemRepriceStage != null
                 ? new Dictionary<string, int>(l.ItemRepriceStage, StringComparer.OrdinalIgnoreCase)
                 : new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            l.ActiveMerchantListings = l.ActiveMerchantListings != null
+                ? new Dictionary<string, ActiveMerchantListingEntry>(
+                    l.ActiveMerchantListings.Where(kv => !string.IsNullOrWhiteSpace(kv.Key) && kv.Value != null),
+                    StringComparer.OrdinalIgnoreCase)
+                : new Dictionary<string, ActiveMerchantListingEntry>(StringComparer.OrdinalIgnoreCase);
         }
 
         private static double ComputeAtlasMultiplier(AtlasAttributeEwma attr, double baselineEv)

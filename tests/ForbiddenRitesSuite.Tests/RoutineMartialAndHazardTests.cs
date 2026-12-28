@@ -795,5 +795,86 @@ namespace ForbiddenRitesSuite.Tests
             var rareDecision = ForbiddenRitesRoutine.SelectGenericRotationAction(warriorPlan, rareCtx);
             Assert.Equal("Hammer of the Gods", rareDecision.SkillName);
         }
+
+        [Fact]
+        public void WeaponSet2Return_DelaysDuringActiveSigilCastAnimation_AndSnapshotStoresSkillMetadata()
+        {
+            // While Sigil of Power is still in its cast animation (<900ms), do NOT fire Keys.X prematurely (PoE2 drops it & leaves WS2 active)
+            Assert.True(ForbiddenRitesRoutine.ShouldDelayWeaponSetReturnForActiveCast(hasCurrentAction: true, elapsedSinceSet2CastMs: 120));
+            Assert.True(ForbiddenRitesRoutine.ShouldDelayWeaponSetReturnForActiveCast(hasCurrentAction: true, elapsedSinceSet2CastMs: 550));
+            Assert.False(ForbiddenRitesRoutine.ShouldDelayWeaponSetReturnForActiveCast(hasCurrentAction: false, elapsedSinceSet2CastMs: 120));
+            Assert.False(ForbiddenRitesRoutine.ShouldDelayWeaponSetReturnForActiveCast(hasCurrentAction: true, elapsedSinceSet2CastMs: 900));
+
+            // FrameCombatSnapshot stores totem/castTime/cost metadata cleanly so CastSkillAt avoids redundant SkillBarHud.Slot IPC calls
+            var snap = new SkillSlotSnapshot(4, true, "Sigil of Power", "CircleOfPower", 2, isTotem: false, castTimeMs: 500, cost: 45, isManaCost: true);
+            Assert.Equal(2, snap.WeaponSet);
+            Assert.Equal(500, snap.CastTimeMs);
+            Assert.True(snap.IsManaCost);
+            Assert.Equal(45, snap.Cost);
+            Assert.False(snap.IsTotem);
+
+            // Bug #2 regression: TryEnsureWeaponSet1Async() in LogicCoreAsync MUST run AFTER Step 1 (AvoidGroundHazards) and Step 3d (Convalescence/Critical-HP)
+            string root = SuiteTestHelpers.ResolveRepoRoot();
+            string routineCoreSrc = SuiteTestHelpers.ReadPartialSources(
+                Path.Combine(root, "ForbiddenRitesSuite", "ForbiddenRitesRoutine"),
+                "ForbiddenRitesRoutine");
+            int logicCoreIdx = routineCoreIdxOf(routineCoreSrc, "private async Task<LogicResult> LogicCoreAsync");
+            string logicBody = routineCoreSrc.Substring(logicCoreIdx);
+            int hazardIdx = logicBody.IndexOf("settings.AvoidGroundHazards", StringComparison.Ordinal);
+            int convIdx = logicBody.IndexOf("FindUsableSkillSlot(\"Convalescence\")", StringComparison.Ordinal);
+            int combatEnsureWs1Idx = logicBody.IndexOf("_profKiteMs = profSw.ElapsedMilliseconds;", StringComparison.Ordinal);
+            int ws1ReturnIdx = logicBody.IndexOf("if (await TryEnsureWeaponSet1Async())", StringComparison.Ordinal);
+            Assert.True(hazardIdx > 0 && convIdx > hazardIdx && combatEnsureWs1Idx > convIdx && ws1ReturnIdx > combatEnsureWs1Idx);
+
+            // Bug #3 regression: FrameCombatSnapshot monster aura cache enforces <=80ms TTL and AreaHash isolation across Bot-layer / mule calls
+            var fc = new FrameCombatSnapshot();
+            int readCount = 0;
+            string first = fc.ResolveMonsterAuraBlobCached(monsterId: 42, currentAreaHash: 0x1111u, nowMs: 1000, () => { readCount++; return "cannot_be_damaged"; });
+            string hitSameTick = fc.ResolveMonsterAuraBlobCached(monsterId: 42, currentAreaHash: 0x1111u, nowMs: 1020, () => { readCount++; return ""; });
+            string afterTtl = fc.ResolveMonsterAuraBlobCached(monsterId: 42, currentAreaHash: 0x1111u, nowMs: 1060, () => { readCount++; return "vulnerable_now"; });
+            string newArea = fc.ResolveMonsterAuraBlobCached(monsterId: 42, currentAreaHash: 0x2222u, nowMs: 1070, () => { readCount++; return "fresh_zone"; });
+            Assert.Equal("cannot_be_damaged", first);
+            Assert.Equal("cannot_be_damaged", hitSameTick);
+            Assert.Equal("vulnerable_now", afterTtl);
+            Assert.Equal("fresh_zone", newArea);
+            Assert.Equal(3, readCount);
+
+            static int routineCoreIdxOf(string s, string token) => s.IndexOf(token, StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void MeleeBossUrgentPreCastKite_PreventsChainedCastsWhenUniqueClosesUnder20f()
+        {
+            // Dangerous melee Unique boss (<20f) triggers urgent pre-cast kite before Dark Effigy / ED / Soulrend
+            Assert.True(ForbiddenRitesRoutine.ShouldUrgentKiteBeforeChainedCast(
+                isMeleeMartialBuild: false,
+                enableKiting: true,
+                hasDangerousMeleeUniqueBoss: true,
+                bossDist: 10f,
+                isCloseHugOrProximalBoss: false,
+                mustStandStillCurse: false,
+                asalaStormActive: false,
+                sioraSafeActive: false));
+
+            // Suppressed for Close-Hug / Proximal / Meditation / Asala / Siora or dist >= 20f
+            Assert.False(ForbiddenRitesRoutine.ShouldUrgentKiteBeforeChainedCast(
+                isMeleeMartialBuild: false, enableKiting: true, hasDangerousMeleeUniqueBoss: true,
+                bossDist: 22f, isCloseHugOrProximalBoss: false, mustStandStillCurse: false, asalaStormActive: false, sioraSafeActive: false));
+            Assert.False(ForbiddenRitesRoutine.ShouldUrgentKiteBeforeChainedCast(
+                isMeleeMartialBuild: false, enableKiting: true, hasDangerousMeleeUniqueBoss: true,
+                bossDist: 10f, isCloseHugOrProximalBoss: true, mustStandStillCurse: false, asalaStormActive: false, sioraSafeActive: false));
+            Assert.False(ForbiddenRitesRoutine.ShouldUrgentKiteBeforeChainedCast(
+                isMeleeMartialBuild: false, enableKiting: true, hasDangerousMeleeUniqueBoss: true,
+                bossDist: 10f, isCloseHugOrProximalBoss: false, mustStandStillCurse: true, asalaStormActive: false, sioraSafeActive: false));
+
+            string root = SuiteTestHelpers.ResolveRepoRoot();
+            string routineSrc = SuiteTestHelpers.ReadPartialSources(
+                Path.Combine(root, "ForbiddenRitesSuite", "ForbiddenRitesRoutine"),
+                "ForbiddenRitesRoutine");
+            int preCastIdx = routineSrc.IndexOf("ShouldUrgentKiteBeforeChainedCast(", StringComparison.Ordinal);
+            int openerIdx = routineSrc.IndexOf("Single-Target opener: deployed Dark Effigy totem", StringComparison.Ordinal);
+            Assert.True(preCastIdx > 0 && openerIdx > preCastIdx);
+            Assert.Contains("esIsPrimaryPool && isHybridOrCi && esPct <= 10f && hpPct <= 70f", routineSrc);
+        }
     }
 }

@@ -218,6 +218,23 @@ namespace ForbiddenRitesSuite.Routine
             return !_sharedConvalescenceSw.IsRunning || _sharedConvalescenceSw.ElapsedMilliseconds >= minCooldownMs;
         }
 
+        public static bool ShouldUrgentKiteBeforeChainedCast(
+            bool isMeleeMartialBuild,
+            bool enableKiting,
+            bool hasDangerousMeleeUniqueBoss,
+            float bossDist,
+            bool isCloseHugOrProximalBoss,
+            bool mustStandStillCurse,
+            bool asalaStormActive,
+            bool sioraSafeActive)
+        {
+            if (isMeleeMartialBuild || !enableKiting || !hasDangerousMeleeUniqueBoss)
+                return false;
+            if (isCloseHugOrProximalBoss || mustStandStillCurse || asalaStormActive || sioraSafeActive)
+                return false;
+            return bossDist < 20f;
+        }
+
         private bool IsSigilOfPowerActiveNear(Vector2i pos, long nowMs, out Vector2i sigilPos)
         {
             sigilPos = _lastSigilPos;
@@ -228,6 +245,7 @@ namespace ForbiddenRitesSuite.Routine
             return pos.Distance(sigilPos) <= 40f;
         }
         private static readonly Stopwatch _weaponReturnSw = Stopwatch.StartNew();
+        private static readonly Stopwatch _lastWeaponSet2CastSw = new Stopwatch();
         private static long _lastWeaponReturnMs = -2000;
         private static bool _pendingWeaponSet2Return;
         private static readonly Stopwatch _viperPhalanxDodgeLogSw = new Stopwatch();
@@ -585,7 +603,6 @@ namespace ForbiddenRitesSuite.Routine
                 }
             }
 
-            await TryEnsureWeaponSet1Async();
             if (!IsInputSafe())
                 return LogicResult.Unprovided;
 
@@ -714,6 +731,9 @@ namespace ForbiddenRitesSuite.Routine
                         x != null && x.IsValid && x.IsAliveHostile && x.IsTargetable &&
                         (x.Name.Contains("Tavakai, the Fallen", StringComparison.OrdinalIgnoreCase) ||
                          x.Name.Contains("Tavakai, the Consumed", StringComparison.OrdinalIgnoreCase)));
+                    bool hasLiveUniqueBossNearby = rawMonsters.Any(x =>
+                        x != null && x.IsValid && x.IsAliveHostile && x.IsTargetable &&
+                        x.Rarity == Rarity.Unique && x.Distance <= 110f);
                     foreach (var m in rawMonsters)
                     {
                         try
@@ -721,6 +741,9 @@ namespace ForbiddenRitesSuite.Routine
                             if (m == null || !m.IsValid || !m.IsAliveHostile || !m.IsTargetable || m.CannotDie)
                                 continue;
                             if (hasLaterTavakaiPhase && m.Name.Equals("Tavakai, the Chieftain", StringComparison.OrdinalIgnoreCase))
+                                continue;
+                            if (hasLiveUniqueBossNearby && m.Rarity != Rarity.Unique &&
+                                ShouldFilterStationaryBossAdd(m.Name, m.Metadata, nearUniqueBoss: true))
                                 continue;
                             bool isTheBeastMeta = (m.Metadata ?? string.Empty).Contains("TheBeast", StringComparison.OrdinalIgnoreCase);
                             if (!(m.Distance <= settings.CombatRange || (m.Rarity == Rarity.Unique && m.Distance <= (isTheBeastMeta ? 140f : 95f))))
@@ -1643,12 +1666,15 @@ namespace ForbiddenRitesSuite.Routine
                     {
                         // For ranged profiles (radius >= 20), if boss gets closer than desired orbit, proactively back away!
                         float minKiteBoundary = bossHasProxy ? 20f : Math.Max(18f, profile.PreferredOrbitRadius - 4f);
-                        if (profile.PreferredOrbitRadius >= 20 && effectiveBossDist < minKiteBoundary && nowMs - _lastProactiveKiteMs >= 700)
+                        long proactiveCooldownMs = effectiveBossDist < 20f ? 450 : 700;
+                        if (profile.PreferredOrbitRadius >= 20 && effectiveBossDist < minKiteBoundary && nowMs - _lastProactiveKiteMs >= proactiveCooldownMs)
                         {
                             Vector2i backupSpot = Vector2i.Zero;
                             bool hasBackup = (bossHasProxy
                                 ? TryGetWigglePosition(myPos, bossAimPos, 24, out backupSpot, sigilAnchorBoss) && backupSpot.Y >= activeBoss.Position.Y + 30
-                                : TryGetKitePosition(myPos, bossAimPos, profile.PreferredOrbitRadius, out backupSpot, null, sigilAnchorBoss)) &&
+                                : TryGetKitePosition(myPos, bossAimPos, profile.PreferredOrbitRadius, out backupSpot, null, sigilAnchorBoss) ||
+                                  TryGetBossCirclingPosition(myPos, bossAimPos, profile.PreferredOrbitRadius, out backupSpot) ||
+                                  TryGetWigglePosition(myPos, bossAimPos, 24, out backupSpot, sigilAnchorBoss)) &&
                                 IsSafeFromBackCliffs(activeBoss, backupSpot);
                             if (!hasBackup && activeBoss.Name != null &&
                                 activeBoss.Name.Contains("Azarian", StringComparison.OrdinalIgnoreCase) &&
@@ -1865,7 +1891,8 @@ namespace ForbiddenRitesSuite.Routine
                  (isChaosInoculation
                      ? (esPct <= decayConfig.BlinkTriggerEsPercent)
                      : ((!esShieldsLowLife && hpPct <= 28f) ||
-                        (hpPct <= 35f && isHybridOrCi && esPct <= decayConfig.BlinkTriggerEsPercent))));
+                        (hpPct <= 35f && isHybridOrCi && esPct <= decayConfig.BlinkTriggerEsPercent) ||
+                        (esIsPrimaryPool && isHybridOrCi && esPct <= 10f && hpPct <= 70f))));
             long critCooldownMs = criticalAbortCast ? 900 : 1400;
             bool canCritKite = (nowMs - _lastCritKiteMs >= critCooldownMs) &&
                                (_castsSinceLastKite > 0 || (criticalAbortCast && _consecutiveEscapes < 2));
@@ -1933,6 +1960,10 @@ namespace ForbiddenRitesSuite.Routine
             }
 
             _profKiteMs = profSw.ElapsedMilliseconds;
+            // After urgent hazard evasion (Step 1) and Critical-HP/ES survival/Convalescence (Step 3d),
+            // return from Weapon Set 2 -> Weapon Set 1 before offensive movement/skill casting.
+            if (await TryEnsureWeaponSet1Async())
+                return LogicResult.Provided;
             // 4. Move closer or into Line of Sight if primary target is too far or occluded
             // Off-navmesh pit/edge bosses (e.g. Zalmarath, Tor Gul) sit outside the walkable platform so CanObjectSee
             // hits the pit lip even though ranged spells/projectiles hit them freely over the edge.
@@ -2306,7 +2337,6 @@ namespace ForbiddenRitesSuite.Routine
                     _lastSigilAreaHash = LokiPoe.LocalData.AreaHash;
                     Log.InfoFormat("[ForbiddenRitesRoutine] Cast Sigil of Power (slot={0}) near '{1}' ({2}).",
                         slotSigil, primaryTarget.Name, primaryTarget.Rarity);
-                    await TryEnsureWeaponSet1Async();
                     return LogicResult.Provided;
                 }
             }
@@ -2334,6 +2364,50 @@ namespace ForbiddenRitesSuite.Routine
             }
 
             _profSkillMs = profSw.ElapsedMilliseconds;
+            // Urgent pre-cast melee boss kite check: before chaining non-instant Dark Effigy / ED / Soulrend,
+            // re-kite if a dangerous melee Unique boss closed inside <20f.
+            Monster closingUniqueBoss = hostiles.FirstOrDefault(m => m != null && m.Rarity == Rarity.Unique && m.Distance < 20f);
+            if (closingUniqueBoss != null && nowMs - Math.Max(_lastProactiveKiteMs, _lastKiteMs) >= 450)
+            {
+                var closeBossProf = GetBossTacticalProfile(closingUniqueBoss.Name, closingUniqueBoss.Metadata, isEndgameMap);
+                bool closeBossProxOrHug = closeBossProf.DisableCloseBackKite || closeBossProf.PreferredOrbitRadius < 20 || HasProximalIntangibility(closingUniqueBoss);
+                bool hasMeditationCurse = TryGetActiveRitualCurseDirective(out bool standStillCurse, out _) && standStillCurse;
+                Vector2i closeAimPos = ResolveBossAimPosition(myPos, closingUniqueBoss, out bool closeHasProxy);
+                float closeDist = closeHasProxy ? myPos.Distance(closeAimPos) : closingUniqueBoss.Distance;
+                if (ShouldUrgentKiteBeforeChainedCast(
+                        isMeleeMartialBuild,
+                        settings.EnableKiting,
+                        hasDangerousMeleeUniqueBoss: true,
+                        bossDist: closeDist,
+                        isCloseHugOrProximalBoss: closeBossProxOrHug || closeHasProxy,
+                        mustStandStillCurse: hasMeditationCurse,
+                        asalaStormActive: asalaStormActive,
+                        sioraSafeActive: sioraLightSafeActive))
+                {
+                    Vector2i? sigilPreCast = IsSigilOfPowerActiveNear(myPos, nowMs, out Vector2i activeSigPreCast) ? activeSigPreCast : (Vector2i?)null;
+                    Vector2i urgentSpot = Vector2i.Zero;
+                    bool hasUrgentSpot =
+                        (TryGetKitePosition(myPos, closeAimPos, closeBossProf.PreferredOrbitRadius, out urgentSpot, null, sigilPreCast) ||
+                         TryGetBossCirclingPosition(myPos, closeAimPos, closeBossProf.PreferredOrbitRadius, out urgentSpot) ||
+                         TryGetWigglePosition(myPos, closeAimPos, 24, out urgentSpot, sigilPreCast)) &&
+                        IsSafeFromBackCliffs(closingUniqueBoss, urgentSpot);
+                    if (hasUrgentSpot)
+                    {
+                        _lastProactiveKiteMs = nowMs;
+                        _lastBossOrbitMs = nowMs;
+                        Log.InfoFormat("[ForbiddenRitesRoutine] Urgent Pre-Cast Kite from closing Unique '{0}' (dist={1:F1}) -> {2}",
+                            closingUniqueBoss.Name, closeDist, urgentSpot);
+                        if (closeDist < 14f && await TryBlinkOrDodgeAsync(urgentSpot))
+                            return LogicResult.Provided;
+                        if (PlayerMoverManager.Current != null && PlayerMoverManager.Current.MoveTowards(urgentSpot))
+                        {
+                            await Coroutine.Sleep(45);
+                            return LogicResult.Provided;
+                        }
+                    }
+                }
+            }
+
             // 7b. Single-Target Opener: Dark Effigy FIRST (DeadRabbit 1.0 Soul Extraction / Soulrend rotation:
             // Dark Effigy -> Essence Drain -> Contagion -> Despair -> Soul Extraction / Soulrend)
             bool denseClosePack = closeHostileCount >= 4 && closestHostile != null && closestHostile.Distance <= 12f;

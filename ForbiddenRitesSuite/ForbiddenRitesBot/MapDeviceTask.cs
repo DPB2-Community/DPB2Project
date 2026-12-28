@@ -45,7 +45,27 @@ namespace ForbiddenRitesSuite.Bot
         private static double _activeMapStartProfitEx;
         private static int _activeMapStartT15Waystones;
         private static List<string> _activeMapModStats = new List<string>();
+        private static Vector2i _stashedExtraMapSuppliesCoord;
         public static bool IsMapOpenedAndUnfinished => _mapOpenedAndUnfinished;
+
+        public static bool ShouldStashExtraMapSuppliesBeforeTraverse(
+            int extraWaystoneCount,
+            int extraTabletCount,
+            bool hasNearbyStash,
+            bool alreadyAttemptedForNode)
+        {
+            return (extraWaystoneCount > 0 || extraTabletCount > 0) &&
+                   hasNearbyStash &&
+                   !alreadyAttemptedForNode;
+        }
+
+        public static bool ShouldAllowProceedWithoutBackpackWaystoneWhenSlottedStashDone(
+            bool atlasUiOpened,
+            bool mapDeviceUiOpened,
+            bool hasStashedExtraSuppliesCoord)
+        {
+            return hasStashedExtraSuppliesCoord && (!atlasUiOpened || !mapDeviceUiOpened);
+        }
 
         public static bool IsNewPostTraversePortal(int portalId, HashSet<int> preTraversePortalIds) =>
             portalId > 0 && (preTraversePortalIds == null || !preTraversePortalIds.Contains(portalId));
@@ -64,6 +84,7 @@ namespace ForbiddenRitesSuite.Bot
         {
             _activeMapCompleted = false;
             _mapOpenedAndUnfinished = true;
+            _stashedExtraMapSuppliesCoord = Vector2i.Zero;
             _portalEntryFailCounts.Clear();
             _unenterablePortalIds.Clear();
             try
@@ -235,6 +256,15 @@ namespace ForbiddenRitesSuite.Bot
         private uint _lastTownHash;
         private uint _lowTierSustainRequestedHash;
         private bool _loadedFailedNodes;
+
+        public static (int MinRegalStack, int MinExaltStack) GetWaystoneCraftCurrencyMinStacks(int wsTier, bool needsExplicitUpgrade)
+        {
+            if (needsExplicitUpgrade)
+                return (1, 1);
+            if (wsTier >= 14)
+                return (1, 3);
+            return (3, 5);
+        }
 
         public static bool ShouldRequestHighTierSustainInsteadOfLowTierFallback(
             bool runHighestStashWaystonesAfterDrain,
@@ -595,6 +625,76 @@ namespace ForbiddenRitesSuite.Bot
             }
         }
 
+        private static async Task StashSpecificBackpackItemsAsync(HashSet<int> targetLocalIds)
+        {
+            if (targetLocalIds == null || targetLocalIds.Count == 0)
+                return;
+
+            var stashObj = LokiPoe.ObjectManager.Stash;
+            if (stashObj == null || !stashObj.IsValid || !stashObj.IsTargetable)
+                return;
+
+            for (int step = 0; step < 30 && LokiPoe.IsInGame && LokiPoe.Me != null && !LokiPoe.Me.IsDead && LokiPoe.ProcessHookManager.IsEnabled && stashObj.IsValid && stashObj.Distance > 16f; step++)
+            {
+                PlayerMoverManager.Current?.MoveTowards(stashObj.Position);
+                await Coroutine.Sleep(80);
+            }
+
+            if (stashObj.IsValid && stashObj.Distance <= 20f && !LokiPoe.InGameState.StashUi.IsOpened)
+            {
+                LokiPoe.ProcessHookManager.ClearAllKeyStates();
+                await Coroutines.FinishCurrentAction(true);
+                await Coroutines.InteractWith(stashObj, false);
+                for (int w = 0; w < 10 && !LokiPoe.InGameState.StashUi.IsOpened; w++)
+                    await Coroutine.Sleep(150);
+            }
+
+            if (!LokiPoe.InGameState.StashUi.IsOpened)
+                return;
+
+            try
+            {
+                var curTab = LokiPoe.InGameState.StashUi.StashTabInfo;
+                if (curTab != null &&
+                    curTab.TabType != InventoryTabType.Quad &&
+                    curTab.TabType != InventoryTabType.Normal &&
+                    curTab.TabType != InventoryTabType.Premium)
+                {
+                    var fallbackTab = LokiPoe.InstanceInfo.StashTabs?.FirstOrDefault(t =>
+                        t != null && !t.IsGuild &&
+                        (t.TabType == InventoryTabType.Quad ||
+                         t.TabType == InventoryTabType.Normal ||
+                         t.TabType == InventoryTabType.Premium));
+                    if (fallbackTab != null)
+                    {
+                        LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(fallbackTab.DisplayIndex);
+                        await Coroutine.Sleep(250);
+                    }
+                }
+
+                var mainCtrl = LokiPoe.InGameState.InventoryUi.InventoryControl_Main;
+                var invItems = mainCtrl?.Inventory?.Items?
+                    .Where(i => i != null && i.IsValid && targetLocalIds.Contains(i.LocalId))
+                    .ToList();
+                if (invItems != null)
+                {
+                    foreach (var itm in invItems)
+                    {
+                        if (!LokiPoe.IsInGame || !LokiPoe.InGameState.StashUi.IsOpened)
+                            break;
+                        mainCtrl.FastMove(itm.LocalId);
+                        await Coroutine.Sleep(140);
+                    }
+                }
+            }
+            finally
+            {
+                await ForbiddenRitesSuite.Bot.UiEscapeGuard.SafeCloseUiAsync(
+                    () => LokiPoe.InGameState.StashUi.IsOpened || LokiPoe.InGameState.InventoryUi.IsOpened,
+                    220, 2, "MapDeviceTask.PreTraverseStash");
+            }
+        }
+
         private static bool HasActivePrecursorTowerQuest()
         {
             try
@@ -887,17 +987,23 @@ namespace ForbiddenRitesSuite.Bot
                 waystone = WaystoneManager.SelectBestWaystone(craftableCandidates, Math.Max(1, _activeNodeMinTier), 16, allowUnidentified: hasWisdomScroll, preferHighModWaystone: true, minExplicitMods: 0);
             }
 
+            bool atlasOpenedNow = LokiPoe.InGameState.AtlasUi.IsOpened;
+            bool mapDeviceOpenedNow = atlasOpenedNow && LokiPoe.InGameState.AtlasUi.AtlasMapDeviceUi.IsOpened;
             bool alreadyHasValidSlottedWaystone =
-                LokiPoe.InGameState.AtlasUi.IsOpened &&
-                LokiPoe.InGameState.AtlasUi.AtlasMapDeviceUi.IsOpened &&
+                mapDeviceOpenedNow &&
                 (LokiPoe.InGameState.AtlasUi.AtlasMapDeviceUi.Waystone_InventoryControl?.Inventory?.Items
                     ?.Any(w => WaystoneManager.CanUseDirectlyInMapDevice(w) &&
                                !WaystoneManager.HasLethalModifier(w) &&
                                WaystoneManager.GetWaystoneTier(w) >= _activeNodeMinTier &&
                                WaystoneManager.GetExplicitModCount(w) >= _activeNodeMinExplicitMods) ?? false);
+            bool allowPreTraverseStashReopen = ShouldAllowProceedWithoutBackpackWaystoneWhenSlottedStashDone(
+                atlasOpenedNow,
+                mapDeviceOpenedNow,
+                _stashedExtraMapSuppliesCoord != Vector2i.Zero);
 
-            if (waystone == null && !alreadyHasValidSlottedWaystone)
+            if (waystone == null && !alreadyHasValidSlottedWaystone && !allowPreTraverseStashReopen)
             {
+                _stashedExtraMapSuppliesCoord = Vector2i.Zero;
                 if (LokiPoe.InGameState.CursorItemOverlay.Item != null)
                 {
                     await EnsureInventoryUiOpenAsync();
@@ -932,6 +1038,7 @@ namespace ForbiddenRitesSuite.Bot
                 .DefaultIfEmpty(0)
                 .Max() ?? 0;
             if (!alreadyHasValidSlottedWaystone &&
+                !allowPreTraverseStashReopen &&
                 ShouldRequestHighTierSustainInsteadOfLowTierFallback(
                     ForbiddenRitesSettings.Instance.RunHighestStashWaystonesAfterDrain,
                     ForbiddenRitesSettings.Instance.DrainTier1WaystonesFirst,
@@ -1064,8 +1171,7 @@ namespace ForbiddenRitesSuite.Bot
                                         ((wsTier == 14 && runnableT14PlusCount >= 2) ||
                                          (wsTier >= 15 && runnableT15Count >= 4));
 
-                int minRegalStack = needsExplicitUpgrade ? 1 : 3;
-                int minExaltStack = needsExplicitUpgrade ? 1 : 5;
+                var (minRegalStack, minExaltStack) = GetWaystoneCraftCurrencyMinStacks(wsTier, needsExplicitUpgrade);
                 var transmute = invItems?.FirstOrDefault(i => i != null && i.IsValid &&
                     string.Equals(i.Name, "Orb of Transmutation", StringComparison.OrdinalIgnoreCase) && i.StackCount > 1);
                 var aug = invItems?.FirstOrDefault(i => i != null && i.IsValid &&
@@ -1146,9 +1252,8 @@ namespace ForbiddenRitesSuite.Bot
 
                         if (wantRareWaystone)
                         {
-                            int reqRegalMin = needsExplicitUpgrade ? 1 : 3;
                             var liveRegal = mainCtrl?.Inventory?.Items?.FirstOrDefault(i => i != null && i.IsValid &&
-                                string.Equals(i.Name, "Regal Orb", StringComparison.OrdinalIgnoreCase) && i.StackCount >= reqRegalMin);
+                                string.Equals(i.Name, "Regal Orb", StringComparison.OrdinalIgnoreCase) && i.StackCount >= minRegalStack);
                             var postAugMagicWs = mainCtrl?.Inventory?.Items?.FirstOrDefault(i => i != null && i.IsValid &&
                                 i.LocationTopLeft == wsTopLeft && WaystoneManager.IsWaystone(i) && i.Rarity == Rarity.Magic && !WaystoneManager.HasLethalModifier(i));
                             if (liveRegal != null && postAugMagicWs != null)
@@ -1165,11 +1270,10 @@ namespace ForbiddenRitesSuite.Bot
                         if (wantSixModWaystone)
                         {
                             int maxSlams = needsExplicitUpgrade ? Math.Max(2, targetExplicitModsReq) : 2;
-                            int reqExaltMin = needsExplicitUpgrade ? 1 : 5;
                             for (int exStep = 0; exStep < maxSlams; exStep++)
                             {
                                 var liveExalt = mainCtrl?.Inventory?.Items?.FirstOrDefault(i => i != null && i.IsValid &&
-                                    string.Equals(i.Name, "Exalted Orb", StringComparison.OrdinalIgnoreCase) && i.StackCount >= reqExaltMin);
+                                    string.Equals(i.Name, "Exalted Orb", StringComparison.OrdinalIgnoreCase) && i.StackCount >= minExaltStack);
                                 var rareWs = mainCtrl?.Inventory?.Items?.FirstOrDefault(i => i != null && i.IsValid &&
                                     i.LocationTopLeft == wsTopLeft && WaystoneManager.IsWaystone(i) &&
                                     i.Rarity == Rarity.Rare && !i.IsCorrupted && !WaystoneManager.HasLethalModifier(i));
@@ -1610,6 +1714,33 @@ namespace ForbiddenRitesSuite.Bot
                     await ClearCursorToMainInventoryAsync();
                 }
 
+                // Hideout pre-map hygiene: stash any extra unslotted Waystones/Tablets still in backpack beyond what is slotted on the Map Device!
+                var bpAfterSlot = LokiPoe.InGameState.InventoryUi.InventoryControl_Main?.Inventory?.Items
+                    ?? LokiPoe.InstanceInfo.GetPlayerInventoryBySlot(InventorySlot.Main)?.Items;
+                var extraSupplyIds = bpAfterSlot?
+                    .Where(i => i != null && i.IsValid && (WaystoneManager.IsWaystone(i) || TabletManager.IsTablet(i)))
+                    .Select(i => i.LocalId)
+                    .ToHashSet() ?? new HashSet<int>();
+                int extraWsCount = bpAfterSlot?.Count(WaystoneManager.IsWaystone) ?? 0;
+                int extraTabCount = bpAfterSlot?.Count(TabletManager.IsTablet) ?? 0;
+                var hideoutStashObj = LokiPoe.ObjectManager.Stash;
+                bool alreadyStashedThisNode = _activeNodeCoord != Vector2i.Zero && _stashedExtraMapSuppliesCoord == _activeNodeCoord;
+                if (ShouldStashExtraMapSuppliesBeforeTraverse(
+                        extraWsCount,
+                        extraTabCount,
+                        hideoutStashObj != null && hideoutStashObj.IsValid && hideoutStashObj.Distance <= 250f,
+                        alreadyStashedThisNode))
+                {
+                    _stashedExtraMapSuppliesCoord = _activeNodeCoord;
+                    Log.InfoFormat("[MapDeviceTask] Stashing {0} extra Waystone(s) and {1} unslotted Tablet(s) before Traverse() on node {2}...",
+                        extraWsCount, extraTabCount, _activeNodeCoord);
+                    await ForbiddenRitesSuite.Bot.UiEscapeGuard.SafeCloseUiAsync(
+                        () => LokiPoe.InGameState.AtlasUi.IsOpened || LokiPoe.InGameState.InventoryUi.IsOpened,
+                        220, 2, "MapDeviceTask.PreTraverseStashClose");
+                    await StashSpecificBackpackItemsAsync(extraSupplyIds);
+                    return true;
+                }
+
                 // Snapshot existing portal IDs before Traverse() so we never click a despawning old portal
                 var preTraversePortalIds = new HashSet<int>(
                     LokiPoe.ObjectManager.GetObjectsByType<Portal>()
@@ -1783,8 +1914,11 @@ namespace ForbiddenRitesSuite.Bot
                 }
             }
             var combinedNodes = CollectCandidateAtlasNodes();
-            var targetNode = AtlasProgressionService.SelectNextAtlasNode(
-                combinedNodes, _failedNodeCoords, prioritizeTower, maxWsTier);
+            var targetNode = (_stashedExtraMapSuppliesCoord != Vector2i.Zero
+                ? combinedNodes.FirstOrDefault(n => n != null && !n.IsCompleted && n.CanBeUsed && n.Coordinate == _stashedExtraMapSuppliesCoord)
+                : null)
+                ?? AtlasProgressionService.SelectNextAtlasNode(
+                    combinedNodes, _failedNodeCoords, prioritizeTower, maxWsTier);
 
             if (targetNode == null)
             {
@@ -1856,7 +1990,7 @@ namespace ForbiddenRitesSuite.Bot
                         .Where(n => n != null && !n.IsCompleted && n.CanBeUsed &&
                                     !_failedNodeCoords.Contains(n.Coordinate) &&
                                     AtlasProgressionService.TryGetIsAccessRequirementMet(n) != false &&
-                                    n.MinWaystoneTierRequired <= Math.Max(1, maxWsTier) &&
+                                    AtlasProgressionService.GetMinWaystoneTierRequired(n) <= Math.Max(1, maxWsTier) &&
                                     (n.IsSelectedForCruxOfNothingness || n.CanBeSelectedForCruxOfNothingness))
                         .OrderByDescending(n => n.IsSelectedForCruxOfNothingness ? 1 : 0)
                         .ThenBy(n => n.Coordinate.Distance(LokiPoe.InGameState.AtlasUi.CurrenctAtlasNodeCoordinates))
@@ -1874,7 +2008,7 @@ namespace ForbiddenRitesSuite.Bot
             Vector2i targetCoord = targetNode.Coordinate;
             _activeNodeCoord = targetCoord;
             _activeNodeIsTower = targetNode.IsTower;
-            _activeNodeMinTier = Math.Max(1, (int)targetNode.MinWaystoneTierRequired);
+            _activeNodeMinTier = Math.Max(1, AtlasProgressionService.GetMinWaystoneTierRequired(targetNode));
             _activeNodeMinExplicitMods = AtlasProgressionService.GetMinWaystoneExplicitModsRequired(targetNode);
             try { _activeNodeBiome = targetNode.Biome; } catch { _activeNodeBiome = null; }
             _nodeOpenAttempts.TryGetValue(targetCoord, out int openTries);
@@ -1889,7 +2023,7 @@ namespace ForbiddenRitesSuite.Bot
             var refreshedNode = LokiPoe.InGameState.AtlasUi.UsableAtlasNodes?.FirstOrDefault(n => n != null && n.Coordinate == targetCoord)
                 ?? LokiPoe.InGameState.AtlasUi.AtlasNodes?.FirstOrDefault(n => n != null && n.Coordinate == targetCoord)
                 ?? targetNode;
-            _activeNodeMinTier = Math.Max(1, (int)refreshedNode.MinWaystoneTierRequired);
+            _activeNodeMinTier = Math.Max(1, AtlasProgressionService.GetMinWaystoneTierRequired(refreshedNode));
             _activeNodeMinExplicitMods = Math.Max(_activeNodeMinExplicitMods, AtlasProgressionService.GetMinWaystoneExplicitModsRequired(refreshedNode));
 
             if (!panOk)

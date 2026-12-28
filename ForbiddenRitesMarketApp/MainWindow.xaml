@@ -272,8 +272,11 @@
                             <TextBlock Text="Min Margin%:" VerticalAlignment="Center" Margin="0,0,4,4" />
                             <TextBox x:Name="TxtFlipMinMargin" Text="30" Width="40" Margin="0,0,8,4" />
 
-                            <TextBlock Text="Min Profit(Ex):" VerticalAlignment="Center" Margin="0,0,4,4" />
-                            <TextBox x:Name="TxtFlipMinProfit" Text="2" Width="40" Margin="0,0,8,4" />
+                            <TextBlock Text="Min Arb(Ex):" VerticalAlignment="Center" Margin="0,0,4,4" />
+                            <TextBox x:Name="TxtFlipMinProfit" Text="2" Width="40" Margin="0,0,8,4" ToolTip="Minimum profit (Ex) for Faustus Currency Arbitrage" />
+
+                            <TextBlock Text="Min Flip(Ex):" VerticalAlignment="Center" Margin="0,0,4,4" />
+                            <TextBox x:Name="TxtFlipMinItemProfit" Text="15" Width="40" Margin="0,0,8,4" ToolTip="Minimum profit (Ex) for Trade2 Hideout Item Flips" />
 
                             <TextBlock Text="Max Bank%:" VerticalAlignment="Center" Margin="0,0,4,4" />
                             <TextBox x:Name="TxtFlipMaxBankPct" Text="25" Width="40" Margin="0,0,8,4" />
@@ -285,7 +288,7 @@
                             <TextBox x:Name="TxtFlipGoldFloor" Text="30000" Width="60" Margin="0,0,12,4" />
 
                             <CheckBox x:Name="ChkAutoScanFlips" Content="Auto-Scan (5m)" IsChecked="False" Foreground="#58A6FF" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,10,4" Checked="ChkAutoScanFlips_Changed" Unchecked="ChkAutoScanFlips_Changed" />
-                            <CheckBox x:Name="ChkFullAutoFlip" Content="Full-Auto (Max 3/10m)" Foreground="#F0883E" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,10,4" />
+                            <CheckBox x:Name="ChkFullAutoFlip" Content="Full-Auto (Max 3/10m)" IsChecked="False" Foreground="#F0883E" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,10,4" />
                             <TextBlock x:Name="TxtSniperStatus" Text="Sniper: Idle" Foreground="#8B949E" VerticalAlignment="Center" Margin="0,0,0,4" />
                         </WrapPanel>
                     </Border>

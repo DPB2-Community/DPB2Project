@@ -940,6 +940,18 @@ namespace ForbiddenRitesSuite.Bot
                     return false;
             }
 
+            // Sprint-click nearby Clasped Hand / BreachHand / BreachChest (<=65f) during non-lethal Breach combat
+            if (inEndgameMap &&
+                !isPartyBodyguard &&
+                endangeredAlly == null &&
+                downedAlly == null &&
+                !ZoneExplorerTask.IsActiveRitualArena(myPos) &&
+                !inActiveAbyss &&
+                LootAndInteractTask.HasNearbyActionableBreachHand(65f))
+            {
+                return false;
+            }
+
             long preRoutineMs = combatProfSw.ElapsedMilliseconds;
             var res = await routine.Logic(new Logic("hook_combat", this));
             long routineMs = combatProfSw.ElapsedMilliseconds - preRoutineMs;

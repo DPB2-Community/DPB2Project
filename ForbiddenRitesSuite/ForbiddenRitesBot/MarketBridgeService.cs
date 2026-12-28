@@ -60,6 +60,7 @@ namespace ForbiddenRitesSuite.Bot
         public int SpiritTotal { get; set; }
         public int SpiritReserved { get; set; }
         public int SpiritFree { get; set; }
+        public int ActiveExchangeOrderCount { get; set; }
         public int TotalFireRes { get; set; }
         public int TotalColdRes { get; set; }
         public int TotalLightningRes { get; set; }
@@ -134,6 +135,7 @@ namespace ForbiddenRitesSuite.Bot
         public int HaveQuantity { get; set; }
         public int GoldFee { get; set; }
         public double ExpectedProfitEx { get; set; }
+        public string OrderKind { get; set; } = "Arbitrage"; // Arbitrage, TreasuryRotation, BulkLiquidation
         // Backward-compatibility aliases for MarketApp payloads (ArbitrageOrder)
         [JsonProperty("GiveAmount")]
         private double? LegacyGiveAmount
@@ -180,7 +182,7 @@ namespace ForbiddenRitesSuite.Bot
     {
         public string EntryId { get; set; } = Guid.NewGuid().ToString("N");
         public string OrderId { get; set; } = string.Empty;
-        public string Kind { get; set; } = string.Empty; // FlipBuy, FlipRelist, Arbitrage
+        public string Kind { get; set; } = string.Empty; // FlipBuy, FlipRelist, Arbitrage, AngeEarnings, TreasuryRotation, BulkLiquidation
         public string ItemOrPair { get; set; } = string.Empty;
         public double CostEx { get; set; }
         public double ExpectedRevenueEx { get; set; }
@@ -802,34 +804,13 @@ namespace ForbiddenRitesSuite.Bot
                         statusCode = 400;
                         responseJson = JsonConvert.SerializeObject(new { queued = false, error = "Invalid arbitrage order (WantCurrency, HaveCurrency, WantQuantity, HaveQuantity required)" });
                     }
+                    else if (!TryQueueArbitrageOrder(arbOrder, out string queueReason))
+                    {
+                        responseJson = JsonConvert.SerializeObject(new { queued = false, error = queueReason });
+                    }
                     else
                     {
-                        arbOrder.OrderId = string.IsNullOrWhiteSpace(arbOrder.OrderId) ? Guid.NewGuid().ToString("N") : arbOrder.OrderId;
-                        arbOrder.Status = "Pending";
-                        arbOrder.StatusMessage = "Queued for Faustus CurrencyExchangeUi";
-                        arbOrder.CreatedAtUtc = DateTime.UtcNow;
-                        arbOrder.UpdatedAtUtc = DateTime.UtcNow;
-
-                        lock (SyncLock)
-                        {
-                            bool duplicate = ArbitrageOrders.Any(o =>
-                                (o.Status == "Pending" || o.Status == "Executing") &&
-                                string.Equals(o.WantCurrency, arbOrder.WantCurrency, StringComparison.OrdinalIgnoreCase) &&
-                                string.Equals(o.HaveCurrency, arbOrder.HaveCurrency, StringComparison.OrdinalIgnoreCase) &&
-                                o.WantQuantity == arbOrder.WantQuantity &&
-                                o.HaveQuantity == arbOrder.HaveQuantity);
-
-                            if (duplicate)
-                            {
-                                responseJson = JsonConvert.SerializeObject(new { queued = false, error = "Identical arbitrage order already queued" });
-                            }
-                            else
-                            {
-                                ArbitrageOrders.Add(arbOrder);
-                                SaveArbitrageOrdersLocked();
-                                responseJson = JsonConvert.SerializeObject(new { queued = true, orderId = arbOrder.OrderId });
-                            }
-                        }
+                        responseJson = JsonConvert.SerializeObject(new { queued = true, orderId = arbOrder.OrderId });
                     }
                 }
                 else if (ctx.Request.HttpMethod == "POST" && path == "/api/arbitrage-orders/clear")
@@ -894,6 +875,7 @@ namespace ForbiddenRitesSuite.Bot
                 {
                     EnsureOrdersLoaded();
                     var dps = DpsTracker.GetSnapshot();
+                    double angeEarningsCollectedEx = BotLearnerService.GetAngeEarningsCollectedEx();
                     lock (SyncLock)
                     {
                         responseJson = JsonConvert.SerializeObject(new
@@ -906,6 +888,7 @@ namespace ForbiddenRitesSuite.Bot
                             farmingProfitEx = Math.Round(_farmingProfitEx, 2),
                             marketRealizedProfitEx = Math.Round(ProfitLedger.Sum(e => e.RealizedProfitEx), 2),
                             marketExpectedProfitEx = Math.Round(ProfitLedger.Sum(e => e.ExpectedRevenueEx - e.CostEx), 2),
+                            angeEarningsCollectedEx = Math.Round(angeEarningsCollectedEx, 2),
                             marketTradeCount = ProfitLedger.Count,
                             recentDrops = RecentDrops.ToList(),
                             totalDamageDealt = dps.TotalDamageDealt,
@@ -1239,6 +1222,7 @@ namespace ForbiddenRitesSuite.Bot
                     SpiritTotal = spTotal,
                     SpiritReserved = spReserved,
                     SpiritFree = spFree,
+                    ActiveExchangeOrderCount = Poe2MarketAndMerchantEngine.LastKnownActiveExchangeOrderCount,
                     TotalFireRes = totalEleRes.Fire,
                     TotalColdRes = totalEleRes.Cold,
                     TotalLightningRes = totalEleRes.Lightning,
@@ -1376,6 +1360,94 @@ namespace ForbiddenRitesSuite.Bot
             lock (SyncLock)
             {
                 return ArbitrageOrders.FirstOrDefault(o => o.Status == "Pending");
+            }
+        }
+
+        public static int GetPendingArbitrageCount()
+        {
+            EnsureOrdersLoaded();
+            lock (SyncLock)
+            {
+                return ArbitrageOrders.Count(o =>
+                    o != null &&
+                    (string.Equals(o.Status, "Pending", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(o.Status, "Executing", StringComparison.OrdinalIgnoreCase)));
+            }
+        }
+
+        public static bool TryQueueArbitrageOrder(CurrencyArbitrageOrder order, out string reason)
+        {
+            reason = string.Empty;
+            if (order == null ||
+                string.IsNullOrWhiteSpace(order.WantCurrency) ||
+                string.IsNullOrWhiteSpace(order.HaveCurrency) ||
+                order.WantQuantity <= 0 ||
+                order.HaveQuantity <= 0)
+            {
+                reason = "Invalid arbitrage order (WantCurrency, HaveCurrency, WantQuantity, HaveQuantity required)";
+                return false;
+            }
+
+            EnsureOrdersLoaded();
+
+            order.OrderId = string.IsNullOrWhiteSpace(order.OrderId) ? Guid.NewGuid().ToString("N") : order.OrderId;
+            string rawKind = order.OrderKind?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(rawKind) || rawKind.Equals("Arbitrage", StringComparison.OrdinalIgnoreCase))
+            {
+                string msg = order.StatusMessage ?? string.Empty;
+                if (msg.Contains("[TREASURY]", StringComparison.OrdinalIgnoreCase))
+                    rawKind = "TreasuryRotation";
+                else if (msg.Contains("[BULK]", StringComparison.OrdinalIgnoreCase))
+                    rawKind = "BulkLiquidation";
+                else
+                    rawKind = "Arbitrage";
+            }
+            order.OrderKind = rawKind;
+            order.Status = "Pending";
+            if (string.IsNullOrWhiteSpace(order.StatusMessage))
+                order.StatusMessage = "Queued for Faustus CurrencyExchangeUi";
+            order.CreatedAtUtc = DateTime.UtcNow;
+            order.UpdatedAtUtc = DateTime.UtcNow;
+
+            lock (SyncLock)
+            {
+                if (string.Equals(order.OrderKind, "TreasuryRotation", StringComparison.OrdinalIgnoreCase) &&
+                    ArbitrageOrders.Any(o =>
+                        (string.Equals(o.Status, "Pending", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(o.Status, "Executing", StringComparison.OrdinalIgnoreCase)) &&
+                        string.Equals(o.OrderKind, "TreasuryRotation", StringComparison.OrdinalIgnoreCase)))
+                {
+                    reason = "TreasuryRotation order already pending";
+                    return false;
+                }
+
+                bool duplicate = ArbitrageOrders.Any(o =>
+                    (string.Equals(o.Status, "Pending", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(o.Status, "Executing", StringComparison.OrdinalIgnoreCase)) &&
+                    string.Equals(o.WantCurrency, order.WantCurrency, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(o.HaveCurrency, order.HaveCurrency, StringComparison.OrdinalIgnoreCase) &&
+                    o.WantQuantity == order.WantQuantity &&
+                    o.HaveQuantity == order.HaveQuantity);
+
+                if (duplicate)
+                {
+                    reason = "Identical arbitrage order already queued";
+                    return false;
+                }
+
+                ArbitrageOrders.Add(order);
+                SaveArbitrageOrdersLocked();
+                reason = "Queued";
+                return true;
+            }
+        }
+
+        public static List<ProfitLedgerEntry> GetProfitLedgerSnapshot()
+        {
+            EnsureOrdersLoaded();
+            lock (SyncLock)
+            {
+                return ProfitLedger.ToList();
             }
         }
 

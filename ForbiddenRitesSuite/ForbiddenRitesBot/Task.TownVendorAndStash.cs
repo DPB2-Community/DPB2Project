@@ -89,6 +89,35 @@ namespace ForbiddenRitesSuite.Bot
         private DateTime _reforgeBenchHighlightCooldownUntilUtc = DateTime.MinValue;
         private uint _reforgeBenchHighlightCooldownAreaHash;
         private static bool _protectReforgeIngredientsInStash;
+        private static readonly Dictionary<uint, int> _mapPortalTripsByAreaHash = new Dictionary<uint, int>();
+
+        public static int ComputeRemainingMapPortals(
+            int mapContainsPosPortals,
+            int deathsInMap,
+            int priorTripPortalsUsed,
+            int partySize)
+        {
+            int totalPortals = Math.Max(1, 6 + mapContainsPosPortals);
+            int tripCost = partySize >= 2 ? 2 : 1;
+            return totalPortals - Math.Max(0, deathsInMap) - Math.Max(0, priorTripPortalsUsed) - tripCost;
+        }
+
+        public static bool ShouldCreateMidMapTownPortal(
+            bool isMap,
+            int usedCells,
+            bool preSubAreaDumpRequested,
+            int remainingPortalsAfterTrip,
+            bool inBossFightOrLootSettle,
+            bool hasNearbyLoot)
+        {
+            if (inBossFightOrLootSettle || hasNearbyLoot)
+                return false;
+
+            if (isMap)
+                return (usedCells >= 52 || preSubAreaDumpRequested) && remainingPortalsAfterTrip >= 2;
+
+            return usedCells >= 50 || preSubAreaDumpRequested;
+        }
         private int _uncutGemPullCountThisVisit;
         private bool _didStartupSkillSyncPortal;
         private bool _vendoredThisVisit;
@@ -110,6 +139,10 @@ namespace ForbiddenRitesSuite.Bot
         private static bool _needsVendorVisit;
         public static bool NeedsVendorVisit => _needsVendorVisit;
         private bool _switchedToDumpTabThisVisit;
+        private int _craftTabSwitchFailures;
+        private int _overflowTabSwitchFailures;
+        public const int MaxPreferredTabSwitchFailures = 2;
+        public static bool ShouldAttemptPreferredStashTabSwitch(int failures) => failures < MaxPreferredTabSwitchFailures;
         private bool _cleanedDumpThisVisit;
         private int _cleanupPassesThisVisit;
         private bool _ranZeroRngCraftThisVisit;
@@ -395,6 +428,8 @@ namespace ForbiddenRitesSuite.Bot
             _didStartupSkillSyncPortal = false;
             _vendoredThisVisit = false;
             _switchedToDumpTabThisVisit = false;
+            _craftTabSwitchFailures = 0;
+            _overflowTabSwitchFailures = 0;
             _stashedDeliriumItemThisVisit = false;
             _loggedSkipReturnPortal = false;
             SkipNextReturnPortal = false;
@@ -404,6 +439,7 @@ namespace ForbiddenRitesSuite.Bot
             _failedVendorItemIds.Clear();
             _failedVendorNpcIds.Clear();
             _lastInteractedVendorNpcId = 0;
+            Poe2MarketAndMerchantEngine.ClearSurplusTabletsForAnge();
             ClearPendingVendorDialog();
             _stashOpenFailAttempts = 0;
             _vendorHubWalkSw.Reset();
@@ -556,11 +592,14 @@ namespace ForbiddenRitesSuite.Bot
                 _protectReforgeIngredientsInStash = false;
                 _vendoredThisVisit = false;
                 _switchedToDumpTabThisVisit = false;
+            _craftTabSwitchFailures = 0;
+            _overflowTabSwitchFailures = 0;
                 _fallbackStashTabIdx = 0;
                 _triedFallbackStashTabIndices.Clear();
                 _ranZeroRngCraftThisVisit = false;
                 _loggedSkipReturnPortal = false;
                 SkipNextReturnPortal = false;
+                Poe2MarketAndMerchantEngine.ClearSurplusTabletsForAnge();
                 ClearPendingVendorDialog();
                 _stashOpenFailAttempts = 0;
                 IsTownChoresDoneThisVisit = false;
@@ -577,8 +616,7 @@ namespace ForbiddenRitesSuite.Bot
                     int junkCount = fieldItems.Count(i => i != null && ShouldVendorItem(i));
                     int stashCount = fieldItems.Count(i => i != null && ShouldStashItem(i));
                     int usedCells = Poe2LootTriageEngine.ComputeBackpackUsedCells(fieldItems);
-                    // Decision 3: Zero mid-zone junk portals â€” only portal mid-zone when inventory reaches >= 50/60 cells
-                    bool inventoryTight = usedCells >= 50;
+                    bool isCurrentAreaMap = LokiPoe.CurrentWorldArea?.IsMap == true;
                     bool needsStartupSkillSync = false;
                     if (!_didStartupSkillSyncPortal)
                     {
@@ -630,23 +668,59 @@ namespace ForbiddenRitesSuite.Bot
                         !isEndgameSubArea;
                     bool isPreTownG3_1 = string.Equals(LokiPoe.CurrentWorldArea?.Id, "G3_1", StringComparison.OrdinalIgnoreCase) &&
                         string.Equals(Poe2CampaignSpeedrunRouter.GetCurrentSpeedrunTarget()?.AreaId, "G3_town", StringComparison.OrdinalIgnoreCase);
-                    bool isLowPortalMap = false;
-                    if (LokiPoe.CurrentWorldArea?.IsMap == true)
+
+                    bool bossFightOrLootSettleActive = isCurrentAreaMap && EndgameMapTask.IsBossFightOrLootSettleActive(currentHash);
+                    bool hasNearbyLoot = isCurrentAreaMap &&
+                        (LootAndInteractTask.HasNearbyLootableWorldItem(180f) ||
+                         LootAndInteractTask.HasPendingTrackedGroundLoot(currentHash, LokiPoe.MyPosition, 180f));
+
+                    // In maps, always run an atomic ID-and-drop pass at >=42/60 cells before considering a Town Portal!
+                    if (isCurrentAreaMap &&
+                        usedCells >= 42 &&
+                        ForbiddenRitesSettings.Instance.AutoDropTrashInZones &&
+                        !inTimedEncounter &&
+                        !bossFightOrLootSettleActive &&
+                        !isEndgameSubArea &&
+                        LokiPoe.Me.HealthPercent >= 85f &&
+                        !LokiPoe.ObjectManager.Objects.Any(o => o is Monster m && m.IsValid && !m.IsDead && m.IsHostile && m.IsTargetable && m.Distance < 70f && !ForbiddenRitesRoutine.IsIgnoredDaemonEntity(m)))
+                    {
+                        await AutoIdentifyAndEquipTask.RunAtomicInMapIdAndDropPassAsync();
+                        fieldItems = LokiPoe.InGameState.InventoryUi.InventoryControl_Main?.Inventory?.Items ?? fieldItems;
+                        junkCount = fieldItems.Count(i => i != null && ShouldVendorItem(i));
+                        stashCount = fieldItems.Count(i => i != null && ShouldStashItem(i));
+                        usedCells = Poe2LootTriageEngine.ComputeBackpackUsedCells(fieldItems);
+                    }
+
+                    int mapContainsPosPortals = 0;
+                    if (isCurrentAreaMap)
                     {
                         try
                         {
                             var mapMods = LokiPoe.LocalData.MapMods;
-                            if (mapMods != null &&
-                                mapMods.TryGetValue(StatTypeGGG.MapContainsPosPortals, out int portalDelta) &&
-                                (6 + portalDelta) <= 3)
-                            {
-                                isLowPortalMap = true;
-                            }
+                            if (mapMods != null)
+                                mapMods.TryGetValue(StatTypeGGG.MapContainsPosPortals, out mapContainsPosPortals);
                         }
                         catch { }
                     }
-                    if ((inventoryTight || preSubAreaDumpRequested) &&
-                        !isLowPortalMap &&
+                    int partySize = 1;
+                    try { partySize = Math.Max(1, LokiPoe.InstanceInfo.PartyMembers?.Count ?? 1); } catch { }
+                    int tripCost = partySize >= 2 ? 2 : 1;
+                    int priorTripsPortalsUsed = _mapPortalTripsByAreaHash.TryGetValue(currentHash, out int usedPortals) ? usedPortals : 0;
+                    int remainingPortalsAfterTrip = ComputeRemainingMapPortals(
+                        mapContainsPosPortals,
+                        ResurrectionTask.DeathsInCurrentMap,
+                        priorTripsPortalsUsed,
+                        partySize);
+
+                    bool shouldPortalNow = ShouldCreateMidMapTownPortal(
+                        isCurrentAreaMap,
+                        usedCells,
+                        preSubAreaDumpRequested,
+                        remainingPortalsAfterTrip,
+                        bossFightOrLootSettleActive,
+                        hasNearbyLoot);
+
+                    if (shouldPortalNow &&
                         !inTimedEncounter &&
                         !isEndgameSubArea &&
                         !isPreTownG3_1 &&
@@ -665,7 +739,7 @@ namespace ForbiddenRitesSuite.Bot
                             }
                             string portalReason = preSubAreaDumpRequested
                                 ? "Backpack nearly full before Abyssal Depths"
-                                : (needsStartupSkillSync && !inventoryTight ? "Sorting skills/gems in Town" : "Backpack full");
+                                : (needsStartupSkillSync ? "Sorting skills/gems in Town" : "Backpack full");
                             Log.InfoFormat("[TownVendorAndStashTask] {0} ({1} junk, {2} stash, {3} total). Creating Town Portal to Town!",
                                 portalReason, junkCount, stashCount, fieldItems.Count);
                             LokiPoe.InGameState.OpenPortal();
@@ -707,6 +781,12 @@ namespace ForbiddenRitesSuite.Bot
                                 {
                                     if (!LokiPoe.IsInGame || LokiPoe.LocalData.AreaHash != currentHash)
                                     {
+                                        if (isCurrentAreaMap && currentHash != 0)
+                                        {
+                                            if (_mapPortalTripsByAreaHash.Count > 32)
+                                                _mapPortalTripsByAreaHash.Clear();
+                                            _mapPortalTripsByAreaHash[currentHash] = priorTripsPortalsUsed + tripCost;
+                                        }
                                         Log.Info("[TownVendorAndStashTask] Successfully traveled through Town Portal!");
                                         return true;
                                     }
@@ -750,6 +830,12 @@ namespace ForbiddenRitesSuite.Bot
 
                                     if (!LokiPoe.IsInGame || LokiPoe.LocalData.AreaHash != currentHash)
                                     {
+                                        if (isCurrentAreaMap && currentHash != 0)
+                                        {
+                                            if (_mapPortalTripsByAreaHash.Count > 32)
+                                                _mapPortalTripsByAreaHash.Clear();
+                                            _mapPortalTripsByAreaHash[currentHash] = priorTripsPortalsUsed + tripCost;
+                                        }
                                         Log.Info("[TownVendorAndStashTask] Successfully traveled through Town Portal!");
                                         return true;
                                     }
@@ -816,6 +902,8 @@ namespace ForbiddenRitesSuite.Bot
                 _protectReforgeIngredientsInStash = false;
                 _vendoredThisVisit = false;
                 _switchedToDumpTabThisVisit = false;
+            _craftTabSwitchFailures = 0;
+            _overflowTabSwitchFailures = 0;
                 _fallbackStashTabIdx = 0;
                 _triedFallbackStashTabIndices.Clear();
                 _ranZeroRngCraftThisVisit = false;
@@ -955,6 +1043,7 @@ namespace ForbiddenRitesSuite.Bot
 
             // 0c. ANGE MERCHANT UI ("Instant Buyout" Selling, Pre-Ange Value Boost & Periodic Earnings/Repricing):
             // Runs AFTER Doryani free ID so freshly identified cross-build & Witch items are evaluated and boosted before stashing/vendoring!
+            Poe2MarketAndMerchantEngine.ListMidTierInChaosOverride = ForbiddenRitesSettings.Instance.ListMidTierInChaos;
             if (ForbiddenRitesSettings.Instance.EnableMarketAndMerchantAutomation && !_stashedThisVisit)
             {
                 if (await Poe2AutoCraftingEngine.TryBoostSellableBackpackItemsBeforeAngeAsync(ForbiddenRitesSettings.Instance))
@@ -1224,6 +1313,8 @@ namespace ForbiddenRitesSuite.Bot
                                 _stashedThisVisit = false;
                 _cleanedDumpThisVisit = false;
                                 _switchedToDumpTabThisVisit = false;
+            _craftTabSwitchFailures = 0;
+            _overflowTabSwitchFailures = 0;
                             }
                         }
                     }
@@ -1646,6 +1737,8 @@ namespace ForbiddenRitesSuite.Bot
                     if (await Poe2AutoCraftingEngine.TryExecuteImmediateZeroRngStashPassAsync(ForbiddenRitesSettings.Instance))
                     {
                         _switchedToDumpTabThisVisit = false;
+            _craftTabSwitchFailures = 0;
+            _overflowTabSwitchFailures = 0;
                         return true;
                     }
                 }
@@ -1670,7 +1763,7 @@ namespace ForbiddenRitesSuite.Bot
 
                 List<Item> batchSourceItems;
                 bool stashingCraftBatch = false;
-                if (overflowPriceItems.Count > 0)
+                if (overflowPriceItems.Count > 0 && ShouldAttemptPreferredStashTabSwitch(_overflowTabSwitchFailures))
                 {
                     var targetOverflow = overflowPriceItems[0];
                     var overflowQuote = Poe2MarketAndMerchantEngine.ComputeMerchantPrice(targetOverflow, ForbiddenRitesSettings.Instance);
@@ -1682,8 +1775,16 @@ namespace ForbiddenRitesSuite.Bot
                         {
                             Log.InfoFormat("[TownVendorAndStashTask] Ange overflow: switching to public tab '{0}' (Index={1}) for '{2}' (~{3:F1} Ex).",
                                 overflowTab.DisplayName, overflowTab.DisplayIndex, targetOverflow.FullName ?? targetOverflow.Name, overflowQuote.ListedPriceEx);
-                            LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(overflowTab.DisplayIndex);
+                            var swRes = LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(overflowTab.DisplayIndex);
                             await Coroutine.Sleep(250);
+                            if (swRes != SwitchToTabResult.None || LokiPoe.InGameState.StashUi.StashTabInfo?.DisplayIndex != overflowTab.DisplayIndex)
+                            {
+                                _overflowTabSwitchFailures++;
+                                Log.WarnFormat("[TownVendorAndStashTask] Failed to switch to overflow tab '{0}' (Index={1}, res={2}, attempt={3}/{4}){5}.",
+                                    overflowTab.DisplayName, overflowTab.DisplayIndex, swRes?.ToString() ?? "null",
+                                    _overflowTabSwitchFailures, MaxPreferredTabSwitchFailures,
+                                    ShouldAttemptPreferredStashTabSwitch(_overflowTabSwitchFailures) ? "" : " — falling back to Dump/default tab for this visit");
+                            }
                             return true;
                         }
                         batchSourceItems = new List<Item> { targetOverflow };
@@ -1693,14 +1794,22 @@ namespace ForbiddenRitesSuite.Bot
                         batchSourceItems = stashableItems;
                     }
                 }
-                else if (craftItems.Count > 0 && preferredCraftTab != null && !string.IsNullOrEmpty(preferredCraftTab.DisplayName))
+                else if (craftItems.Count > 0 && preferredCraftTab != null && !string.IsNullOrEmpty(preferredCraftTab.DisplayName) && ShouldAttemptPreferredStashTabSwitch(_craftTabSwitchFailures))
                 {
                     if (LokiPoe.InGameState.StashUi.StashTabInfo?.DisplayIndex != preferredCraftTab.DisplayIndex)
                     {
                         Log.InfoFormat("[TownVendorAndStashTask] Switching to Craft tab '{0}' (Index={1}) to deposit {2} crafting candidate(s).",
                             preferredCraftTab.DisplayName, preferredCraftTab.DisplayIndex, craftItems.Count);
-                        LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(preferredCraftTab.DisplayIndex);
+                        var swRes = LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(preferredCraftTab.DisplayIndex);
                         await Coroutine.Sleep(250);
+                        if (swRes != SwitchToTabResult.None || LokiPoe.InGameState.StashUi.StashTabInfo?.DisplayIndex != preferredCraftTab.DisplayIndex)
+                        {
+                            _craftTabSwitchFailures++;
+                            Log.WarnFormat("[TownVendorAndStashTask] Failed to switch to Craft tab '{0}' (Index={1}, res={2}, attempt={3}/{4}){5}.",
+                                preferredCraftTab.DisplayName, preferredCraftTab.DisplayIndex, swRes?.ToString() ?? "null",
+                                _craftTabSwitchFailures, MaxPreferredTabSwitchFailures,
+                                ShouldAttemptPreferredStashTabSwitch(_craftTabSwitchFailures) ? "" : " — falling back to Dump/default tab for this visit");
+                        }
                         return true;
                     }
                     batchSourceItems = craftItems;
@@ -1993,6 +2102,16 @@ namespace ForbiddenRitesSuite.Bot
                         _dumpCleanupCooldownSw.Restart();
                     }
 
+                    if (ForbiddenRitesSettings.Instance.EnableMarketAndMerchantAutomation &&
+                        LokiPoe.CurrentWorldArea?.IsHideoutArea == true &&
+                        await Poe2BulkLiquidationService.TryRunHideoutLiquidationAndPreservationAsync(ForbiddenRitesSettings.Instance))
+                    {
+                        Log.Info("[TownVendorAndStashTask] Tagged surplus over-cap tablets for Ange; closing StashUi to route them to MerchantUI.");
+                        _stashedThisVisit = false;
+                        await UiEscapeGuard.SafeCloseUiAsync(() => LokiPoe.InGameState.StashUi.IsOpened, 300, 1, "TownVendorAndStashTask.BulkSurplusToAnge");
+                        return true;
+                    }
+
                     Log.Info("[TownVendorAndStashTask] Stashing complete. Closing StashUi.");
                     _stashedThisVisit = true;
                     await UiEscapeGuard.SafeCloseUiAsync(() => LokiPoe.InGameState.StashUi.IsOpened, 300, 1, "TownVendorAndStashTask.StashingDone");
@@ -2065,6 +2184,8 @@ namespace ForbiddenRitesSuite.Bot
                                 _stashedThisVisit = false;
                 _cleanedDumpThisVisit = false;
                                 _switchedToDumpTabThisVisit = false;
+            _craftTabSwitchFailures = 0;
+            _overflowTabSwitchFailures = 0;
                             }
                         }
                     }
@@ -2104,6 +2225,8 @@ namespace ForbiddenRitesSuite.Bot
                                 _stashedThisVisit = false;
                 _cleanedDumpThisVisit = false;
                                 _switchedToDumpTabThisVisit = false;
+            _craftTabSwitchFailures = 0;
+            _overflowTabSwitchFailures = 0;
                             }
                         }
                         return true;
@@ -2131,6 +2254,8 @@ namespace ForbiddenRitesSuite.Bot
                                 _stashedThisVisit = false;
                 _cleanedDumpThisVisit = false;
                                 _switchedToDumpTabThisVisit = false;
+            _craftTabSwitchFailures = 0;
+            _overflowTabSwitchFailures = 0;
                             }
                         }
                         else
