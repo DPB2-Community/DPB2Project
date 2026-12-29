@@ -248,7 +248,7 @@ namespace ForbiddenRitesSuite.Bot
 
                     if (tabCtrl != null && tabCtrl.CurrentTabIndex != tabIdx)
                     {
-                        tabCtrl.SwitchToTabMouse(tabIdx);
+                        SwitchStashTabSafe(tabCtrl, tabIdx);
                         await Coroutine.Sleep(250);
                     }
 
@@ -376,6 +376,9 @@ namespace ForbiddenRitesSuite.Bot
 
         private static bool ShouldReplenishEndgameSuppliesFromStash(IEnumerable<Item> bpItems)
         {
+            if (ForbiddenRitesSettings.Instance.BotOperatingMode == BotOperatingMode.HideoutTradeOnly)
+                return false;
+
             bool inEndgameHub = LokiPoe.CurrentWorldArea?.IsHideoutArea == true ||
                                 string.Equals(LokiPoe.CurrentWorldArea?.Id, "G_Endgame_Town", StringComparison.OrdinalIgnoreCase);
             if (!inEndgameHub)
@@ -397,6 +400,9 @@ namespace ForbiddenRitesSuite.Bot
 
         private async Task TryReplenishEndgameSuppliesFromStashAsync()
         {
+            if (ForbiddenRitesSettings.Instance.BotOperatingMode == BotOperatingMode.HideoutTradeOnly)
+                return;
+
             if (!LokiPoe.InGameState.StashUi.IsOpened)
                 return;
 
@@ -421,7 +427,7 @@ namespace ForbiddenRitesSuite.Bot
             {
                 if (!string.Equals(LokiPoe.InGameState.StashUi.StashTabInfo?.DisplayName, currTab.DisplayName, StringComparison.OrdinalIgnoreCase))
                 {
-                    LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(currTab.DisplayName);
+                    SwitchStashTabSafe(LokiPoe.InGameState.StashUi.TabControl, currTab.DisplayName);
                     await Coroutine.Sleep(300);
                 }
                 try
@@ -466,7 +472,7 @@ namespace ForbiddenRitesSuite.Bot
                     {
                         if (!string.Equals(LokiPoe.InGameState.StashUi.TabControl?.CurrentTabName, currTab.DisplayName, StringComparison.OrdinalIgnoreCase))
                         {
-                            LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(currTab.DisplayName);
+                            SwitchStashTabSafe(LokiPoe.InGameState.StashUi.TabControl, currTab.DisplayName);
                             await Coroutine.Sleep(300);
                         }
                         var cCtrl = LokiPoe.InGameState.StashUi.CurrencyTab.GetByName(spec.Name);
@@ -570,7 +576,7 @@ namespace ForbiddenRitesSuite.Bot
                 {
                 if (LokiPoe.InGameState.StashUi.StashTabInfo?.DisplayIndex != mapTab.DisplayIndex)
                 {
-                    LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(mapTab.DisplayIndex);
+                    SwitchStashTabSafe(LokiPoe.InGameState.StashUi.TabControl, mapTab.DisplayIndex);
                     await Coroutine.Sleep(320);
                 }
 
@@ -853,7 +859,7 @@ namespace ForbiddenRitesSuite.Bot
                 {
                 if (LokiPoe.InGameState.StashUi.StashTabInfo?.DisplayIndex != fragTab.DisplayIndex)
                 {
-                    LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(fragTab.DisplayIndex);
+                    SwitchStashTabSafe(LokiPoe.InGameState.StashUi.TabControl, fragTab.DisplayIndex);
                     for (int sw = 0; sw < 6; sw++)
                     {
                         await Coroutine.Sleep(100);
@@ -1060,7 +1066,7 @@ namespace ForbiddenRitesSuite.Bot
                     {
                         if (LokiPoe.InGameState.StashUi.StashTabInfo?.DisplayIndex != fragTab.DisplayIndex)
                         {
-                            LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(fragTab.DisplayIndex);
+                            SwitchStashTabSafe(LokiPoe.InGameState.StashUi.TabControl, fragTab.DisplayIndex);
                             await Coroutine.Sleep(260);
                         }
 
@@ -1140,7 +1146,7 @@ namespace ForbiddenRitesSuite.Bot
 
                 if (!string.Equals(LokiPoe.InGameState.StashUi.StashTabInfo?.DisplayName, tab.DisplayName, StringComparison.OrdinalIgnoreCase))
                 {
-                    LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(tab.DisplayName);
+                    SwitchStashTabSafe(LokiPoe.InGameState.StashUi.TabControl, tab.DisplayName);
                     await Coroutine.Sleep(280);
                 }
 
@@ -1382,7 +1388,7 @@ namespace ForbiddenRitesSuite.Bot
 
             if (LokiPoe.InGameState.StashUi.StashTabInfo?.DisplayIndex != currTab.DisplayIndex)
             {
-                LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(currTab.DisplayIndex);
+                SwitchStashTabSafe(LokiPoe.InGameState.StashUi.TabControl, currTab.DisplayIndex);
                 await Coroutine.Sleep(320);
             }
 
@@ -1594,7 +1600,7 @@ namespace ForbiddenRitesSuite.Bot
                     {
                         if (LokiPoe.InGameState.StashUi.StashTabInfo?.TabType != InventoryTabType.Currency)
                         {
-                            LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(currTab.DisplayIndex);
+                            SwitchStashTabSafe(LokiPoe.InGameState.StashUi.TabControl, currTab.DisplayIndex);
                             await Coroutine.Sleep(260);
                         }
                         var vaalCtrl = LokiPoe.InGameState.StashUi.CurrencyTab.GetByName("Vaal Orb");
@@ -1650,7 +1656,7 @@ namespace ForbiddenRitesSuite.Bot
 
                 if (LokiPoe.InGameState.StashUi.StashTabInfo?.DisplayIndex != delTab.DisplayIndex)
                 {
-                    LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(delTab.DisplayIndex);
+                    SwitchStashTabSafe(LokiPoe.InGameState.StashUi.TabControl, delTab.DisplayIndex);
                     await Coroutine.Sleep(280);
                 }
 
@@ -1903,7 +1909,7 @@ namespace ForbiddenRitesSuite.Bot
                 {
                     if (LokiPoe.InGameState.StashUi.StashTabInfo?.DisplayIndex != delTab.DisplayIndex)
                     {
-                        LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(delTab.DisplayIndex);
+                        SwitchStashTabSafe(LokiPoe.InGameState.StashUi.TabControl, delTab.DisplayIndex);
                         await Coroutine.Sleep(260);
                     }
 
@@ -1937,7 +1943,7 @@ namespace ForbiddenRitesSuite.Bot
                     {
                         if (LokiPoe.InGameState.StashUi.StashTabInfo?.DisplayIndex != fragTab.DisplayIndex)
                         {
-                            LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(fragTab.DisplayIndex);
+                            SwitchStashTabSafe(LokiPoe.InGameState.StashUi.TabControl, fragTab.DisplayIndex);
                             await Coroutine.Sleep(260);
                         }
 

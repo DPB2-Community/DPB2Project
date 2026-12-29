@@ -789,12 +789,12 @@ namespace ForbiddenRitesSuite.Bot
                     Log.InfoFormat("[Poe2CraftingAndTownLogistics] Switching to Dump tab '{0}' (Index: {1}, Type: {2})...",
                         targetTab.DisplayName, targetTab.DisplayIndex, targetTab.TabType);
 
-                    var switchRes = LokiPoe.InGameState.StashUi.TabControl.SwitchToTabMouse(targetTab.DisplayIndex);
+                    var switchRes = TownVendorAndStashTask.SwitchStashTabSafe(LokiPoe.InGameState.StashUi.TabControl, targetTab.DisplayIndex);
                     await Coroutine.Sleep(300);
 
                     if (switchRes != SwitchToTabResult.None)
                     {
-                        Log.WarnFormat("[Poe2CraftingAndTownLogistics] SwitchToTabMouse({0}) returned {1}",
+                        Log.WarnFormat("[Poe2CraftingAndTownLogistics] SwitchStashTabSafe({0}) returned {1}",
                             targetTab.DisplayIndex, switchRes);
                     }
                 }
@@ -850,7 +850,7 @@ namespace ForbiddenRitesSuite.Bot
                 var currTab = stashTabs?.FirstOrDefault(t => t != null && t.TabType == InventoryTabType.Currency);
                 if (currTab != null)
                 {
-                    LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(currTab.DisplayIndex);
+                    TownVendorAndStashTask.SwitchStashTabSafe(LokiPoe.InGameState.StashUi.TabControl, currTab.DisplayIndex);
                     await Coroutine.Sleep(350);
                 }
             }
@@ -1029,12 +1029,12 @@ namespace ForbiddenRitesSuite.Bot
                     Log.InfoFormat("[Poe2CraftingAndTownLogistics] Switching to personal Relic tab '{0}' (DisplayIndex: {1})...",
                         relicTab.DisplayName, relicTab.DisplayIndex);
 
-                    var switchRes = LokiPoe.InGameState.StashUi.TabControl.SwitchToTabMouse(relicTab.DisplayIndex);
+                    var switchRes = TownVendorAndStashTask.SwitchStashTabSafe(LokiPoe.InGameState.StashUi.TabControl, relicTab.DisplayIndex);
                     await Coroutine.Sleep(300);
 
                     if (switchRes != SwitchToTabResult.None)
                     {
-                        Log.WarnFormat("[Poe2CraftingAndTownLogistics] SwitchToTabMouse({0}) returned {1}",
+                        Log.WarnFormat("[Poe2CraftingAndTownLogistics] SwitchStashTabSafe({0}) returned {1}",
                             relicTab.DisplayIndex, switchRes);
                     }
                 }
@@ -1099,7 +1099,7 @@ namespace ForbiddenRitesSuite.Bot
                         Log.InfoFormat("[Poe2CraftingAndTownLogistics] Switching to guild Relic tab '{0}' (DisplayIndex: {1})...",
                             relicTab.DisplayName, relicTab.DisplayIndex);
 
-                        var switchRes = LokiPoe.InGameState.GuildStashUi.TabControl.SwitchToTabMouse(relicTab.DisplayIndex);
+                        var switchRes = TownVendorAndStashTask.SwitchStashTabSafe(LokiPoe.InGameState.GuildStashUi.TabControl, relicTab.DisplayIndex);
                         await Coroutine.Sleep(300);
 
                         if (switchRes != SwitchToTabResult.None)

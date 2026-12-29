@@ -2752,7 +2752,8 @@ namespace ForbiddenRitesSuite.Bot
             }
 
             if (supportName.Contains("Magnified Area", StringComparison.OrdinalIgnoreCase) &&
-                hostName.Contains("Essence Drain", StringComparison.OrdinalIgnoreCase))
+                (hostName.Contains("Essence Drain", StringComparison.OrdinalIgnoreCase) ||
+                 hostName.Contains("Withering Presence", StringComparison.OrdinalIgnoreCase)))
             {
                 return false;
             }

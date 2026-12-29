@@ -711,9 +711,9 @@ namespace ForbiddenRitesSuite.Bot
                 }
             }
 
-            // Layer 3: Safe fallback to deterministic positive scorer (requires > 30.0 so blind travel nodes are skipped)
+            // Layer 3: Safe fallback to deterministic positive scorer (include 30.0 travel connectors so points never stall)
             AtlasPassiveCandidateInput bestFallback = null;
-            double bestScore = 30.0;
+            double bestScore = 29.0;
             foreach (var n in allocatablePool)
             {
                 if (IsBlockedAtlasPassive(n.Name, n.DatId, n.NodeId, n.StatTexts, n.HasVariantsOrMastery))

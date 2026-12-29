@@ -1261,7 +1261,7 @@ namespace ForbiddenRitesSuite.Bot
             if (!LokiPoe.IsInGame || LokiPoe.Me == null || LokiPoe.Me.IsDead || !LokiPoe.ProcessHookManager.IsEnabled)
                 return false;
 
-            if (LokiPoe.InGameState.IsLeaveHideoutButtonShowing)
+            if (Poe2MarketAndMerchantEngine.IsInSellerHideoutForInstantBuyout())
                 return false;
 
             EnsureOrdersLoaded();
@@ -1300,6 +1300,12 @@ namespace ForbiddenRitesSuite.Bot
                     return false;
                 }
 
+                if (Poe2MarketAndMerchantEngine.IsInstantBuyoutWhisperThrottled)
+                {
+                    // Wait cleanly in Pending state until the 15s Trade2 /whisper throttle expires.
+                    return false;
+                }
+
                 nextOrder.Status = "Teleporting";
                 nextOrder.StatusMessage = "Dispatching /api/trade2/whisper hideout_token...";
                 nextOrder.UpdatedAtUtc = DateTime.UtcNow;
@@ -1318,7 +1324,11 @@ namespace ForbiddenRitesSuite.Bot
                 return false;
             }
 
-            bool teleported = await Poe2MarketAndMerchantEngine.TriggerInstantBuyoutHideoutTeleportAsync(nextOrder.HideoutToken, settings, sessId);
+            // Coroutine-safe poll so HTTP completion never resumes off the DPB2 coroutine thread!
+            var teleTask = Poe2MarketAndMerchantEngine.TriggerInstantBuyoutHideoutTeleportAsync(nextOrder.HideoutToken, settings, sessId);
+            for (int tw = 0; tw < 120 && !teleTask.IsCompleted; tw++)
+                await Coroutine.Sleep(100);
+            bool teleported = teleTask.IsCompletedSuccessfully && teleTask.Result;
             if (!teleported)
             {
                 UpdateOrderStatus(nextOrder.OrderId, "Failed", "Trade2 /whisper hideout_token request failed or throttled.");
@@ -1326,11 +1336,14 @@ namespace ForbiddenRitesSuite.Bot
                 return false;
             }
 
-            // Wait up to 8s for the game client to zone into the seller's Hideout and open Ange's NPCBuyWindowUi
+            // Wait up to 16s for the game client to zone into the seller's Hideout and open Ange's NPCBuyWindowUi
+            uint startAreaHash = LokiPoe.LocalData.AreaHash;
             var waitSw = Stopwatch.StartNew();
-            while (waitSw.ElapsedMilliseconds < 8000)
+            while (waitSw.ElapsedMilliseconds < 16000)
             {
-                if (LokiPoe.InGameState.IsLeaveHideoutButtonShowing && LokiPoe.InGameState.NPCBuyWindowUi.IsOpened)
+                bool inSellerOrChanged = Poe2MarketAndMerchantEngine.IsInSellerHideoutForInstantBuyout() ||
+                                         LokiPoe.LocalData.AreaHash != startAreaHash;
+                if (inSellerOrChanged && LokiPoe.InGameState.NPCBuyWindowUi.IsOpened)
                 {
                     UpdateOrderStatus(nextOrder.OrderId, "Purchasing", "In seller hideout; verifying HighlightedItems...");
                     return true; // TownVendorAndStashTask will immediately invoke HandleSellerHideoutInstantBuyoutAsync on next tick

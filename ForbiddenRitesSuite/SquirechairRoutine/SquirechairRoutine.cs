@@ -256,7 +256,7 @@ namespace ForbiddenRitesSuite.SquirechairRoutine
                             if (TryUseSkillByName(new[] { "War Banner" }, LokiPoe.Me.Position))
                             {
                                 _bannerCd.Restart();
-                                var (deployed, objSummary, waitedMs) = await WaitAndVerifyBannerPlacementAsync(900, baseDep, baseBan, baseRune);
+                                var (deployed, objSummary, waitedMs) = await WaitAndVerifyBannerPlacementAsync(300, baseDep, baseBan, baseRune);
                                 if (deployed)
                                 {
                                     _bannerReadySw.Restart();
@@ -276,10 +276,9 @@ namespace ForbiddenRitesSuite.SquirechairRoutine
 
             var hostiles = GetValidHostiles(65f);
             bool needWs2Return = _pendingSnapBackToWs2 ||
-                                 (useSquireStage && curWeaponSet == 1 && (!_engageCd.IsRunning || _engageCd.ElapsedMilliseconds >= 1200));
+                                 (useSquireStage && curWeaponSet == 1 && (!_engageCd.IsRunning || _engageCd.ElapsedMilliseconds >= 300));
             if (needWs2Return)
             {
-                _pendingSnapBackToWs2 = false;
                 var fmTarget = hostiles
                     .OrderByDescending(m => m.Rarity == Rarity.Unique ? 3 : m.Rarity == Rarity.Rare ? 2 : m.Rarity == Rarity.Magic ? 1 : 0)
                     .ThenBy(m => m.Distance)
@@ -288,6 +287,8 @@ namespace ForbiddenRitesSuite.SquirechairRoutine
                 {
                     _freezingMarkCd.Restart();
                     await Coroutine.Sleep(250);
+                    if (LokiPoe.InstanceInfo.WeaponSet == 2)
+                        _pendingSnapBackToWs2 = false;
                     return LogicResult.Provided;
                 }
                 if (useSquireStage && curWeaponSet == 1)
@@ -295,8 +296,12 @@ namespace ForbiddenRitesSuite.SquirechairRoutine
                     LokiPoe.Input.SimulateKeyEvent(System.Windows.Forms.Keys.X, true, false, false);
                     Log.Info("[SquirechairRoutine] Snapping WS1 -> WS2 (Keys.X) to keep Chronal Sceptre (258+ Spirit) active.");
                     await Coroutine.Sleep(260);
+                    if (LokiPoe.InstanceInfo.WeaponSet == 2)
+                        _pendingSnapBackToWs2 = false;
                     return LogicResult.Provided;
                 }
+                if (!useSquireStage || curWeaponSet == 2)
+                    _pendingSnapBackToWs2 = false;
             }
 
             if (hostiles.Count == 0)
@@ -410,7 +415,7 @@ namespace ForbiddenRitesSuite.SquirechairRoutine
                             if (wbSkill != null && wbSkill.CanUse() && TryUseSkillByName(new[] { "War Banner" }, LokiPoe.Me.Position))
                             {
                                 _pendingSnapBackToWs2 = true;
-                                var (deployed, objSummary, waitedMs) = await WaitAndVerifyBannerPlacementAsync(900, baseDep, baseBan, baseRune);
+                                var (deployed, objSummary, waitedMs) = await WaitAndVerifyBannerPlacementAsync(300, baseDep, baseBan, baseRune);
                                 if (deployed)
                                 {
                                     _bannerReadySw.Restart();
@@ -450,6 +455,7 @@ namespace ForbiddenRitesSuite.SquirechairRoutine
                                       LokiPoe.Me.HealthPercent >= 85f &&
                                       (!_engageCd.IsRunning || _engageCd.ElapsedMilliseconds >= 4000);
             if (engageReadyForRare && dist <= 28f &&
+                LokiPoe.Me.HealthPercent >= 85f &&
                 TryUseSkillByName(new[] { "Engage" }, target.Position))
             {
                 _engageCd.Restart();

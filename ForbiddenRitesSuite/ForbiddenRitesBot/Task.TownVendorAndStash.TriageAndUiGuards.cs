@@ -732,7 +732,7 @@ namespace ForbiddenRitesSuite.Bot
 
                 if (LokiPoe.InGameState.StashUi.StashTabInfo?.DisplayIndex != tab.DisplayIndex)
                 {
-                    LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(tab.DisplayIndex);
+                    SwitchStashTabSafe(LokiPoe.InGameState.StashUi.TabControl, tab.DisplayIndex);
                     await Coroutine.Sleep(300);
                 }
 

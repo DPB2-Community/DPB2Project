@@ -26,6 +26,12 @@
                     <TextBlock x:Name="TxtBankroll" Text="Bankroll: --" Foreground="#3FB950" FontWeight="SemiBold" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <TextBlock Text="Bot:" Foreground="#8B949E" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <ComboBox x:Name="CmbBotTarget" Width="135" SelectedIndex="0" SelectionChanged="CmbBotTarget_SelectionChanged" Margin="0,0,12,0" VerticalAlignment="Center">
+                        <ComboBoxItem Content="Auto (Live)" Tag="0" />
+                        <ComboBoxItem Content="Main (:17892)" Tag="17892" />
+                        <ComboBoxItem Content="Mule (:17889)" Tag="17889" />
+                    </ComboBox>
                     <TextBlock x:Name="TxtSessionStatus" Text="Trade2 Session: Not Synced" Foreground="#F85149" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,12,0" />
                     <Button Content="Refresh Bot" Click="BtnRefreshBot_Click" />
                 </StackPanel>
@@ -224,16 +230,19 @@
                 </Grid>
             </TabItem>
 
-            <!-- Tab 4: Bot Buy Queue -->
+            <!-- Tab 4: Bot Buy Queue & Currency Exchange Orders -->
             <TabItem Header="4. Bot Buy Queue &amp; History">
                 <Grid Margin="10">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                         <Button Content="Refresh Queue" Click="BtnRefreshQueue_Click" Margin="0,0,8,0" />
-                        <Button Content="Clear Finished Orders" Click="BtnClearQueue_Click" />
+                        <Button Content="Clear Finished Orders" Click="BtnClearQueue_Click" Margin="0,0,14,0" />
+                        <TextBlock Text="Item Buyout / Flip Orders" FontWeight="SemiBold" Foreground="#79C0FF" VerticalAlignment="Center" />
                     </StackPanel>
                     <DataGrid Grid.Row="1" x:Name="GridOrders" AutoGenerateColumns="False" IsReadOnly="True"
                               Background="#161B22" Foreground="#E6EDF3" RowBackground="#161B22" AlternatingRowBackground="#1C2128"
@@ -247,6 +256,22 @@
                             <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="110" />
                             <DataGridTextColumn Header="Message" Binding="{Binding StatusMessage}" Width="420" />
                             <DataGridTextColumn Header="Updated (UTC)" Binding="{Binding UpdatedAtUtc}" Width="150" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock Grid.Row="2" Text="Currency Exchange / Faustus Orders (Headless MarketApi)" FontWeight="SemiBold" Foreground="#D2A8FF" Margin="0,12,0,6" />
+                    <DataGrid Grid.Row="3" x:Name="GridArbitrageOrders" AutoGenerateColumns="False" IsReadOnly="True"
+                              Background="#161B22" Foreground="#E6EDF3" RowBackground="#161B22" AlternatingRowBackground="#1C2128"
+                              GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#30363D" HeadersVisibility="Column">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Order ID" Binding="{Binding OrderId}" Width="140" />
+                            <DataGridTextColumn Header="Kind" Binding="{Binding OrderKind}" Width="120" />
+                            <DataGridTextColumn Header="Pair" Binding="{Binding PairDisplay}" Width="200" />
+                            <DataGridTextColumn Header="Give" Binding="{Binding HaveQuantity}" Width="70" />
+                            <DataGridTextColumn Header="Want" Binding="{Binding WantQuantity}" Width="70" />
+                            <DataGridTextColumn Header="Gold Fee" Binding="{Binding GoldFee}" Width="80" />
+                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="105" />
+                            <DataGridTextColumn Header="Message" Binding="{Binding StatusMessage}" Width="380" />
+                            <DataGridTextColumn Header="Updated (UTC)" Binding="{Binding UpdatedAtUtc}" Width="145" />
                         </DataGrid.Columns>
                     </DataGrid>
                 </Grid>
@@ -268,6 +293,16 @@
                             <TextBlock Text="Live Query ID:" VerticalAlignment="Center" Margin="0,0,4,4" />
                             <TextBox x:Name="TxtLiveQueryId" Width="110" Margin="0,0,6,4" ToolTip="Trade2 queryId from pathofexile.com/trade2/search/poe2/..." />
                             <Button x:Name="BtnToggleLiveSniper" Content="Start Live Sniper" Background="#1F6FEB" BorderBrush="#388BFD" Click="BtnToggleLiveSniper_Click" Margin="0,0,14,4" />
+
+                            <TextBlock Text="Craft Bases:" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="#D2A8FF" FontWeight="SemiBold" />
+                            <ComboBox x:Name="CmbCraftBaseTarget" Width="175" SelectedIndex="0" Margin="0,0,6,4">
+                                <ComboBoxItem Content="5x Sapphire (Magic ≤2 Ex)" Tag="sapphire" />
+                                <ComboBoxItem Content="5x Emerald (Magic ≤2 Ex)" Tag="emerald" />
+                                <ComboBoxItem Content="5x Siphoning Wand (81+ ≤3 Ex)" Tag="wand" />
+                                <ComboBoxItem Content="5x Rending Staff (81+ ≤3 Ex)" Tag="staff" />
+                                <ComboBoxItem Content="All 3 Pilot (5x each)" Tag="pilot" />
+                            </ComboBox>
+                            <Button x:Name="BtnQueueCraftBases" Content="Queue Craft Bases" Background="#8957E5" BorderBrush="#A371F7" FontWeight="SemiBold" Click="BtnQueueCraftBases_Click" Margin="0,0,14,4" />
 
                             <TextBlock Text="Min Margin%:" VerticalAlignment="Center" Margin="0,0,4,4" />
                             <TextBox x:Name="TxtFlipMinMargin" Text="30" Width="40" Margin="0,0,8,4" />
@@ -349,6 +384,67 @@
                                     </DataGridTemplateColumn>
                                 </DataGrid.Columns>
                             </DataGrid>
+                        </TabItem>
+
+                        <TabItem Header="Extraction, Reforge &amp; Craft Odds">
+                            <Grid Margin="4">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <Border Background="#161B22" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,0,0,6">
+                                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button x:Name="BtnRefreshEoddb" Content="Refresh Live Rates (poe.ninja)" Background="#238636" BorderBrush="#2EA043" FontWeight="SemiBold" Click="BtnRefreshEoddb_Click" Margin="0,0,10,2" />
+                                        <TextBlock Text="Base Price (Ex):" VerticalAlignment="Center" Margin="0,0,4,2" />
+                                        <TextBox x:Name="TxtExtractBaseEx" Text="10" Width="45" Margin="0,0,8,2" />
+                                        <TextBlock Text="Sockets:" VerticalAlignment="Center" Margin="0,0,4,2" />
+                                        <TextBox x:Name="TxtExtractSockets" Text="4" Width="35" Margin="0,0,12,2" />
+                                        <TextBlock x:Name="TxtEoddbStatus" Text="Click Refresh Live Rates to load daily Extraction, 3-to-1 Reforge &amp; Delirium Ladder EV." Foreground="#8B949E" VerticalAlignment="Center" />
+                                    </WrapPanel>
+                                </Border>
+                                <DataGrid Grid.Row="1" x:Name="GridEoddbOpps" AutoGenerateColumns="False" IsReadOnly="True"
+                                          Background="#161B22" Foreground="#E6EDF3" RowBackground="#161B22" AlternatingRowBackground="#1C2128"
+                                          GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#30363D" HeadersVisibility="Column">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Strategy" Binding="{Binding Strategy}" Width="165" />
+                                        <DataGridTextColumn Header="Route" Binding="{Binding Route}" Width="330" />
+                                        <DataGridTextColumn Header="Risk" Binding="{Binding Risk}" Width="70" />
+                                        <DataGridTextColumn Header="Cost (Ex)" Binding="{Binding CostEx}" Width="80" />
+                                        <DataGridTextColumn Header="EV (Ex)" Binding="{Binding ExpectedValueEx}" Width="80" />
+                                        <DataGridTextColumn Header="+Profit (Ex)" Binding="{Binding ProfitEx}" Width="85" />
+                                        <DataGridTextColumn Header="ROI %" Binding="{Binding RoiPct}" Width="70" />
+                                        <DataGridTextColumn Header="Optimal Rule / Cutoff" Binding="{Binding RuleOrThreshold}" Width="210" />
+                                        <DataGridTextColumn Header="Liquidity" Binding="{Binding LiquidityNote}" Width="150" />
+                                        <DataGridTemplateColumn Header="Trade2" Width="80">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <Button Content="Open" Padding="6,2" Background="#2D333B" BorderBrush="#444C56" Click="BtnOpenEoddbTrade_Click" Tag="{Binding}" />
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <Border Grid.Row="2" Background="#161B22" BorderBrush="#30363D" BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,6,0,0">
+                                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="Craft-or-Buy Solver:" FontWeight="SemiBold" Foreground="#D2A8FF" VerticalAlignment="Center" Margin="0,0,8,2" />
+                                        <TextBlock Text="Pool:" VerticalAlignment="Center" Margin="0,0,3,2" />
+                                        <TextBox x:Name="TxtCobPool" Text="197" Width="45" Margin="0,0,6,2" />
+                                        <TextBlock Text="Hits:" VerticalAlignment="Center" Margin="0,0,3,2" />
+                                        <TextBox x:Name="TxtCobHits" Text="5" Width="35" Margin="0,0,6,2" />
+                                        <TextBlock Text="Tries/item:" VerticalAlignment="Center" Margin="0,0,3,2" />
+                                        <TextBox x:Name="TxtCobTries" Text="1" Width="35" Margin="0,0,6,2" />
+                                        <TextBlock Text="Base Ex:" VerticalAlignment="Center" Margin="0,0,3,2" />
+                                        <TextBox x:Name="TxtCobBaseEx" Text="1" Width="40" Margin="0,0,6,2" />
+                                        <TextBlock Text="Try Ex:" VerticalAlignment="Center" Margin="0,0,3,2" />
+                                        <TextBox x:Name="TxtCobTryEx" Text="5" Width="40" Margin="0,0,6,2" />
+                                        <TextBlock Text="Sell Ex:" VerticalAlignment="Center" Margin="0,0,3,2" />
+                                        <TextBox x:Name="TxtCobSellEx" Text="1925" Width="55" Margin="0,0,8,2" />
+                                        <Button Content="Solve" Background="#8957E5" BorderBrush="#A371F7" Padding="10,2" Click="BtnSolveCraftOrBuy_Click" Margin="0,0,10,2" />
+                                        <TextBlock x:Name="TxtCobResult" Text="—" Foreground="#3FB950" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    </WrapPanel>
+                                </Border>
+                            </Grid>
                         </TabItem>
 
                         <TabItem Header="Profit Ledger">

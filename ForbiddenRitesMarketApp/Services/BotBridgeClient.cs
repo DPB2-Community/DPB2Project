@@ -13,11 +13,37 @@ namespace ForbiddenRitesMarketApp.Services
     /// </summary>
     public sealed class BotBridgeClient
     {
-        private const string BaseUrl = "http://127.0.0.1:17889";
+        public static readonly int[] KnownBridgePorts = { 17892, 17889, 17891 };
+        public string BaseUrl { get; private set; } = "http://127.0.0.1:17892";
         private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(2) };
         private readonly string _pluginDir;
 
         public bool IsHttpConnected { get; private set; }
+
+        public void SetBridgePort(int port)
+        {
+            if (port > 0 && port < 65536)
+                BaseUrl = $"http://127.0.0.1:{port}";
+        }
+
+        public async Task<int> AutoSelectActivePortAsync()
+        {
+            using var probe = new HttpClient { Timeout = TimeSpan.FromMilliseconds(900) };
+            foreach (int port in KnownBridgePorts)
+            {
+                try
+                {
+                    using var resp = await probe.GetAsync($"http://127.0.0.1:{port}/api/snapshot");
+                    if (resp.IsSuccessStatusCode)
+                    {
+                        BaseUrl = $"http://127.0.0.1:{port}";
+                        return port;
+                    }
+                }
+                catch { }
+            }
+            return 0;
+        }
 
         public BotBridgeClient()
         {
@@ -407,6 +433,7 @@ namespace ForbiddenRitesMarketApp.Services
                     if (!File.Exists(p)) continue;
                     var jobj = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(p));
                     double? rate = jobj.Value<double?>("DivineToExaltRate")
+                                   ?? jobj["ExaltRates"]?["divine"]?.ToObject<double?>()
                                    ?? jobj["rates"]?["Divine Orb"]?.ToObject<double?>()
                                    ?? jobj["Divine Orb"]?.ToObject<double?>();
                     if (rate.HasValue && rate.Value > 10.0)

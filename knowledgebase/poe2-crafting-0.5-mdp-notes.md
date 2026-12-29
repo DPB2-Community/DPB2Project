@@ -10,7 +10,7 @@ Distilled from public PoE2 0.5.0 crafting-pool research (including `Dboire9/POE2
   * Magic: `1` Prefix + `1` Suffix; Rare: `3` Prefixes + `3` Suffixes (base exceptions like a socketed *Serle's Triumph* allow a 4th suffix).
   * At most **one modifier per family** can exist on an item; rolling a mod removes its family from future denominators.
 * **Greater / Perfect Orb Modifier-Level Floors (`CURRENCY_FLOOR`):**
-  * **Transmutation / Augmentation:** Greater = `ilvl >= 55`, Perfect = `ilvl >= 70`.
+  * **Transmutation / Augmentation:** Greater = `ilvl >= 44` *(previously `55`, updated for Act 4+ drops)*, Perfect = `ilvl >= 70`.
   * **Regal / Exalted:** Greater = `ilvl >= 35`, Perfect = `ilvl >= 50`.
   * *Implication:* If a desired mod tier is below a Greater/Perfect orb's floor, that orb **cannot** roll it (probability = `0`).
 * **Omens:**

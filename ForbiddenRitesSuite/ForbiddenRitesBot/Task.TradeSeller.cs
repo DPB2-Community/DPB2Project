@@ -533,7 +533,7 @@ namespace ForbiddenRitesSuite.Bot
 
                 if (rawOtherItems.Count > 0 && !string.Equals(sig, _lastHoveredOtherOfferSignature, StringComparison.Ordinal))
                 {
-                    otherOfferCtrl.ViewItemsInInventory((inv, it) => true, () => !LokiPoe.InGameState.TradeUi.IsOpened);
+                    otherOfferCtrl.ViewItemsInInventory((inv, it) => true, () => LokiPoe.InGameState.TradeUi.IsOpened);
                     _lastHoveredOtherOfferSignature = sig;
                     await Coroutine.Sleep(200);
                 }

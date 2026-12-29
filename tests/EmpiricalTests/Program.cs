@@ -1924,7 +1924,7 @@ namespace EmpiricalTests
                                       explorerCode.Contains("ExpeditionRuneshapeTask.IsClassicPostDetonationWaveActive(") &&
                                       expTaskCode.Contains("ClassicWaveMinSettleMs = 8000") &&
                                       expTaskCode.Contains("ClassicWaveHostileClearRadius = 150f") &&
-                                      expTaskCode.Contains("ClassicWaveMaxTimeoutMs = 35000");
+                                      expTaskCode.Contains("ClassicWaveMaxTimeoutMs = 60000");
 
             bool passM5_9 = gateBlockedByRemnant && gateBlockedByPlayer && gateBlockedByDetObj && standaloneAllowed &&
                             waveLocksRuneshape && clearedUnlocksRuneshape && failedLocksNear && failedAllowsStandalone &&

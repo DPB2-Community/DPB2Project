@@ -772,6 +772,11 @@ namespace ForbiddenRitesSuite.Bot
                 Margin = new Thickness(0, 0, 0, 10)
             });
 
+            // --- Operating Mode Section ---
+            AddEnumRow(root, "Operating Mode (Solo / HideoutTradeOnly / Party):", s.BotOperatingMode, v => s.BotOperatingMode = v);
+            AddTextRow(root, "Party Leader Character Name:", s.PartyLeaderCharacterName, v => s.PartyLeaderCharacterName = v);
+            root.Children.Add(new Separator { Margin = new Thickness(0, 6, 0, 8) });
+
             AddCheck(root, "Auto-Explore Zone (Autonomous Grid Exploration)", s.AutoExploreZone, v => s.AutoExploreZone = v);
             AddCheck(root, "Rush Objectives (Sprint directly to quest landmarks/exits instead of exploring)", s.RushObjectives, v => s.RushObjectives = v);
             AddCheck(root, "Take Area Transitions automatically after exploring zone", s.TakeAreaTransitionsWhenExplored, v => s.TakeAreaTransitionsWhenExplored = v);
@@ -821,10 +826,33 @@ namespace ForbiddenRitesSuite.Bot
             AddCheck(root, "Enable Shop Repricing Ladder (Markdown Unsold Items)", s.EnableShopRepricingLadder, v => s.EnableShopRepricingLadder = v);
             AddIntRow(root, "Reprice Interval Minutes (e.g. 60):", s.RepriceIntervalMinutes, v => s.RepriceIntervalMinutes = v);
             AddIntRow(root, "Reprice Markdown % (e.g. 25%):", s.RepriceMarkdownPercent, v => s.RepriceMarkdownPercent = v);
+            AddCheck(root, "List Mid-Tier Items in Chaos Orbs (instead of Exalted)", s.ListMidTierInChaos, v => s.ListMidTierInChaos = v);
+            AddIntRow(root, "List In Chaos Threshold (min Chaos):", s.ListInChaosThreshold, v => s.ListInChaosThreshold = v);
+            AddIntRow(root, "List In Divine Threshold (min Divine):", s.ListInDivineThreshold, v => s.ListInDivineThreshold = v);
+            AddCheck(root, "Enable Bulk Surplus Liquidation (Essences/Emotions/Catalysts/Tablets)", s.EnableBulkSurplusLiquidation, v => s.EnableBulkSurplusLiquidation = v);
+            AddCheck(root, "Enable Exalt -> Divine Treasury Preservation (> 250 Ex buffer)", s.EnableExaltTreasuryPreservation, v => s.EnableExaltTreasuryPreservation = v);
+            AddIntRow(root, "Min Gold Reserve Floor (e.g. 30000):", s.MinGoldReserveFloor, v => s.MinGoldReserveFloor = v);
+            AddIntRow(root, "Max Single-Item Exalt % of Bankroll:", s.MaxSingleItemExaltPercent, v => s.MaxSingleItemExaltPercent = v);
+            AddIntRow(root, "Max Single-Item Exalt Hard Cap:", s.MaxSingleItemExaltHardCap, v => s.MaxSingleItemExaltHardCap = v);
 
             AddCheck(root, "Auto-Vendor Overlimit Waystones & Tablets for Gold", s.AutoVendorOverlimitWaystonesAndTablets, v => s.AutoVendorOverlimitWaystonesAndTablets = v);
             AddIntRow(root, "Max Waystone Stock Per Tier (T1-T10 only):", s.MaxWaystoneStockPerTier, v => s.MaxWaystoneStockPerTier = v);
             AddIntRow(root, "Max Tablet Stock Per Type (All 8 Types):", s.MaxTabletStockPerType, v => s.MaxTabletStockPerType = v);
+
+            // --- Whisper-Trade Seller Section ---
+            root.Children.Add(new Separator { Margin = new Thickness(0, 10, 0, 10) });
+            root.Children.Add(new TextBlock
+            {
+                Text = "Whisper-Trade Seller (High-Value Items)",
+                FontSize = 13,
+                FontWeight = FontWeights.Bold,
+                Margin = new Thickness(0, 0, 0, 6)
+            });
+
+            AddEnumRow(root, "Whisper-Trade Mode:", s.TradeSellerMode, v => s.TradeSellerMode = v);
+            AddIntRow(root, "Min Item Value (Exalts) for Whisper-Trade:", s.TradeSellerMinValueEx, v => s.TradeSellerMinValueEx = v);
+            AddIntRow(root, "Buyer Timeout (Seconds):", s.TradeSellerBuyerTimeoutSeconds, v => s.TradeSellerBuyerTimeoutSeconds = v);
+            AddCheck(root, "Use Natural Buyer Replies", s.TradeSellerNaturalReplies, v => s.TradeSellerNaturalReplies = v);
 
             // --- Autonomous PoE2 Crafting Engine Section ---
             root.Children.Add(new Separator { Margin = new Thickness(0, 10, 0, 10) });
@@ -856,6 +884,24 @@ namespace ForbiddenRitesSuite.Bot
             cb.Checked += (_, _) => onChange(true);
             cb.Unchecked += (_, _) => onChange(false);
             parent.Children.Add(cb);
+        }
+
+        private static void AddEnumRow<TEnum>(StackPanel parent, string labelText, TEnum initial, Action<TEnum> onChange)
+            where TEnum : struct, Enum
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 0, 3) };
+            row.Children.Add(new Label { Content = labelText, Width = 260 });
+            var cb = new ComboBox { Width = 190 };
+            foreach (TEnum val in Enum.GetValues(typeof(TEnum)))
+                cb.Items.Add(val);
+            cb.SelectedItem = initial;
+            cb.SelectionChanged += (_, _) =>
+            {
+                if (cb.SelectedItem is TEnum selected)
+                    onChange(selected);
+            };
+            row.Children.Add(cb);
+            parent.Children.Add(row);
         }
 
         private static void AddIntRow(StackPanel parent, string labelText, int initial, Action<int> onChange)

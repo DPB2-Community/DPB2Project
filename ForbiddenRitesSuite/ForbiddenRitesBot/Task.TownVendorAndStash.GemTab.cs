@@ -138,7 +138,7 @@ namespace ForbiddenRitesSuite.Bot
                 {
                     if (!string.Equals(LokiPoe.InGameState.StashUi.StashTabInfo?.DisplayName, curTab.DisplayName, StringComparison.OrdinalIgnoreCase))
                     {
-                        LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(curTab.DisplayName);
+                        SwitchStashTabSafe(LokiPoe.InGameState.StashUi.TabControl, curTab.DisplayName);
                         await Coroutine.Sleep(300);
                     }
                     var orbCtrls = new (bool Needed, string Name, InventoryControlWrapper Ctrl)[]
@@ -251,7 +251,7 @@ namespace ForbiddenRitesSuite.Bot
 
                 if (!string.Equals(LokiPoe.InGameState.StashUi.StashTabInfo?.DisplayName, tab.DisplayName, StringComparison.OrdinalIgnoreCase))
                 {
-                    LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(tab.DisplayName);
+                    SwitchStashTabSafe(LokiPoe.InGameState.StashUi.TabControl, tab.DisplayName);
                     await Coroutine.Sleep(300);
                 }
 

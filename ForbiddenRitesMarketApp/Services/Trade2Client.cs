@@ -276,7 +276,7 @@ namespace ForbiddenRitesMarketApp.Services
                 if (cap == lastCap) continue;
                 lastCap = cap;
 
-                var payload = BuildPriceCheckPayload(itemName, baseType, isUnique, category, itemLevel, trimmedFilters.Take(cap).ToList());
+                var payload = BuildPriceCheckPayload(itemName, baseType, isUnique, rarity, category, itemLevel, trimmedFilters.Take(cap).ToList());
                 try
                 {
                     search = await ExecuteSearchAsync(league, payload, ct, TimeSpan.FromSeconds(2.5));
@@ -374,10 +374,22 @@ namespace ForbiddenRitesMarketApp.Services
             };
         }
 
+        public static string NormalizeTrade2RarityOption(bool isUnique, string rarity)
+        {
+            if (isUnique)
+                return "unique";
+            if (string.Equals(rarity, "Magic", StringComparison.OrdinalIgnoreCase))
+                return "magic";
+            if (string.Equals(rarity, "Normal", StringComparison.OrdinalIgnoreCase))
+                return "normal";
+            return "rare";
+        }
+
         private static JObject BuildPriceCheckPayload(
             string itemName,
             string baseType,
             bool isUnique,
+            string rarity,
             string category,
             int itemLevel,
             IReadOnlyList<Trade2PriceCheckStatFilter> statFilters)
@@ -385,10 +397,7 @@ namespace ForbiddenRitesMarketApp.Services
             var typeFilters = new JObject();
             if (!string.IsNullOrWhiteSpace(category))
                 typeFilters["category"] = new JObject { ["option"] = category };
-            if (isUnique)
-                typeFilters["rarity"] = new JObject { ["option"] = "unique" };
-            else
-                typeFilters["rarity"] = new JObject { ["option"] = "rare" };
+            typeFilters["rarity"] = new JObject { ["option"] = NormalizeTrade2RarityOption(isUnique, rarity) };
 
             var miscFilters = new JObject
             {

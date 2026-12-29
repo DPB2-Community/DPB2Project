@@ -116,6 +116,14 @@ namespace ForbiddenRitesSuite.Bot
         private readonly Stopwatch _portalClearHostilesSw = new Stopwatch();
         private readonly Stopwatch _mapContentHoldLogSw = new Stopwatch();
         private readonly Stopwatch _mapContentHoldDurationSw = new Stopwatch();
+        private int _lastUncompletedMapContentCount = int.MaxValue;
+
+        /// <summary>
+        /// Reset the MapContent hold timer whenever real progress is made (uncompleted count shrinks)
+        /// so the bot never prematurely exits an incomplete map while actively completing POIs.
+        /// </summary>
+        public static bool ShouldResetMapContentHoldTimer(int previousCount, int currentCount) =>
+            previousCount > 0 && currentCount < previousCount;
         private readonly Stopwatch _frontierExhaustedHoldSw = new Stopwatch();
         private readonly Stopwatch _silentExitHoldSw = new Stopwatch();
         private readonly Stopwatch _silentExitHoldLogSw = new Stopwatch();
@@ -413,6 +421,7 @@ namespace ForbiddenRitesSuite.Bot
                     _retriedBossCooldownAreaHash = 0;
                     _lootHoldTimedOutAreaHash = 0;
                     _mapContentHoldDurationSw.Reset();
+                _lastUncompletedMapContentCount = int.MaxValue;
                 }
 
                 if (!area.IsTown && !area.IsHideoutArea &&
@@ -505,6 +514,7 @@ namespace ForbiddenRitesSuite.Bot
                 _portalCooldownSw.Reset();
             _portalClearHostilesSw.Reset();
                 _mapContentHoldDurationSw.Reset();
+                _lastUncompletedMapContentCount = int.MaxValue;
                 _deliriumFinishAttemptCount = 0;
                 _deliriumFinishAttemptHash = currentHash;
                 _deliriumFinishCooldownSw.Reset();
@@ -945,7 +955,21 @@ namespace ForbiddenRitesSuite.Bot
                 long mapContentHoldCapMs = onlyPhantomKillOrBossContent ? 12000L : 90000L;
 
                 if (!_mapContentHoldDurationSw.IsRunning)
+                {
                     _mapContentHoldDurationSw.Start();
+                    _lastUncompletedMapContentCount = uncompletedMapContent.Count;
+                }
+                else if (ShouldResetMapContentHoldTimer(_lastUncompletedMapContentCount, uncompletedMapContent.Count))
+                {
+                    Log.InfoFormat("[EndgameMapTask] MapContent progress detected ({0} -> {1} remaining) in '{2}'; resetting hold timer.",
+                        _lastUncompletedMapContentCount, uncompletedMapContent.Count, area.Name);
+                    _lastUncompletedMapContentCount = uncompletedMapContent.Count;
+                    _mapContentHoldDurationSw.Restart();
+                }
+                else if (uncompletedMapContent.Count > _lastUncompletedMapContentCount)
+                {
+                    _lastUncompletedMapContentCount = uncompletedMapContent.Count;
+                }
                 if (_mapContentHoldDurationSw.ElapsedMilliseconds >= mapContentHoldCapMs)
                 {
                     if (_mapContentHoldTimeoutLoggedHash != _lastAreaHash)
@@ -960,6 +984,7 @@ namespace ForbiddenRitesSuite.Bot
             else
             {
                 _mapContentHoldDurationSw.Reset();
+                _lastUncompletedMapContentCount = int.MaxValue;
             }
 
             if (isObjectiveComplete && hasUncompletedMapContent)
@@ -1059,7 +1084,9 @@ namespace ForbiddenRitesSuite.Bot
                     long holdTimeoutMs = GetExitHoldTimeoutMs(exitHoldReason);
                     bool timedOut = (frontierExhausted && _silentExitHoldSw.ElapsedMilliseconds >= holdTimeoutMs) ||
                                     (string.Equals(exitHoldReason, "NearbyVisibleLoot", StringComparison.Ordinal) &&
-                                     _silentExitHoldSw.ElapsedMilliseconds >= Math.Max(holdTimeoutMs, 15000L));
+                                     _silentExitHoldSw.ElapsedMilliseconds >= Math.Max(holdTimeoutMs, 15000L)) ||
+                                    (string.Equals(exitHoldReason, "NearbyUnfinishedPoi", StringComparison.Ordinal) &&
+                                     _silentExitHoldSw.ElapsedMilliseconds >= Math.Max(holdTimeoutMs, 30000L));
                     if (timedOut)
                     {
                         if ((hasNearbyVisibleLoot || hasPendingTrackedGroundLoot) && currentHash != 0)

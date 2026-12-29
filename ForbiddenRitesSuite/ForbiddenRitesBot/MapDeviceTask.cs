@@ -667,8 +667,8 @@ namespace ForbiddenRitesSuite.Bot
                          t.TabType == InventoryTabType.Premium));
                     if (fallbackTab != null)
                     {
-                        LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(fallbackTab.DisplayIndex);
-                        await Coroutine.Sleep(250);
+                        TownVendorAndStashTask.SwitchStashTabSafe(LokiPoe.InGameState.StashUi.TabControl, fallbackTab.DisplayIndex);
+                        await global::ForbiddenRitesBot.Humanizer.SleepRangeAsync(240, 420);
                     }
                 }
 
@@ -877,11 +877,24 @@ namespace ForbiddenRitesSuite.Bot
                 ?? LokiPoe.InstanceInfo.GetPlayerInventoryBySlot(InventorySlot.Main)?.Items;
             bool hasWisdomScroll = WaystoneManager.HasWisdomScroll(invItems);
 
-            int highestRunnableTier = invItems?
+            int highestBackpackTier = invItems?
                 .Where(w => WaystoneManager.CanIdentifyOrUseInMapDevice(w, hasWisdomScroll) && !WaystoneManager.HasLethalModifier(w))
                 .Select(WaystoneManager.GetWaystoneTier)
-                .DefaultIfEmpty(1)
-                .Max() ?? 1;
+                .DefaultIfEmpty(0)
+                .Max() ?? 0;
+
+            int highestSlottedTier = 0;
+            try
+            {
+                var slottedWs = LokiPoe.InGameState.AtlasUi.AtlasMapDeviceUi.Waystone_InventoryControl?.Inventory?.Items?.FirstOrDefault();
+                if (slottedWs != null && slottedWs.IsValid)
+                    highestSlottedTier = WaystoneManager.GetWaystoneTier(slottedWs);
+            }
+            catch { }
+
+            int highestRunnableTier = Math.Max(highestBackpackTier, Math.Max(highestSlottedTier, AtlasProgressionService.LastOpenedWaystoneTier));
+            if (highestRunnableTier < 1)
+                highestRunnableTier = 1;
 
             AtlasProgressionService.UpdatePhase(highestRunnableTier, LokiPoe.Me.Level);
             var (minTier, maxTier) = AtlasProgressionService.GetTargetTierRange();

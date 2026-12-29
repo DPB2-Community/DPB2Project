@@ -266,6 +266,208 @@ namespace ForbiddenRitesSuite.Tests
         }
 
         [Fact]
+        public void ExpeditionRuneshapeTask_GlobalChainPlanner_RelicFirst_AvoidsDownsides_NudgesRuneshapes()
+        {
+            var chainStart = new Vector2i(1000, 1000);
+            var chestPos = new Vector2i(1025, 1000);
+            var relicPos = new Vector2i(1060, 1000);
+            var runeshapePos = new Vector2i(1105, 1000);
+            var badRelicPos = new Vector2i(1000, 1055);
+
+            var targets = new[]
+            {
+                new ExpeditionRuneshapeTask.ExpeditionTargetInfo(chestPos, 150, "Chest"),
+                new ExpeditionRuneshapeTask.ExpeditionTargetInfo(relicPos, 360, "Relic"),
+                new ExpeditionRuneshapeTask.ExpeditionTargetInfo(runeshapePos, 200, "RuneshapeOrBoss"),
+                new ExpeditionRuneshapeTask.ExpeditionTargetInfo(new Vector2i(1000, 1055), 360, "Relic") // covered by forbidden list
+            };
+            var forbidden = new[] { badRelicPos };
+
+            var plan = ExpeditionRuneshapeTask.PlanOrderedExplosiveChain(
+                chainStart,
+                explosivesRemaining: 3,
+                maxExplosives: 3,
+                maxPlacementDist: 90,
+                alreadyPlaced: Array.Empty<Vector2i>(),
+                allTargets: targets,
+                forbiddenRelics: forbidden);
+
+            Assert.True(plan.Count >= 2, $"Expected at least 2 planned charges, got {plan.Count}.");
+            // 1. Charge #1 must prioritize the safe Relic cluster over the lone low-value Chest
+            Assert.True(plan[0].Distance(relicPos) <= 32f,
+                $"Expected Charge #1 near safe Relic {relicPos}, got {plan[0]}.");
+            // 2. Hard downside exclusion: no placed charge within 34f of the forbidden Relic
+            Assert.All(plan, p => Assert.True(p.Distance(badRelicPos) > 34f,
+                $"Charge {p} landed too close to forbidden Relic {badRelicPos}."));
+            // 3. Runeshape click-avoidance: no charge directly on top of exact Runeshape center (<10f)
+            Assert.All(plan, p => Assert.True(p.Distance(runeshapePos) >= 10f,
+                $"Charge {p} landed directly on Runeshape center {runeshapePos} and could pop open UI."));
+        }
+
+        [Fact]
+        public void ExpeditionRuneshape_PlanOrderedExplosiveChain_CoversAllReachableRuneshapesOverDenseMonsters()
+        {
+            // Mirrors the live Hive layout: 2 Runeshapes separated across the arena with dense MonsterMarkers clustered near #1.
+            var chainStart = new Vector2i(840, 860);
+            var runeA = new Vector2i(759, 857);
+            var runeB = new Vector2i(931, 907);
+
+            var targets = new List<ExpeditionRuneshapeTask.ExpeditionTargetInfo>
+            {
+                new ExpeditionRuneshapeTask.ExpeditionTargetInfo(runeA, 450, "RuneshapeOrBoss"),
+                new ExpeditionRuneshapeTask.ExpeditionTargetInfo(runeB, 450, "RuneshapeOrBoss")
+            };
+            // Add a heavy cluster of plain MonsterMarkers around runeA to tempt greedy packing
+            for (int i = 0; i < 8; i++)
+            {
+                targets.Add(new ExpeditionRuneshapeTask.ExpeditionTargetInfo(
+                    new Vector2i(775 + (i % 4) * 14, 835 + (i / 4) * 20), 165, "MonsterMarker"));
+            }
+
+            var plan = ExpeditionRuneshapeTask.PlanOrderedExplosiveChain(
+                chainStart,
+                explosivesRemaining: 5,
+                maxExplosives: 5,
+                maxPlacementDist: 90,
+                alreadyPlaced: Array.Empty<Vector2i>(),
+                allTargets: targets,
+                forbiddenRelics: Array.Empty<Vector2i>());
+
+            Assert.True(plan.Any(p => p.Distance(runeA) <= 32f),
+                $"Expected plan to cover Runeshape A ({runeA}); got [{string.Join(", ", plan)}].");
+            Assert.True(plan.Any(p => p.Distance(runeB) <= 32f),
+                $"Expected plan to cover Runeshape B ({runeB}); got [{string.Join(", ", plan)}].");
+            Assert.All(plan, p =>
+            {
+                Assert.True(p.Distance(runeA) >= 10f, $"Charge {p} too close to Runeshape A center.");
+                Assert.True(p.Distance(runeB) >= 10f, $"Charge {p} too close to Runeshape B center.");
+            });
+        }
+
+        [Fact]
+        public void LootAndInteract_ShouldAllowFollowerMechanicReturn_BlocksLeaguePoisForFollower()
+        {
+            Assert.False(LootAndInteractTask.ShouldAllowFollowerMechanicReturn(BotOperatingMode.PartyFollowLeader, "RitualAltar"));
+            Assert.False(LootAndInteractTask.ShouldAllowFollowerMechanicReturn(BotOperatingMode.PartyFollowLeader, "Delirium"));
+            Assert.False(LootAndInteractTask.ShouldAllowFollowerMechanicReturn(BotOperatingMode.PartyFollowLeader, "Breach"));
+            Assert.False(LootAndInteractTask.ShouldAllowFollowerMechanicReturn(BotOperatingMode.PartyFollowLeader, "Brequel"));
+            Assert.False(LootAndInteractTask.ShouldAllowFollowerMechanicReturn(BotOperatingMode.PartyFollowLeader, "Runeshape"));
+            Assert.False(LootAndInteractTask.ShouldAllowFollowerMechanicReturn(BotOperatingMode.PartyFollowLeader, "ExpeditionDetonator"));
+            Assert.False(LootAndInteractTask.ShouldAllowFollowerMechanicReturn(BotOperatingMode.PartyFollowLeader, "SpecialChest"));
+            Assert.True(LootAndInteractTask.ShouldAllowFollowerMechanicReturn(BotOperatingMode.PartyFollowLeader, "GroundLoot"));
+            Assert.True(LootAndInteractTask.ShouldAllowFollowerMechanicReturn(BotOperatingMode.SoloCampaignAndMaps, "RitualAltar"));
+        }
+
+        [Fact]
+        public void ExpeditionRuneshape_NoUiStage6AndBlacklistGuards_ProtectTargetableRuneshapes()
+        {
+            // Targetable stage=6 Runeshape that was NEVER shattered (live Hive Id=866 bug) must NOT be treated as completed
+            Assert.False(ExpeditionRuneshapeTask.ShouldTreatNoUiStage6AsCompleted(stage: 6, shatterClicked: false, isTargetable: true));
+            // Non-targetable stage=6 or explicitly shatter-clicked Runeshape IS completed
+            Assert.True(ExpeditionRuneshapeTask.ShouldTreatNoUiStage6AsCompleted(stage: 6, shatterClicked: false, isTargetable: false));
+            Assert.True(ExpeditionRuneshapeTask.ShouldTreatNoUiStage6AsCompleted(stage: 5, shatterClicked: true, isTargetable: true));
+
+            // Never blacklist a targetable Runeshape during an active blast wave or before Shatter is clicked
+            Assert.False(ExpeditionRuneshapeTask.ShouldBlacklistNoUiRemnant(isTargetable: true, isClassicWaveActive: true, shatterClicked: false, stage: 6, noUiTries: 10));
+            Assert.False(ExpeditionRuneshapeTask.ShouldBlacklistNoUiRemnant(isTargetable: true, isClassicWaveActive: false, shatterClicked: false, stage: 6, noUiTries: 7));
+            // Non-targetable remnant that exhausted >6 tries may be blacklisted
+            Assert.True(ExpeditionRuneshapeTask.ShouldBlacklistNoUiRemnant(isTargetable: false, isClassicWaveActive: false, shatterClicked: false, stage: 4, noUiTries: 7));
+        }
+
+        [Fact]
+        public void ExpeditionRuneshape_ShouldOpenRecipeListBeforeCombine_CoversPostDetonationStages()
+        {
+            // Stage 0..5 without a selected recipe must open RuneshapeConbinationsUi first (tries 1-2)
+            Assert.True(ExpeditionRuneshapeTask.ShouldOpenRecipeListBeforeCombine(stage: 0, hasSelectedRecipe: false, remTries: 1));
+            Assert.True(ExpeditionRuneshapeTask.ShouldOpenRecipeListBeforeCombine(stage: 3, hasSelectedRecipe: false, remTries: 1));
+            Assert.True(ExpeditionRuneshapeTask.ShouldOpenRecipeListBeforeCombine(stage: 5, hasSelectedRecipe: false, remTries: 2));
+            // After 2 failed open attempts at stage 1..5, allow fallback Combine/Shatter
+            Assert.False(ExpeditionRuneshapeTask.ShouldOpenRecipeListBeforeCombine(stage: 4, hasSelectedRecipe: false, remTries: 3));
+            // Once a recipe IS selected, or at post-wave stage >= 6, go straight to Hammer/Shatter
+            Assert.False(ExpeditionRuneshapeTask.ShouldOpenRecipeListBeforeCombine(stage: 4, hasSelectedRecipe: true, remTries: 1));
+            Assert.False(ExpeditionRuneshapeTask.ShouldOpenRecipeListBeforeCombine(stage: 6, hasSelectedRecipe: false, remTries: 1));
+        }
+
+        [Fact]
+        public void EndgameMapTask_ShouldResetMapContentHoldTimer_ResetsOnlyOnProgress()
+        {
+            Assert.True(EndgameMapTask.ShouldResetMapContentHoldTimer(previousCount: 4, currentCount: 3));
+            Assert.True(EndgameMapTask.ShouldResetMapContentHoldTimer(previousCount: 2, currentCount: 1));
+            Assert.False(EndgameMapTask.ShouldResetMapContentHoldTimer(previousCount: 3, currentCount: 3));
+            Assert.False(EndgameMapTask.ShouldResetMapContentHoldTimer(previousCount: 3, currentCount: 4));
+            Assert.False(EndgameMapTask.ShouldResetMapContentHoldTimer(previousCount: 0, currentCount: 0));
+        }
+
+        [Fact]
+        public void Poe2MarketAndMerchantEngine_ForeignHideout_DoesNotStarvePartyFollowLeader()
+        {
+            // PartyFollowLeader sitting in Party Leader's Hideout with no buy window/order -> NOT a seller hideout
+            Assert.False(Poe2MarketAndMerchantEngine.ShouldTreatForeignHideoutAsSellerHideout(
+                leaveHideoutButtonShowing: false,
+                isForeignHideout: true,
+                npcBuyWindowOpened: false,
+                hasActiveBuyOrder: false,
+                operatingMode: BotOperatingMode.PartyFollowLeader));
+
+            // Even if Leave Hideout button is showing in leader's hideout with no trade active -> still yield to PartyFollowTask
+            Assert.False(Poe2MarketAndMerchantEngine.ShouldTreatForeignHideoutAsSellerHideout(
+                leaveHideoutButtonShowing: true,
+                isForeignHideout: true,
+                npcBuyWindowOpened: false,
+                hasActiveBuyOrder: false,
+                operatingMode: BotOperatingMode.PartyFollowLeader));
+
+            // If an actual buy window or active buy order IS open -> treat as seller hideout
+            Assert.True(Poe2MarketAndMerchantEngine.ShouldTreatForeignHideoutAsSellerHideout(
+                leaveHideoutButtonShowing: false,
+                isForeignHideout: true,
+                npcBuyWindowOpened: true,
+                hasActiveBuyOrder: false,
+                operatingMode: BotOperatingMode.PartyFollowLeader));
+
+            Assert.True(Poe2MarketAndMerchantEngine.ShouldTreatForeignHideoutAsSellerHideout(
+                leaveHideoutButtonShowing: false,
+                isForeignHideout: true,
+                npcBuyWindowOpened: false,
+                hasActiveBuyOrder: true,
+                operatingMode: BotOperatingMode.PartyFollowLeader));
+
+            // Solo mode in foreign hideout -> still treated as seller hideout
+            Assert.True(Poe2MarketAndMerchantEngine.ShouldTreatForeignHideoutAsSellerHideout(
+                leaveHideoutButtonShowing: false,
+                isForeignHideout: true,
+                npcBuyWindowOpened: false,
+                hasActiveBuyOrder: false,
+                operatingMode: BotOperatingMode.SoloCampaignAndMaps));
+        }
+
+        [Fact]
+        public void Poe2MarketAndMerchantEngine_DeadStockWithdrawal_TriggersCleanupBeforeMapping()
+        {
+            Poe2MarketAndMerchantEngine.ClearPendingWithdrawnDeadStockCleanup();
+            Assert.False(Poe2MarketAndMerchantEngine.HasPendingWithdrawnDeadStockCleanup);
+            Assert.False(Poe2MarketAndMerchantEngine.ShouldTriggerPostAngeDeadStockCleanup(0));
+
+            Poe2MarketAndMerchantEngine.RecordWithdrawnDeadStockForCleanup();
+            Assert.True(Poe2MarketAndMerchantEngine.HasPendingWithdrawnDeadStockCleanup);
+            Assert.True(Poe2MarketAndMerchantEngine.ShouldTriggerPostAngeDeadStockCleanup(1));
+
+            Poe2MarketAndMerchantEngine.ClearPendingWithdrawnDeadStockCleanup();
+            Assert.False(Poe2MarketAndMerchantEngine.HasPendingWithdrawnDeadStockCleanup);
+        }
+
+        [Fact]
+        public void ZoneExplorerTask_CheckpointWarp_BlockedWhenUniqueBossIsNearby()
+        {
+            // Boss 230f away vs frontier waypoint 1622f away -> MUST NOT teleport away from the Map Boss
+            Assert.True(ZoneExplorerTask.ShouldBlockCheckpointWarpForNearbyBoss(230f, 1622f));
+            // Boss far away (850f > 350f) -> normal checkpoint warp allowed
+            Assert.False(ZoneExplorerTask.ShouldBlockCheckpointWarpForNearbyBoss(850f, 1622f));
+            // Explicit target is even closer than the boss -> allowed
+            Assert.False(ZoneExplorerTask.ShouldBlockCheckpointWarpForNearbyBoss(320f, 305f));
+        }
+
+        [Fact]
         public void Poe2LootTriageEngine_NonWitchMartialProfileHelpers_AndWaystoneReducedMaxRes()
         {
             string root = SuiteTestHelpers.ResolveRepoRoot();

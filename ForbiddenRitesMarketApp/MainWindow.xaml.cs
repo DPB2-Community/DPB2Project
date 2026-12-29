@@ -18,6 +18,8 @@ namespace ForbiddenRitesMarketApp
         private readonly UpgradeEvaluator _evaluator = new();
         private readonly PobReduxMcpClient _pob = new();
         private readonly FlipScannerService _flipScanner = new();
+        private readonly EoddbOpportunitiesService _eoddbService = new();
+        private readonly ObservableCollection<EoddbOpportunityRow> _eoddbRows = new();
         private readonly Trade2LiveSniper _liveSniper;
         private readonly LocalTradeProxyServer _proxyServer;
         private readonly DispatcherTimer _pollTimer = new() { Interval = TimeSpan.FromSeconds(3) };
@@ -206,13 +208,182 @@ namespace ForbiddenRitesMarketApp
             }
 
             GridOrders.ItemsSource = await _bridge.GetOrdersAsync();
+            GridArbitrageOrders.ItemsSource = await _bridge.GetArbitrageOrdersAsync();
             await RefreshLedgerAsync();
         }
 
-        private async void BtnRefreshBot_Click(object sender, RoutedEventArgs e) => await RefreshBridgeStateAsync();
+        private async void CmbBotTarget_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+        {
+            if (!IsLoaded || GridOrders == null || GridArbitrageOrders == null)
+                return;
+
+            if (CmbBotTarget?.SelectedItem is System.Windows.Controls.ComboBoxItem item &&
+                int.TryParse(item.Tag?.ToString(), out int port))
+            {
+                if (port == 0)
+                    await _bridge.AutoSelectActivePortAsync();
+                else
+                    _bridge.SetBridgePort(port);
+
+                await RefreshBridgeStateAsync();
+            }
+        }
+
+        private async void BtnRefreshBot_Click(object sender, RoutedEventArgs e)
+        {
+            if (CmbBotTarget?.SelectedItem is System.Windows.Controls.ComboBoxItem item &&
+                item.Tag?.ToString() == "0")
+                await _bridge.AutoSelectActivePortAsync();
+
+            await RefreshBridgeStateAsync();
+        }
         private async void BtnSyncCookies_Click(object sender, RoutedEventArgs e) => await SyncCookiesFromWebViewAsync();
         private void BtnGoTrade2_Click(object sender, RoutedEventArgs e) => TradeWebView.Source = new Uri("https://www.pathofexile.com/trade2");
-        private async void BtnRefreshQueue_Click(object sender, RoutedEventArgs e) => GridOrders.ItemsSource = await _bridge.GetOrdersAsync();
+        private async void BtnRefreshQueue_Click(object sender, RoutedEventArgs e)
+        {
+            GridOrders.ItemsSource = await _bridge.GetOrdersAsync();
+            GridArbitrageOrders.ItemsSource = await _bridge.GetArbitrageOrdersAsync();
+        }
+
+        private async void BtnQueueCraftBases_Click(object sender, RoutedEventArgs e)
+        {
+            if (string.IsNullOrWhiteSpace(_trade2.PoeSessId))
+            {
+                SetLog("[CRAFT BASES] No POESESSID synced. Open Tab 3 and click 'Sync Session Cookies Now' first.");
+                return;
+            }
+
+            string tag = (CmbCraftBaseTarget?.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Tag?.ToString() ?? "sapphire";
+            string league = string.IsNullOrWhiteSpace(_snapshot?.League) ? "Conquerors of Wraeclast" : _snapshot.League;
+            var cfg = ReadFlipGuardrails();
+            int goldFloor = Math.Max(30000, cfg.GoldReserveFloor);
+            int availGold = _snapshot?.Bankroll != null ? Math.Max(0, _snapshot.Bankroll.Gold - goldFloor) : 0;
+            if (_snapshot?.Bankroll != null && availGold < 5000)
+            {
+                SetLog($"[CRAFT BASES] Blocked by Gold reserve floor ({_snapshot.Bankroll.Gold} Gold, floor {goldFloor}).");
+                return;
+            }
+
+            var specs = new List<(string BaseType, string Category, string Rarity, int MinIlvl, int MaxEx, int Qty)>();
+            if (tag == "sapphire" || tag == "pilot")
+                specs.Add(("Sapphire", "jewel", "magic", 0, 2, 5));
+            if (tag == "emerald")
+                specs.Add(("Emerald", "jewel", "magic", 0, 2, 5));
+            if (tag == "wand" || tag == "pilot")
+                specs.Add(("Siphoning Wand", "weapon.wand", "normal", 81, 3, 5));
+            if (tag == "staff" || tag == "pilot")
+                specs.Add(("Rending Staff", "weapon.staff", "normal", 81, 3, 5));
+
+            BtnQueueCraftBases.IsEnabled = false;
+            int totalQueued = 0;
+            try
+            {
+                foreach (var spec in specs)
+                {
+                    var miscFilters = new Newtonsoft.Json.Linq.JObject
+                    {
+                        ["corrupted"] = new Newtonsoft.Json.Linq.JObject { ["option"] = "false" }
+                    };
+                    if (spec.MinIlvl > 0)
+                        miscFilters["ilvl"] = new Newtonsoft.Json.Linq.JObject { ["min"] = spec.MinIlvl };
+
+                    var rawQuery = new Newtonsoft.Json.Linq.JObject
+                    {
+                        ["query"] = new Newtonsoft.Json.Linq.JObject
+                        {
+                            ["status"] = new Newtonsoft.Json.Linq.JObject { ["option"] = "securable" },
+                            ["type"] = spec.BaseType,
+                            ["filters"] = new Newtonsoft.Json.Linq.JObject
+                            {
+                                ["type_filters"] = new Newtonsoft.Json.Linq.JObject
+                                {
+                                    ["filters"] = new Newtonsoft.Json.Linq.JObject
+                                    {
+                                        ["category"] = new Newtonsoft.Json.Linq.JObject { ["option"] = spec.Category },
+                                        ["rarity"] = new Newtonsoft.Json.Linq.JObject { ["option"] = spec.Rarity }
+                                    }
+                                },
+                                ["misc_filters"] = new Newtonsoft.Json.Linq.JObject { ["filters"] = miscFilters },
+                                ["trade_filters"] = new Newtonsoft.Json.Linq.JObject
+                                {
+                                    ["filters"] = new Newtonsoft.Json.Linq.JObject
+                                    {
+                                        ["price"] = new Newtonsoft.Json.Linq.JObject { ["option"] = "exalted", ["max"] = spec.MaxEx },
+                                        ["fee"] = new Newtonsoft.Json.Linq.JObject { ["max"] = 15000 }
+                                    }
+                                }
+                            }
+                        },
+                        ["sort"] = new Newtonsoft.Json.Linq.JObject { ["price"] = "asc" }
+                    };
+
+                    SetLog($"[CRAFT BASES] Searching {spec.Qty}x {spec.BaseType} ({spec.Rarity}, iLvl>={spec.MinIlvl}, <={spec.MaxEx} Ex)...");
+                    var res = await _trade2.ExecuteRawQueryAndFetchAsync(league, rawQuery, spec.Qty + 3);
+                    var listings = res?["result"] as Newtonsoft.Json.Linq.JArray;
+                    if (listings == null || listings.Count == 0)
+                    {
+                        SetLog($"[CRAFT BASES] No securable listings found for {spec.BaseType}.");
+                        continue;
+                    }
+
+                    int queuedForSpec = 0;
+                    foreach (var entry in listings)
+                    {
+                        if (queuedForSpec >= spec.Qty) break;
+                        string id = entry?["id"]?.ToString() ?? string.Empty;
+                        string tok = entry?["listing"]?["hideout_token"]?.ToString() ?? string.Empty;
+                        if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(tok) || _queuedFlipItemIds.Contains(id))
+                            continue;
+
+                        double priceAmt = entry["listing"]?["price"]?["amount"]?.ToObject<double>() ?? 0;
+                        string priceCur = entry["listing"]?["price"]?["currency"]?.ToString() ?? "exalted";
+                        int fee = entry["listing"]?["fee"]?.ToObject<int>() ?? 0;
+                        string name = entry["item"]?["name"]?.ToString() ?? string.Empty;
+                        string typeLine = entry["item"]?["typeLine"]?.ToString() ?? spec.BaseType;
+                        string display = string.IsNullOrWhiteSpace(name) ? typeLine : $"{name} {typeLine}";
+
+                        var order = new MarketBuyOrder
+                        {
+                            ItemId = id,
+                            ItemName = display,
+                            SlotName = "CraftBase",
+                            HideoutToken = tok,
+                            PoeSessId = _trade2.PoeSessId,
+                            PriceAmount = priceAmt,
+                            PriceCurrency = priceCur,
+                            NormalizedPriceEx = priceAmt,
+                            GoldFee = fee,
+                            IsFlipOrder = false
+                        };
+
+                        var (ok, msg) = await _bridge.QueueBuyOrderAsync(order);
+                        if (ok)
+                        {
+                            _queuedFlipItemIds.Add(id);
+                            queuedForSpec++;
+                            totalQueued++;
+                        }
+                        else
+                        {
+                            SetLog($"[CRAFT BASES] Queue failed for {display}: {msg}");
+                        }
+                    }
+
+                    await Task.Delay(1800);
+                }
+
+                GridOrders.ItemsSource = await _bridge.GetOrdersAsync();
+                SetLog($"[CRAFT BASES] Done! Queued {totalQueued} securable crafting base(s) to {_bridge.BaseUrl} (ephemeral X-Poe-SessId attached).");
+            }
+            catch (Exception ex)
+            {
+                SetLog($"[CRAFT BASES] Error: {ex.Message}");
+            }
+            finally
+            {
+                BtnQueueCraftBases.IsEnabled = true;
+            }
+        }
 
         private async void BtnClearQueue_Click(object sender, RoutedEventArgs e)
         {
@@ -1137,12 +1308,76 @@ namespace ForbiddenRitesMarketApp
             catch (Exception ex) { SetLog($"Refresh ledger error: {ex.Message}"); }
         }
 
+        private async void BtnRefreshEoddb_Click(object sender, RoutedEventArgs e)
+        {
+            BtnRefreshEoddb.IsEnabled = false;
+            try
+            {
+                TxtEoddbStatus.Text = "Fetching live rates from poe.ninja (Currency, Runes, Delirium, Breach, SoulCores)...";
+                double baseEx = double.TryParse(TxtExtractBaseEx.Text, out var b) ? Math.Max(0, b) : 10.0;
+                int sockets = int.TryParse(TxtExtractSockets.Text, out var s) ? Math.Clamp(s, 2, 6) : 4;
+                string league = _snapshot?.League ?? "Conquerors of Wraeclast";
+                var snap = await _eoddbService.FetchLiveSnapshotAsync(league);
+                var rows = EoddbOpportunitiesService.EvaluateOpportunities(snap, baseEx, sockets);
+                _eoddbRows.Clear();
+                foreach (var r in rows) _eoddbRows.Add(r);
+                GridEoddbOpps.ItemsSource = _eoddbRows;
+                TxtEoddbStatus.Text = $"Loaded {rows.Count} live strategies ({snap.League}, Div={snap.DivineExalt:F0} Ex, updated {snap.GeneratedUtc}).";
+                SetLog($"[EODDB] Loaded {rows.Count} live poe.ninja strategies (top: {rows.FirstOrDefault()?.Strategy} +{rows.FirstOrDefault()?.ProfitEx:F1} Ex).");
+            }
+            catch (Exception ex)
+            {
+                TxtEoddbStatus.Text = $"Fetch failed (Cloudflare/offline?): {ex.Message}";
+                SetLog($"[EODDB] Refresh error: {ex.Message}");
+            }
+            finally
+            {
+                BtnRefreshEoddb.IsEnabled = true;
+            }
+        }
+
+        private void BtnOpenEoddbTrade_Click(object sender, RoutedEventArgs e)
+        {
+            if ((sender as FrameworkElement)?.Tag is EoddbOpportunityRow row &&
+                !string.IsNullOrWhiteSpace(row.TradeUrl))
+            {
+                if (TradeWebView.CoreWebView2 != null)
+                {
+                    TradeWebView.Source = new Uri(row.TradeUrl);
+                    MainTabs.SelectedIndex = 2;
+                }
+                else
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(row.TradeUrl) { UseShellExecute = true });
+                }
+            }
+        }
+
+        private void BtnSolveCraftOrBuy_Click(object sender, RoutedEventArgs e)
+        {
+            var input = new CraftOrBuyInput
+            {
+                PoolSize = int.TryParse(TxtCobPool.Text, out var p) ? Math.Max(1, p) : 197,
+                PooledHitCount = int.TryParse(TxtCobHits.Text, out var h) ? Math.Max(1, h) : 5,
+                AttemptsPerItem = int.TryParse(TxtCobTries.Text, out var t) ? Math.Max(1, t) : 1,
+                BasePriceEx = double.TryParse(TxtCobBaseEx.Text, out var b) ? Math.Max(0, b) : 1.0,
+                CostPerAttemptEx = double.TryParse(TxtCobTryEx.Text, out var c) ? Math.Max(0, c) : 5.0,
+                TargetSellPriceEx = double.TryParse(TxtCobSellEx.Text, out var sv) ? Math.Max(0, sv) : 1925.0
+            };
+            var res = EoddbOpportunitiesService.SolveCraftOrBuy(input);
+            TxtCobResult.Text = $"{res.Verdict} | Hit {(res.PooledHitProb * 100):F2}% (~{res.ExpectedItemsPerHit:F1} items) | Craft {res.ExpectedCraftCostEx:F1} Ex | Net {res.NetProfitEx:+0.0;-0.0} Ex ({res.MarginPct:F0}%) | MaxBase {res.MaxProfitableBaseEx:F1} Ex | Stop 90%={res.StopAt90Pct}, 99%={res.StopAt99Pct}";
+            TxtCobResult.Foreground = res.Verdict == "CRAFT"
+                ? System.Windows.Media.Brushes.LightGreen
+                : System.Windows.Media.Brushes.Orange;
+        }
+
         private async Task RefreshSessionStatsTelemetryAsync()
         {
             _lastSessionStatsFetchUtc = DateTime.UtcNow;
             try
             {
-                string json = await SessionStatsHttp.GetStringAsync("http://127.0.0.1:17889/api/session-stats");
+                string statsUrl = $"{(_bridge?.BaseUrl ?? "http://127.0.0.1:17889").TrimEnd('/')}/api/session-stats";
+                string json = await SessionStatsHttp.GetStringAsync(statsUrl);
                 var root = JObject.Parse(json);
 
                 double? angeEx = root.Value<double?>("angeEarningsCollectedEx")

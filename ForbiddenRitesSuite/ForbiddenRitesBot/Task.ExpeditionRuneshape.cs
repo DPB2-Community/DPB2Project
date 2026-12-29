@@ -53,11 +53,20 @@ namespace ForbiddenRitesSuite.Bot
         private static readonly List<Vector2i> _detonatedClassicEncounterCenters = new List<Vector2i>();
         private static readonly List<Vector2i> _blacklistedRemnantPositions = new List<Vector2i>();
         private static readonly List<Vector2i> _classicForbiddenPositions = new List<Vector2i>();
+        private static readonly List<Vector2i> _placedExplosiveCenters = new List<Vector2i>();
+        private static readonly List<Vector2i> _detonatedBlastCenters = new List<Vector2i>();
+        private static readonly HashSet<int> _surveyedEncounterIndices = new HashSet<int>();
+        private static readonly Queue<Vector2i> _surveyWaypoints = new Queue<Vector2i>();
+        private static int _activeSurveyEncounterIndex = -1;
+        private static readonly Stopwatch _surveySw = new Stopwatch();
+        private static readonly List<Vector2i> _plannedChargeQueue = new List<Vector2i>();
+        private static int _plannedChargeEncounterIndex = -1;
+        private static readonly Stopwatch _blastSweepPauseSw = new Stopwatch();
         private static Vector2i _lastDetonatorPos = Vector2i.Zero;
         private static uint _lastDetonatorHash;
         private static readonly Stopwatch _classicDetonationWaveSw = new Stopwatch();
         private static readonly Stopwatch _classicPlacementThrottleSw = Stopwatch.StartNew();
-        private static readonly Stopwatch _classicLockLogSw = new Stopwatch();
+        private static readonly Stopwatch _classicLockLogSw = Stopwatch.StartNew();
         private static readonly Stopwatch _classicApproachWaitSw = new Stopwatch();
         private static Vector2i _classicApproachWaitTarget = Vector2i.Zero;
         private static int _classicDetonatorInteractTries;
@@ -67,9 +76,46 @@ namespace ForbiddenRitesSuite.Bot
 
         public const float RuneshapeExpeditionGateRadius = 250f;
         public const float ClassicWaveHostileClearRadius = 150f;
+        public const float ClassicBlastSiteSweepRadius = 120f;
         public const long ClassicWaveMinSettleMs = 8000;
-        public const long ClassicWaveMaxTimeoutMs = 35000;
+        public const long ClassicWaveMaxTimeoutMs = 60000;
         public const long ClassicWaveEmergingHostileWindowMs = 14000;
+        public const long ClassicSurveyMaxDurationMs = 7000;
+
+        /// <summary>
+        /// Only treat a stage>=6 Runeshape with !uiVisible as shattered/completed when we actually
+        /// clicked Shatter/Collect OR the game itself made the object non-targetable.
+        /// Prevents leaving targetable post-detonation Runeshapes (e.g. Id=866 sockets=6) uncollected.
+        /// </summary>
+        /// <summary>
+        /// Open RuneshapeConbinationsUi to select the highest-scored enabled recipe before calling
+        /// CombineRunes()/Hammer whenever a Remnant is at stage 0..5 without a SelectedRecipe yet.
+        /// Post-wave remnants (stage >= 6) or remnants that already have a SelectedRecipe go straight
+        /// to Hammer / ShatterorCollect().
+        /// </summary>
+        public static bool ShouldOpenRecipeListBeforeCombine(int stage, bool hasSelectedRecipe, int remTries) =>
+            stage == 0 || (stage <= 5 && !hasSelectedRecipe && remTries <= 2);
+
+        public static bool ShouldTreatNoUiStage6AsCompleted(int stage, bool shatterClicked, bool isTargetable) =>
+            shatterClicked || (stage >= 6 && !isTargetable);
+
+        /// <summary>
+        /// Do not permanently blacklist a still-targetable Runeshape during an active detonation wave
+        /// or solely because early !uiVisible fallback tries were exhausted.
+        /// </summary>
+        public static bool ShouldBlacklistNoUiRemnant(
+            bool isTargetable,
+            bool isClassicWaveActive,
+            bool shatterClicked,
+            int stage,
+            int noUiTries)
+        {
+            if (isClassicWaveActive && isTargetable)
+                return false;
+            if (isTargetable && !shatterClicked && stage >= 1 && stage <= 6)
+                return false;
+            return noUiTries > 6;
+        }
 
         public readonly struct ClassicEncounterGateInfo
         {
@@ -305,7 +351,7 @@ namespace ForbiddenRitesSuite.Bot
                          meta.Contains("RuneEncounter", StringComparison.OrdinalIgnoreCase) ||
                          meta.Contains("ExpeditionSubareaEntrance", StringComparison.OrdinalIgnoreCase) ||
                          meta.Contains("Expedition2BlackKnightEntrance", StringComparison.OrdinalIgnoreCase))
-                    targets.Add((pos, 200, "RuneshapeOrBoss"));
+                    targets.Add((pos, 450, "RuneshapeOrBoss"));
                 else if (meta.Contains("ExpeditionMapChest", StringComparison.OrdinalIgnoreCase) ||
                          meta.Contains("chestmarker", StringComparison.OrdinalIgnoreCase))
                     targets.Add((pos, 150, "Chest"));
@@ -314,8 +360,252 @@ namespace ForbiddenRitesSuite.Bot
             }
         }
 
+        public readonly struct ExpeditionTargetInfo
+        {
+            public ExpeditionTargetInfo(Vector2i pos, int weight, string kind)
+            {
+                Pos = pos;
+                Weight = weight;
+                Kind = kind ?? string.Empty;
+            }
+
+            public Vector2i Pos { get; }
+            public int Weight { get; }
+            public string Kind { get; }
+        }
+
         /// <summary>
-        /// Priority 1: Multi-Charge Explosive Chain Planner using DPB2's native LokiPoe.InstanceInfo.Expedition.TryCreatePlanner.
+        /// Phase 1 pure global chain planner: plans an ordered sequence of explosive placements
+        /// using beam-style rollout scoring so safe high-value Relics are hit EARLY (cascading multipliers
+        /// forward to every subsequent charge) while Runeshapes/Runic Monsters/Chests are packed into
+        /// later charges, avoiding build-bricking immunities and dead-end chains.
+        /// </summary>
+        public static List<Vector2i> PlanOrderedExplosiveChain(
+            Vector2i chainStart,
+            int explosivesRemaining,
+            int maxExplosives,
+            int maxPlacementDist,
+            IReadOnlyList<Vector2i> alreadyPlaced,
+            IReadOnlyList<ExpeditionTargetInfo> allTargets,
+            IReadOnlyList<Vector2i> forbiddenRelics,
+            float coverRadius = 32f,
+            float minSpacing = 24f,
+            float forbiddenRadius = 34f,
+            Func<Vector2i, bool> isWalkable = null)
+        {
+            var result = new List<Vector2i>();
+            if (explosivesRemaining <= 0 || chainStart == Vector2i.Zero || allTargets == null || allTargets.Count == 0)
+                return result;
+
+            var placed = new List<Vector2i>();
+            if (alreadyPlaced != null)
+            {
+                foreach (var p in alreadyPlaced)
+                {
+                    if (p != Vector2i.Zero)
+                        placed.Add(p);
+                }
+            }
+
+            int totalCharges = Math.Max(1, maxExplosives);
+            int maxStep = Math.Max(30, maxPlacementDist - 4);
+            var badList = forbiddenRelics ?? (IReadOnlyList<Vector2i>)Array.Empty<Vector2i>();
+            Vector2i anchor = placed.Count > 0 ? placed[placed.Count - 1] : chainStart;
+
+            // Nudge slightly away from exact Runeshape centers so ground clicks don't pop open RuneshapeConbinationsUi
+            Vector2i NudgeOffRuneshapes(Vector2i pt)
+            {
+                foreach (var t in allTargets)
+                {
+                    if (t.Kind != "RuneshapeOrBoss")
+                        continue;
+                    if (pt.Distance(t.Pos) < 10f)
+                    {
+                        var offset = new Vector2i(pt.X + 12, pt.Y);
+                        if (isWalkable == null || isWalkable(offset))
+                            return offset;
+                        offset = new Vector2i(pt.X - 12, pt.Y);
+                        if (isWalkable == null || isWalkable(offset))
+                            return offset;
+                    }
+                }
+                return pt;
+            }
+
+            int ScoreStep(Vector2i cand, IReadOnlyList<Vector2i> currentPlaced, int stepIndex, out int coveredCount)
+            {
+                int score = 0;
+                coveredCount = 0;
+                bool earlyChain = stepIndex < Math.Max(2, (totalCharges + 1) / 2);
+
+                foreach (var t in allTargets)
+                {
+                    if (currentPlaced.Any(p => p.Distance(t.Pos) <= coverRadius))
+                        continue;
+                    if (cand.Distance(t.Pos) > coverRadius)
+                        continue;
+
+                    coveredCount++;
+                    int w = t.Kind == "Relic"
+                        ? (earlyChain ? (int)(t.Weight * 1.85) : (int)(t.Weight * 0.45))
+                        : t.Kind == "RuneshapeOrBoss"
+                            ? (earlyChain ? (int)(t.Weight * 1.15) : (int)(t.Weight * 1.85)) + 900
+                            : (earlyChain ? (int)(t.Weight * 0.65) : (int)(t.Weight * 1.30));
+                    score += w;
+                }
+                return score;
+            }
+
+            List<Vector2i> BuildCandidates(Vector2i curAnchor, IReadOnlyList<Vector2i> currentPlaced)
+            {
+                var cands = new List<Vector2i>();
+                var seen = new HashSet<(int, int)>();
+                void TryAdd(Vector2i pt)
+                {
+                    if (pt == Vector2i.Zero) return;
+                    if (pt.Distance(curAnchor) > maxStep) return;
+                    if (currentPlaced.Any(p => p.Distance(pt) <= minSpacing)) return;
+                    if (badList.Any(b => b.Distance(pt) <= forbiddenRadius)) return;
+                    if (isWalkable != null && !isWalkable(pt)) return;
+                    if (seen.Add((pt.X, pt.Y)))
+                        cands.Add(pt);
+                }
+
+                foreach (var t in allTargets)
+                {
+                    if (currentPlaced.Any(p => p.Distance(t.Pos) <= coverRadius))
+                        continue;
+                    TryAdd(NudgeOffRuneshapes(t.Pos));
+                    TryAdd(new Vector2i(t.Pos.X + 12, t.Pos.Y));
+                    TryAdd(new Vector2i(t.Pos.X - 12, t.Pos.Y));
+                    TryAdd(new Vector2i(t.Pos.X, t.Pos.Y + 12));
+                    TryAdd(new Vector2i(t.Pos.X, t.Pos.Y - 12));
+                }
+
+                // Stepping-stone ring toward distant uncovered high-value targets
+                var bestDistant = allTargets
+                    .Where(t => !currentPlaced.Any(p => p.Distance(t.Pos) <= coverRadius) && t.Pos.Distance(curAnchor) > maxStep)
+                    .OrderByDescending(t => t.Kind == "Relic" ? t.Weight * 2 : t.Weight)
+                    .FirstOrDefault();
+                if (bestDistant.Pos != Vector2i.Zero)
+                {
+                    float dx = bestDistant.Pos.X - curAnchor.X;
+                    float dy = bestDistant.Pos.Y - curAnchor.Y;
+                    float len = (float)Math.Sqrt(dx * dx + dy * dy);
+                    if (len > 1f)
+                    {
+                        float stepDist = Math.Clamp(maxStep - 8, 35, 82);
+                        TryAdd(new Vector2i(curAnchor.X + (int)(dx / len * stepDist), curAnchor.Y + (int)(dy / len * stepDist)));
+                    }
+                }
+
+                return cands;
+            }
+
+            // Greedy rollout with 1-step future value look-ahead (weighted meaningfully at 0.75x of next best step)
+            for (int r = 0; r < explosivesRemaining; r++)
+            {
+                int stepIdx = placed.Count;
+                var candidates = BuildCandidates(anchor, placed);
+                if (candidates.Count == 0)
+                    break;
+
+                Vector2i bestPos = Vector2i.Zero;
+                double bestTotal = double.MinValue;
+
+                foreach (var cand in candidates)
+                {
+                    int immediate = ScoreStep(cand, placed, stepIdx, out int coveredNow);
+                    double lookAhead = 0;
+
+                    if (r + 1 < explosivesRemaining)
+                    {
+                        var hypPlaced = new List<Vector2i>(placed) { cand };
+                        var nextTargets = allTargets
+                            .Where(t => !hypPlaced.Any(p => p.Distance(t.Pos) <= coverRadius) &&
+                                        t.Pos.Distance(cand) <= maxStep + coverRadius)
+                            .ToList();
+                        if (nextTargets.Count > 0)
+                        {
+                            // Estimate reachable best next charge value (strongly favors chaining into big Relic/Runeshape clusters!)
+                            int maxNextScore = 0;
+                            foreach (var nt in nextTargets.OrderByDescending(t => t.Weight).Take(5))
+                            {
+                                if (badList.Any(b => b.Distance(nt.Pos) <= forbiddenRadius))
+                                    continue;
+                                int ns = ScoreStep(nt.Pos, hypPlaced, stepIdx + 1, out _);
+                                if (ns > maxNextScore)
+                                    maxNextScore = ns;
+                            }
+                            lookAhead = maxNextScore * 0.75;
+                        }
+                    }
+
+                    // Slight preference for chaining toward uncovered high-value targets when immediate score ties
+                    double total = immediate + lookAhead + (coveredNow > 0 ? 5.0 : -15.0);
+                    if (total > bestTotal)
+                    {
+                        bestTotal = total;
+                        bestPos = cand;
+                    }
+                }
+
+                if (bestPos == Vector2i.Zero)
+                    break;
+
+                result.Add(bestPos);
+                placed.Add(bestPos);
+                anchor = bestPos;
+            }
+
+            return result;
+        }
+
+        private static List<Vector2i> BuildSurveyWaypoints(Vector2i center)
+        {
+            var pts = new List<Vector2i>();
+            if (center == Vector2i.Zero)
+                return pts;
+            const int r = 68;
+            var raw = new[]
+            {
+                new Vector2i(center.X + r, center.Y),
+                new Vector2i(center.X, center.Y + r),
+                new Vector2i(center.X - r, center.Y),
+                new Vector2i(center.X, center.Y - r)
+            };
+            foreach (var p in raw)
+            {
+                try
+                {
+                    var w = ExilePather.IsWalkable(p) ? p : ExilePather.FastWalkablePositionFor(p, 24, true);
+                    if (w != Vector2i.Zero && pts.All(existing => existing.Distance(w) > 20f))
+                        pts.Add(w);
+                }
+                catch { }
+            }
+            return pts;
+        }
+
+        private static void RecordPlacedExplosiveCenter(Vector2i pos)
+        {
+            if (pos != Vector2i.Zero && _placedExplosiveCenters.All(p => p.Distance(pos) > 12f))
+                _placedExplosiveCenters.Add(pos);
+        }
+
+        private static void PromotePlacedCentersToBlastSweep(Vector2i encCenter)
+        {
+            foreach (var p in _placedExplosiveCenters)
+            {
+                if (p != Vector2i.Zero && _detonatedBlastCenters.All(d => d.Distance(p) > 20f))
+                    _detonatedBlastCenters.Add(p);
+            }
+            if (encCenter != Vector2i.Zero && _detonatedBlastCenters.All(d => d.Distance(encCenter) > 20f))
+                _detonatedBlastCenters.Add(encCenter);
+        }
+
+        /// <summary>
+        /// Phase 1: Multi-Charge Explosive Chain Planner using DPB2's native LokiPoe.InstanceInfo.Expedition.TryCreatePlanner.
         /// Scores candidate walkable positions around Remnants early in the chain (since modifiers cascade forward)
         /// and dense Runic Monster / Chest / Runeshape targets later in the chain, while avoiding build-bricking immunities.
         /// </summary>
@@ -655,29 +945,85 @@ namespace ForbiddenRitesSuite.Bot
         public static bool IsClassicPostDetonationWaveActive(uint areaHash, Vector2i refPos, out Vector2i waveCenter)
         {
             waveCenter = Vector2i.Zero;
-            if (!_classicDetonationWaveSw.IsRunning || _lastDetonatorHash != areaHash || _lastDetonatorPos == Vector2i.Zero)
+            if (!_classicDetonationWaveSw.IsRunning || _lastDetonatorHash != areaHash)
                 return false;
 
             long dElapsed = _classicDetonationWaveSw.ElapsedMilliseconds;
             if (dElapsed >= ClassicWaveMaxTimeoutMs)
             {
                 _classicDetonationWaveSw.Stop();
+                _detonatedBlastCenters.Clear();
                 return false;
             }
 
-            if (dElapsed < ClassicWaveMinSettleMs ||
-                HasLiveHostilesNearRemnant(_lastDetonatorPos, ClassicWaveHostileClearRadius) ||
-                (dElapsed < ClassicWaveEmergingHostileWindowMs && HasEmergingHostilesNear(_lastDetonatorPos, ClassicWaveHostileClearRadius)))
+            // Build all active blast centers to check (not just the Detonator — far-end charges can be >160f away!)
+            var centers = _detonatedBlastCenters.Count > 0
+                ? _detonatedBlastCenters
+                : (_lastDetonatorPos != Vector2i.Zero ? new List<Vector2i> { _lastDetonatorPos } : new List<Vector2i>());
+
+            if (centers.Count == 0)
             {
-                if (refPos == Vector2i.Zero || refPos.Distance(_lastDetonatorPos) <= RuneshapeExpeditionGateRadius)
+                _classicDetonationWaveSw.Stop();
+                return false;
+            }
+
+            if (dElapsed < ClassicWaveMinSettleMs)
+            {
+                var nearest = refPos != Vector2i.Zero
+                    ? centers.OrderBy(c => c.Distance(refPos)).First()
+                    : centers[0];
+                if (refPos == Vector2i.Zero || nearest.Distance(refPos) <= RuneshapeExpeditionGateRadius)
                 {
-                    waveCenter = _lastDetonatorPos;
+                    waveCenter = nearest;
+                    return true;
+                }
+                return false;
+            }
+
+            // Check EVERY detonated blast center for live/emerging Runic Monsters or unopened Excavated Chests
+            Vector2i activeCenter = Vector2i.Zero;
+            float bestDist = float.MaxValue;
+            foreach (var c in centers)
+            {
+                bool hasHostiles = HasLiveHostilesNearRemnant(c, ClassicBlastSiteSweepRadius) ||
+                    (dElapsed < ClassicWaveEmergingHostileWindowMs && HasEmergingHostilesNear(c, ClassicBlastSiteSweepRadius));
+                bool hasUnopenedChest = false;
+                if (!hasHostiles)
+                {
+                    try
+                    {
+                        hasUnopenedChest = LokiPoe.ObjectManager.GetObjectsByType<Chest>()
+                            .Any(ch => ch != null && ch.IsValid && !ch.IsOpened &&
+                                       ch.Position.Distance(c) <= ClassicBlastSiteSweepRadius &&
+                                       ((ch.Metadata ?? string.Empty).Contains("Expedition", StringComparison.OrdinalIgnoreCase) ||
+                                        (ch.Name ?? string.Empty).Contains("Excavated", StringComparison.OrdinalIgnoreCase)));
+                    }
+                    catch { }
+                }
+
+                if (hasHostiles || hasUnopenedChest)
+                {
+                    float d = refPos != Vector2i.Zero ? c.Distance(refPos) : 0f;
+                    if (d < bestDist)
+                    {
+                        bestDist = d;
+                        activeCenter = c;
+                    }
+                }
+            }
+
+            if (activeCenter != Vector2i.Zero)
+            {
+                if (refPos == Vector2i.Zero || activeCenter.Distance(refPos) <= RuneshapeExpeditionGateRadius + 150f)
+                {
+                    waveCenter = activeCenter;
                     return true;
                 }
                 return false;
             }
 
             _classicDetonationWaveSw.Stop();
+            _detonatedBlastCenters.Clear();
             return false;
         }
 
@@ -871,6 +1217,7 @@ namespace ForbiddenRitesSuite.Bot
                 if (center != Vector2i.Zero && _detonatedClassicEncounterCenters.All(p => p.Distance(center) > 15f))
                     _detonatedClassicEncounterCenters.Add(center);
                 _classicDetonatorInteractTries = 0;
+                PromotePlacedCentersToBlastSweep(center);
                 if (center != Vector2i.Zero)
                 {
                     _lastDetonatorPos = center;
@@ -880,8 +1227,8 @@ namespace ForbiddenRitesSuite.Bot
                     _lastActivatedRemnantHash = currentHash;
                     _activeEncounterSw.Restart();
                 }
-                Log.InfoFormat("[ExpeditionRuneshapeTask] Detected Classic Expedition #{0} detonation transition near {1} — starting 8s settle & 150f wave clear gate!",
-                    detEnc.Index, center);
+                Log.InfoFormat("[ExpeditionRuneshapeTask] Detected Classic Expedition #{0} detonation transition near {1} ({2} blast center(s)) — starting 8s settle & full multi-site sweep!",
+                    detEnc.Index, center, _detonatedBlastCenters.Count);
             }
         }
 
@@ -1122,6 +1469,15 @@ namespace ForbiddenRitesSuite.Bot
             _detonatedClassicEncounterCenters.Clear();
             _blacklistedRemnantPositions.Clear();
             _classicForbiddenPositions.Clear();
+            _placedExplosiveCenters.Clear();
+            _detonatedBlastCenters.Clear();
+            _surveyedEncounterIndices.Clear();
+            _surveyWaypoints.Clear();
+            _activeSurveyEncounterIndex = -1;
+            _surveySw.Reset();
+            _plannedChargeQueue.Clear();
+            _plannedChargeEncounterIndex = -1;
+            _blastSweepPauseSw.Reset();
             _lastDetonatorPos = Vector2i.Zero;
             _lastDetonatorHash = 0;
             _classicDetonationWaveSw.Reset();
@@ -1424,11 +1780,83 @@ namespace ForbiddenRitesSuite.Bot
                 }
             }
 
-            // Phase 1A: Place explosives cleanly along optimal chain
+            // Phase 0: Perimeter Pre-Survey before placing explosive #1 so sleeping Relics/Runeshapes/Chests load first!
+            if (placedCount == 0 && hasRemainingExplosives && !_surveyedEncounterIndices.Contains(enc.Index) && encCenter != Vector2i.Zero)
+            {
+                if (_activeSurveyEncounterIndex != enc.Index)
+                {
+                    _activeSurveyEncounterIndex = enc.Index;
+                    _surveyWaypoints.Clear();
+                    foreach (var wp in BuildSurveyWaypoints(encCenter))
+                        _surveyWaypoints.Enqueue(wp);
+                    _surveySw.Restart();
+                    Log.InfoFormat("[ExpeditionSurvey] Starting perimeter pre-survey for encounter #{0} @ {1} ({2} waypoint(s))...",
+                        enc.Index, encCenter, _surveyWaypoints.Count);
+                }
+
+                while (_surveyWaypoints.Count > 0 && myPos.Distance(_surveyWaypoints.Peek()) <= 38f)
+                    _surveyWaypoints.Dequeue();
+
+                if (_surveyWaypoints.Count > 0 && _surveySw.ElapsedMilliseconds < ClassicSurveyMaxDurationMs)
+                {
+                    if (LokiPoe.InGameState.ExplosivePlacementUi.IsPlacementActive)
+                        await TryToggleExplosivePlacementAsync(false);
+                    var nextWp = _surveyWaypoints.Peek();
+                    PlayerMoverManager.Current?.MoveTowards(nextWp);
+                    await Coroutine.Sleep(50);
+                    return true;
+                }
+
+                _surveyedEncounterIndices.Add(enc.Index);
+                _surveySw.Stop();
+                CollectClassicExpeditionMarkers(out var surveyedTargets, out var surveyedBad);
+                int rCount = surveyedTargets.Count(t => t.Kind == "Relic");
+                int rsCount = surveyedTargets.Count(t => t.Kind == "RuneshapeOrBoss");
+                int cCount = surveyedTargets.Count(t => t.Kind == "Chest");
+                int mCount = surveyedTargets.Count(t => t.Kind == "MonsterMarker");
+                Log.InfoFormat("[ExpeditionSurvey] Encounter #{0} complete: Relics={1} (Forbidden={2}) | Runeshapes={3} | Chests={4} | MonsterMarkers={5}.",
+                    enc.Index, rCount, surveyedBad.Count, rsCount, cCount, mCount);
+
+                // Phase 1 Global Chain Plan: compute ordered Relic-first -> Runeshape/Runic -> Chest charge sequence!
+                var planInputs = surveyedTargets.Select(t => new ExpeditionTargetInfo(t.Pos, t.Weight, t.Kind)).ToList();
+                int maxChainDistPlan = expSnap.MaxPlacementDistance > 0 ? expSnap.MaxPlacementDistance : 90;
+                _plannedChargeQueue.Clear();
+                _plannedChargeQueue.AddRange(PlanOrderedExplosiveChain(
+                    enc.ChainStartPosition != Vector2i.Zero ? enc.ChainStartPosition : encCenter,
+                    enc.ExplosivesRemaining,
+                    Math.Max(1, enc.MaxExplosives),
+                    maxChainDistPlan,
+                    enc.PlacedExplosives,
+                    planInputs,
+                    surveyedBad,
+                    isWalkable: p =>
+                    {
+                        try { return ExilePather.IsWalkable(p); } catch { return true; }
+                    }));
+                _plannedChargeEncounterIndex = enc.Index;
+                Log.InfoFormat("[ExpeditionSurvey] Planned {0}/{1} ordered explosive charge(s) for encounter #{2}.",
+                    _plannedChargeQueue.Count, enc.ExplosivesRemaining, enc.Index);
+            }
+
+            // Phase 1A: Place explosives cleanly along optimal chain (preferring global pre-planned queue!)
             bool triedAndNoCandidates = false;
             if (canPlaceMore && failCount < 6)
             {
-                if (TryPlanNextExplosiveCharge(out Vector2i bestPos, out int bestScore, enc))
+                bool hasCandidate = false;
+                Vector2i bestPos = Vector2i.Zero;
+                int bestScore = 0;
+                if (_plannedChargeEncounterIndex == enc.Index && _plannedChargeQueue.Count > 0)
+                {
+                    bestPos = _plannedChargeQueue[0];
+                    bestScore = 9999; // From global chain plan
+                    hasCandidate = true;
+                }
+                else
+                {
+                    hasCandidate = TryPlanNextExplosiveCharge(out bestPos, out bestScore, enc);
+                }
+
+                if (hasCandidate)
                 {
                     if (myPos.Distance(bestPos) > 48f)
                     {
@@ -1543,6 +1971,9 @@ namespace ForbiddenRitesSuite.Bot
                             if (countIncremented)
                             {
                                 _classicEncounterFailCounts[enc.Index] = 0;
+                                RecordPlacedExplosiveCenter(indicatorPos);
+                                if (_plannedChargeEncounterIndex == enc.Index && _plannedChargeQueue.Count > 0)
+                                    _plannedChargeQueue.RemoveAt(0);
                                 if (encCenter != Vector2i.Zero)
                                     _armedClassicEncounters[enc.Index] = encCenter;
                                 try
@@ -1566,6 +1997,11 @@ namespace ForbiddenRitesSuite.Bot
 
                     _classicEncounterFailCounts[enc.Index] = failCount + 1;
                     _classicPlacementThrottleSw.Restart();
+                    if (_plannedChargeEncounterIndex == enc.Index && _plannedChargeQueue.Count > 0)
+                    {
+                        Log.DebugFormat("[ExpeditionRuneshapeTask] Dropping unplaceable planned charge {0} from queue; falling back to live planner.", _plannedChargeQueue[0]);
+                        _plannedChargeQueue.RemoveAt(0);
+                    }
                     Log.WarnFormat("[ExpeditionRuneshapeTask] Explosive placement attempt {0}/6 did not increment PlacedExplosives at {1} (Toggle={2}, Active={3}, Enabled={4}, IndEnabled={5}, IndPos={6}).",
                         failCount + 1, bestPos, toggleRes, placementActive, placementUiEnabled, indicatorEnabled, indicatorPos);
                     return true;
@@ -1608,6 +2044,7 @@ namespace ForbiddenRitesSuite.Bot
                         if (encCenter != Vector2i.Zero && _detonatedClassicEncounterCenters.All(p => p.Distance(encCenter) > 15f))
                             _detonatedClassicEncounterCenters.Add(encCenter);
                         MapSessionStateStore.RecordClassicExpeditionResult(currentHash, encCenter, detonated: true);
+                        PromotePlacedCentersToBlastSweep(encCenter);
                         _classicDetonatorInteractTries = 0;
                         _lastDetonatorPos = encCenter;
                         _lastDetonatorHash = currentHash;
@@ -1707,6 +2144,7 @@ namespace ForbiddenRitesSuite.Bot
                     if (encCenter != Vector2i.Zero && _detonatedClassicEncounterCenters.All(p => p.Distance(encCenter) > 15f))
                         _detonatedClassicEncounterCenters.Add(encCenter);
                     MapSessionStateStore.RecordClassicExpeditionResult(currentHash, encCenter, detonated: true);
+                    PromotePlacedCentersToBlastSweep(encCenter);
                     _classicDetonatorInteractTries = 0;
                     _lastDetonatorPos = encCenter;
                     _lastDetonatorHash = currentHash;
@@ -1714,8 +2152,8 @@ namespace ForbiddenRitesSuite.Bot
                     _lastActivatedRemnantPos = encCenter;
                     _lastActivatedRemnantHash = currentHash;
                     _activeEncounterSw.Restart();
-                    Log.InfoFormat("[ExpeditionRuneshapeTask] Expedition detonated near {0} — starting 8s fuse/blast settle & 150f wave clear gate!",
-                        encCenter);
+                    Log.InfoFormat("[ExpeditionRuneshapeTask] Expedition detonated near {0} ({1} blast site(s)) — starting 8s fuse/blast settle & multi-site wave clear sweep!",
+                        encCenter, _detonatedBlastCenters.Count);
                     return false;
                 }
 
@@ -1819,11 +2257,29 @@ namespace ForbiddenRitesSuite.Bot
                     return false;
             }
 
-            if (IsClassicPostDetonationWaveActive(currentHash, myPos, out _))
+            if (IsClassicPostDetonationWaveActive(currentHash, myPos, out Vector2i activeBlastCenter))
             {
                 if (LokiPoe.InGameState.RuneshapeConbinationsUi.IsOpened)
                 {
                     await UiEscapeGuard.SafeCloseUiAsync(() => LokiPoe.InGameState.RuneshapeConbinationsUi.IsOpened, 250, 1, "ExpeditionRuneshapeTask.WaveClearClose");
+                    return true;
+                }
+                // Actively sweep far-end blast centers (> 65f away) once the initial fuse settles and immediate combat is clear
+                if (_classicDetonationWaveSw.ElapsedMilliseconds >= ClassicWaveMinSettleMs &&
+                    activeBlastCenter != Vector2i.Zero &&
+                    myPos.Distance(activeBlastCenter) > 65f &&
+                    !HasLiveHostilesNearRemnant(myPos, 45f) &&
+                    (!_blastSweepPauseSw.IsRunning || _blastSweepPauseSw.ElapsedMilliseconds >= 1200))
+                {
+                    _blastSweepPauseSw.Restart();
+                    Vector2i sweepWalk = ExilePather.IsWalkable(activeBlastCenter)
+                        ? activeBlastCenter
+                        : ExilePather.FastWalkablePositionFor(activeBlastCenter, 20, true);
+                    if (sweepWalk == Vector2i.Zero) sweepWalk = activeBlastCenter;
+                    Log.InfoFormat("[ExpeditionRuneshapeTask] Phase 2 blast-site sweep -> {0} (dist={1:F0}f, {2} active blast site(s))...",
+                        activeBlastCenter, myPos.Distance(activeBlastCenter), _detonatedBlastCenters.Count);
+                    PlayerMoverManager.Current?.MoveTowards(sweepWalk);
+                    await Coroutine.Sleep(60);
                     return true;
                 }
                 return false;
@@ -2283,23 +2739,23 @@ namespace ForbiddenRitesSuite.Bot
                             return true;
                         }
 
-                        if ((stage >= 6 || _remnantShatterClickedIds.Contains(remnant.Id)) && closeNoUiMs >= 2600)
+                        if (ShouldTreatNoUiStage6AsCompleted(stage, _remnantShatterClickedIds.Contains(remnant.Id), remnant.IsTargetable) && closeNoUiMs >= 2600)
                         {
-                            Log.InfoFormat("[ExpeditionRuneshapeTask] Verisium Remnant '{0}' (Id={1}, stage={2}) shattered & collected!",
-                                remnant.Name, remnant.Id, stage);
+                            Log.InfoFormat("[ExpeditionRuneshapeTask] Verisium Remnant '{0}' (Id={1}, stage={2}, targetable={3}) shattered & collected!",
+                                remnant.Name, remnant.Id, stage, remnant.IsTargetable);
                             _completedOrBlacklistedRemnantIds.Add(remnant.Id);
                             LootAndInteractTask.MarkObjectBlacklisted(remnant.Id, remnant.Position);
                             MapSessionStateStore.RecordCompletedRemnant(currentHash, remnant.Id, remnant.Position);
                             return false;
                         }
 
-                        if (stage >= 1 && stage < 6 && closeNoUiMs >= 3500)
+                        if (stage >= 1 && stage <= 6 && closeNoUiMs >= 3500)
                         {
                             bool noUiHasRecipe = false;
                             try { noUiHasRecipe = remnant.EncounterData?.SelectedRecipe != null; } catch { }
-                            if (stage >= 5 && !noUiHasRecipe)
+                            if (stage >= 5 && !noUiHasRecipe && !remnant.IsTargetable)
                             {
-                                Log.InfoFormat("[ExpeditionRuneshapeTask] Remnant '{0}' (Id={1}) is already stage={2} with !uiVisible and no recipe; marking completed.",
+                                Log.InfoFormat("[ExpeditionRuneshapeTask] Remnant '{0}' (Id={1}) is already stage={2} with !uiVisible, !targetable, and no recipe; marking completed.",
                                     remnant.Name, remnant.Id, stage);
                                 _completedOrBlacklistedRemnantIds.Add(remnant.Id);
                                 LootAndInteractTask.MarkObjectBlacklisted(remnant.Id, remnant.Position);
@@ -2307,15 +2763,37 @@ namespace ForbiddenRitesSuite.Bot
                                 return false;
                             }
 
+                            bool waveActiveNow = _classicDetonationWaveSw.IsRunning &&
+                                                 _classicDetonationWaveSw.ElapsedMilliseconds < ClassicWaveMaxTimeoutMs;
+                            if (waveActiveNow && remnant.IsTargetable)
+                            {
+                                // Defer No-UI fallback retries while the post-detonation Expedition wave is still active
+                                // so we don't burn all 6 attempts before the Runeshape UI becomes interactable.
+                                _remnantCloseNoUiSw.Restart();
+                                await Coroutine.Sleep(200);
+                                return false;
+                            }
+
                             int noUiTries = _remnantAttempts.TryGetValue(remnant.Id, out int curNoUi) ? curNoUi + 1 : 1;
                             _remnantAttempts[remnant.Id] = noUiTries;
-                            if (noUiTries > 6)
+                            if (ShouldBlacklistNoUiRemnant(remnant.IsTargetable, waveActiveNow, _remnantShatterClickedIds.Contains(remnant.Id), stage, noUiTries))
                             {
-                                Log.WarnFormat("[ExpeditionRuneshapeTask] Remnant '{0}' (Id={1}, stage={2}) had !uiVisible after {3} fallback attempts; blacklisting.",
-                                    remnant.Name, remnant.Id, stage, noUiTries);
+                                Log.WarnFormat("[ExpeditionRuneshapeTask] Remnant '{0}' (Id={1}, stage={2}, targetable={3}) had !uiVisible after {4} fallback attempts; blacklisting.",
+                                    remnant.Name, remnant.Id, stage, remnant.IsTargetable, noUiTries);
                                 _completedOrBlacklistedRemnantIds.Add(remnant.Id);
                                 LootAndInteractTask.MarkObjectBlacklisted(remnant.Id, remnant.Position);
                                 MapSessionStateStore.RecordCompletedRemnant(currentHash, remnant.Id, remnant.Position);
+                                return false;
+                            }
+
+                            if (noUiTries > 6 && remnant.IsTargetable)
+                            {
+                                // Still targetable after 6 tries: do NOT permanently blacklist; reset counter and try again later.
+                                Log.WarnFormat("[ExpeditionRuneshapeTask] Remnant '{0}' (Id={1}, stage={2}) still Targetable after 6 No-UI tries; deferring instead of blacklisting.",
+                                    remnant.Name, remnant.Id, stage);
+                                _remnantAttempts[remnant.Id] = 0;
+                                _remnantCloseNoUiSw.Restart();
+                                await Coroutine.Sleep(300);
                                 return false;
                             }
 
@@ -2384,7 +2862,7 @@ namespace ForbiddenRitesSuite.Bot
                     return true;
                 ui = remnant.Ui;
 
-                if (stage == 0 || (stage <= 2 && !hasSelectedRecipe))
+                if (ShouldOpenRecipeListBeforeCombine(stage, hasSelectedRecipe, remTries))
                 {
                     if (remTries <= 2)
                     {
@@ -2483,8 +2961,16 @@ namespace ForbiddenRitesSuite.Bot
                         if (actionBtn != null && actionBtn.IsVisible)
                         {
                             var clickPos = actionBtn.CenterClickLocation();
-                            Log.InfoFormat("[ExpeditionRuneshapeTask] Clicking Hammer / ShatterorCollect button (Child[2]) at {0} on '{1}' (stage={2}, hasRecipe={3}, attempt={4}/6)...",
-                                clickPos, remnant.Name, stage, hasSelectedRecipe, remTries);
+                            string recipeLabel = "Unknown";
+                            try
+                            {
+                                var rec = remnant.EncounterData?.SelectedRecipe;
+                                if (rec != null)
+                                    recipeLabel = rec.ToString();
+                            }
+                            catch { }
+                            Log.InfoFormat("[ExpeditionRuneshapeTask] Clicking Hammer / ShatterorCollect button (Child[2]) at {0} on '{1}' (stage={2}, hasRecipe={3}, recipe='{4}', attempt={5}/6)...",
+                                clickPos, remnant.Name, stage, hasSelectedRecipe, recipeLabel, remTries);
                             if (stage >= 6)
                                 _remnantShatterClickedIds.Add(remnant.Id);
                             MouseManager.SetMousePosition(clickPos, false);

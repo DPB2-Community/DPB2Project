@@ -53,7 +53,7 @@ Show
 # 2. PRIORITY GEMS (WITCH LICH + SQUIRE + UNCUT SPIRIT / HIGH-ILVL GEMS)
 # ------------------------------------------------------------------------------
 Show
-    BaseType "Soul Extraction" "Profane Ritual" "Convalescence" "Decay" "Decaying Hex" "Summon Squire" "Whirling Assault" "Engage" "Freezing Mark" "War Banner" "Kalguuran Standard" "Maraketh Standard" "Holyflame Link" "Enduring Legacy" "Heart of Ice" "Overwhelming Presence" "Eviscerate" "Blasphemy"
+    BaseType "Soul Extraction" "Profane Ritual" "Convalescence" "Decay" "Decaying Hex" "Soulrend" "Dark Effigy" "Contagion" "Despair" "Temporal Chains" "Summon Squire" "Whirling Assault" "Engage" "Freezing Mark" "War Banner" "Dread Banner" "Defiance Banner" "Karui Standard" "Kalguuran Standard" "Maraketh Standard" "Holyflame Link" "Enduring Legacy" "Heart of Ice" "Overwhelming Presence" "Eviscerate" "Blasphemy"
     SetFontSize 38
     SetTextColor 255 215 0 255
     SetBorderColor 255 215 0 255
@@ -115,7 +115,7 @@ Show
 
 # High-value Squire + Lich crafting currencies, runes, idols & bones
 Show
-    BaseType "Rune of Liberation" "Body Rune" "Greatwolf" "Greater Robust Rune" "Boar Idol" "Bear Idol" "Ulaman's Gaze" "Idol of the" "Incurable Hide" "Mystic Alloy" "Passion of Aldur" "Bloodvial" "Mark of Silas" "Preserved Collarbone" "Preserved Jawbone" "Preserved Cranium" "Preserved Vertebrae" "Preserved Rib" "Ancient Jawbone" "Potent Liquid" "Liquid" "Essence of the Breach" "Essence of Command" "Essence of the Infinite" "Essence of Battle" "Greater Essence" "Perfect Essence" "Soul Core" "Exotic Coinage" "Black Scythe" "Broken Circle" "Order Artifact" "Sun Artifact"
+    BaseType "Rune of Liberation" "Rune of Renown" "Body Rune" "Greatwolf" "Greater Robust Rune" "Boar Idol" "Bear Idol" "Ulaman's Gaze" "Idol of the" "Incurable Hide" "Mystic Alloy" "Passion of Aldur" "Bloodvial" "Mark of Silas" "Preserved Collarbone" "Preserved Jawbone" "Preserved Cranium" "Preserved Vertebrae" "Preserved Rib" "Ancient Jawbone" "Potent Liquid" "Liquid" "Essence of the Breach" "Essence of Command" "Essence of the Infinite" "Essence of Battle" "Essence of Horror" "Greater Essence" "Perfect Essence" "Soul Core" "Exotic Coinage" "Black Scythe" "Broken Circle" "Order Artifact" "Sun Artifact"
     SetFontSize 35
     SetTextColor 255 210 90 255
     SetBorderColor 255 170 0 255
@@ -131,6 +131,11 @@ Show
     SetBorderColor 220 185 120 245
     SetBackgroundColor 30 22 12 235
     MinimapIcon 2 Yellow Circle
+
+# Hide low-value currency/shards in high-tier Endgame maps (AreaLevel >= 75)
+Hide
+    AreaLevel >= 75
+    BaseType "Scroll of Wisdom" "Orb of Transmutation" "Orb of Augmentation" "Armourer's Scrap" "Blacksmith's Whetstone" "Regal Shard" "Transmutation Shard" "Chance Shard" "Artificer's Shard"
 
 Show
     Class "Stackable Currency"
@@ -218,7 +223,7 @@ Show
 # ------------------------------------------------------------------------------
 Show
     Rarity = Unique
-    BaseType == "Gold Circlet" "Feathered Sandals" "Pilgrim Vestments" "Lavish Crown" "Iron Cuirass" "Sanctuary Sword" "Vampiric Longsword" "Featherweight Boots" "Spired Greathelm" "Stellar Amulet" "Heavy Belt" "Utility Belt" "Wide Belt" "Amethyst Ring" "Gold Ring"
+    BaseType == "Gold Circlet" "Beaded Circlet" "Vermeil Circlet" "Feathered Sandals" "Silk Slippers" "Pilgrim Vestments" "Lavish Crown" "Iron Cuirass" "Sanctuary Sword" "Vampiric Longsword" "Featherweight Boots" "Spired Greathelm" "Stellar Amulet" "Heavy Belt" "Fine Belt" "Utility Belt" "Wide Belt" "Amethyst Ring" "Gold Ring" "Ring" "Gargantuan Mana Flask" "Silver Charm" "Thawing Charm"
     SetFontSize 38
     SetTextColor 255 150 60 255
     SetBorderColor 255 215 0 255
@@ -240,6 +245,12 @@ Show
 # ------------------------------------------------------------------------------
 # 7. WAYSTONES, TABLETS & ALL JEWELS (RUBY / EMERALD / SAPPHIRE FOR SQUIRE!)
 # ------------------------------------------------------------------------------
+# Hide low-tier Waystones (< T14) in T15+ maps to save bag space
+Hide
+    Class "Waystone"
+    AreaLevel >= 75
+    WaystoneTier < 14
+
 Show
     Class "Waystone" "Map Fragments" "Tablet" "Jewel"
     SetFontSize 35
@@ -262,9 +273,9 @@ Show
     PlayEffect Orange
     MinimapIcon 1 Orange Diamond
 
-# Gold Amulet ilvl 82+ (Squire T1 Rarity PREFIX fracture base!)
+# Gold Amulet & Solar Amulet ilvl 82+ (Squire T1 Rarity PREFIX & ED Lich Low-Life bases!)
 Show
-    BaseType == "Gold Amulet"
+    BaseType == "Gold Amulet" "Solar Amulet"
     ItemLevel >= 82
     SetFontSize 36
     SetTextColor 255 230 90 255
@@ -272,6 +283,17 @@ Show
     SetBackgroundColor 55 38 5 245
     PlayEffect Yellow
     MinimapIcon 1 Yellow Diamond
+
+# Prismatic Ring ilvl 82+ (ED Lich Low-Life dual ring craft base!)
+Show
+    BaseType == "Prismatic Ring"
+    ItemLevel >= 82
+    SetFontSize 35
+    SetTextColor 255 230 90 255
+    SetBorderColor 255 215 0 255
+    SetBackgroundColor 50 34 8 245
+    PlayEffect Yellow
+    MinimapIcon 2 Yellow Diamond
 
 # Never hide Lazuli Ring (avoids Fub filter trap hiding unid Tier 5!)
 Show
@@ -371,7 +393,7 @@ Show
     MinimapIcon 2 Purple Circle
 
 Show
-    BaseType "Vile Robe" "Sacramental Robe" "Feathered Raiment" "Flowing Raiment" "Enlightened Robe" "Havoc Raiment" "Arcane Raiment" "Ceremonial Robe" "Adherent's Raiment" "Ancestral Tiara" "Kamasan Tiara" "Sorcerous Tiara" "Skycrown Tiara" "Magus Tiara" "Sekhema Sandals" "Sandsworn Sandals" "Luxurious Slippers" "Bound Sandals" "Elaborate Sandals" "Sirenscale Gloves" "Vaal Gloves" "Opulent Gloves" "Adorned Gloves" "Grim Gloves"
+    BaseType "Vile Robe" "Sacramental Robe" "Feathered Raiment" "Flowing Raiment" "Enlightened Robe" "Havoc Raiment" "Arcane Raiment" "Ceremonial Robe" "Adherent's Raiment" "Ancestral Tiara" "Kamasan Tiara" "Sorcerous Tiara" "Skycrown Tiara" "Magus Tiara" "Sekhema Sandals" "Sandsworn Sandals" "Dunerunner Sandals" "Luxurious Slippers" "Bound Sandals" "Elaborate Sandals" "Sirenscale Gloves" "Vaal Gloves" "Gold Gloves" "Opulent Gloves" "Adorned Gloves" "Grim Gloves"
     Rarity = Rare
     SetFontSize 35
     SetTextColor 160 225 255 255
@@ -381,7 +403,7 @@ Show
     MinimapIcon 1 Blue Circle
 
 Show
-    BaseType "Vile Robe" "Sacramental Robe" "Feathered Raiment" "Flowing Raiment" "Enlightened Robe" "Ancestral Tiara" "Kamasan Tiara" "Sorcerous Tiara" "Sekhema Sandals" "Sandsworn Sandals" "Luxurious Slippers" "Sirenscale Gloves" "Vaal Gloves" "Opulent Gloves"
+    BaseType "Vile Robe" "Sacramental Robe" "Feathered Raiment" "Flowing Raiment" "Enlightened Robe" "Ancestral Tiara" "Kamasan Tiara" "Sorcerous Tiara" "Sekhema Sandals" "Sandsworn Sandals" "Dunerunner Sandals" "Luxurious Slippers" "Sirenscale Gloves" "Vaal Gloves" "Gold Gloves" "Opulent Gloves"
     ItemLevel >= 78
     SetFontSize 32
     SetTextColor 145 205 255 255
@@ -413,6 +435,31 @@ Show
     SetBorderColor 200 85 60 235
     SetBackgroundColor 38 14 10 230
 
+# Squirechair Stage 3 mirror-tier 2-socket ilvl 82+ craft bases
+Show
+    Class "Sceptre"
+    ItemLevel >= 82
+    Sockets >= 2
+    SetFontSize 37
+    SetTextColor 255 120 255 255
+    SetBorderColor 255 215 0 255
+    SetBackgroundColor 65 0 65 250
+    PlayAlertSound 1 300
+    PlayEffect Pink
+    MinimapIcon 0 Pink Star
+
+Show
+    BaseType "Vaal Mitts" "Massive Mitts" "Noble Sabatons"
+    ItemLevel >= 82
+    Sockets >= 2
+    SetFontSize 36
+    SetTextColor 255 120 255 255
+    SetBorderColor 255 215 0 255
+    SetBackgroundColor 60 0 60 250
+    PlayAlertSound 2 300
+    PlayEffect Pink
+    MinimapIcon 0 Pink Star
+
 # 2-socket Gloves (Squire companion Mystic Alloy / +2 melee skill bases!)
 Show
     Class "Gloves"
@@ -431,6 +478,7 @@ Show
     Class "Sceptre" "Quarterstaff" "Bow" "Crossbow" "Spear" "One Hand Sword" "Two Hand Sword"
     ItemLevel >= 81
     Rarity >= Magic
+    UnidentifiedItemTier >= 4
     SetFontSize 31
     SetTextColor 220 220 150 245
     SetBorderColor 180 180 100 220
@@ -440,6 +488,7 @@ Show
     Class "Boots" "Gloves" "Helmet" "Body Armour" "Shield"
     Rarity = Rare
     ItemLevel >= 75
+    UnidentifiedItemTier >= 4
     SetFontSize 30
     SetTextColor 235 235 120 245
     SetBorderColor 190 190 95 215
@@ -465,6 +514,7 @@ Show
 # ------------------------------------------------------------------------------
 Show
     Class "Life Flasks" "Mana Flasks"
+    AreaLevel <= 74
     ItemLevel >= 60
     SetFontSize 30
     SetTextColor 120 190 255 240

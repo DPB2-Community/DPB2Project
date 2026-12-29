@@ -501,6 +501,26 @@ namespace ForbiddenRitesSuite.Bot
         /// If an activated Checkpoint is within 140f and another known Checkpoint in _knownCheckpointsByArea[areaHash] saves >= 240f toward targetPos,
         /// approaches the Checkpoint, opens CheckPointUi, and warps via TakeCheckpoint / 2D UI CenterClickLocation fallback.
         /// </summary>
+        public static bool ShouldBlockCheckpointWarpForNearbyBoss(float bossDistFromPlayer, float targetDistFromPlayer, float maxBossHoldDist = 350f)
+            => bossDistFromPlayer >= 0f && bossDistFromPlayer <= maxBossHoldDist && bossDistFromPlayer < targetDistFromPlayer;
+
+        private static bool HasNearbyUniqueBossBlockingCheckpointWarp(Vector2i myPos, Vector2i targetPos)
+        {
+            try
+            {
+                float targetDist = myPos.Distance(targetPos);
+                return LokiPoe.ObjectManager.GetObjectsByType<Monster>()
+                    .Any(m => m != null && m.IsValid && m.IsAliveHostile && m.IsTargetable &&
+                              m.Rarity == Rarity.Unique && !m.IsHidden && !m.CannotDie &&
+                              !ForbiddenRitesRoutine.IsIgnoredDaemonEntity(m) &&
+                              ShouldBlockCheckpointWarpForNearbyBoss(myPos.Distance(m.Position), targetDist));
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         public static async Task<bool> TryFastTravelViaNearbyCheckpointAsync(Vector2i targetPos)
         {
             if (targetPos == Vector2i.Zero || !LokiPoe.IsInGame || LokiPoe.Me == null || LokiPoe.Me.IsDead || !LokiPoe.ProcessHookManager.IsEnabled)
@@ -512,6 +532,9 @@ namespace ForbiddenRitesSuite.Bot
             Vector2i myPos = LokiPoe.MyPosition;
             float directDist = myPos.Distance(targetPos);
             if (directDist <= 300f)
+                return false;
+
+            if (LokiPoe.CurrentWorldArea?.IsMap == true && HasNearbyUniqueBossBlockingCheckpointWarp(myPos, targetPos))
                 return false;
 
             uint areaHash = LokiPoe.LocalData.AreaHash;

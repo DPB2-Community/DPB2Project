@@ -109,7 +109,7 @@ namespace ForbiddenRitesMarketApp.Services
                     if (_lastEtags.TryGetValue(url, out string etag) && !string.IsNullOrWhiteSpace(etag))
                         req.Headers.TryAddWithoutValidation("If-None-Match", etag);
                     using var resp = await _http.SendAsync(req, ct);
-                    if (resp.StatusCode == System.Net.HttpStatusCode.NotModified) break;
+                    if (resp.StatusCode == System.Net.HttpStatusCode.NotModified) continue;
                     if (!resp.IsSuccessStatusCode) continue;
                     if (resp.Headers.ETag != null)
                         _lastEtags[url] = resp.Headers.ETag.ToString();
@@ -244,7 +244,7 @@ namespace ForbiddenRitesMarketApp.Services
                     if (_lastEtags.TryGetValue(url, out string etag) && !string.IsNullOrWhiteSpace(etag))
                         req.Headers.TryAddWithoutValidation("If-None-Match", etag);
                     using var resp = await _http.SendAsync(req, ct);
-                    if (resp.StatusCode == System.Net.HttpStatusCode.NotModified) break;
+                    if (resp.StatusCode == System.Net.HttpStatusCode.NotModified) continue;
                     if (!resp.IsSuccessStatusCode) continue;
                     if (resp.Headers.ETag != null)
                         _lastEtags[url] = resp.Headers.ETag.ToString();
@@ -689,9 +689,43 @@ namespace ForbiddenRitesMarketApp.Services
             opportunities.AddRange(ScanExtractionArbitrage(_baselines, snapshot, cfg));
 
             return opportunities
+                .Where(IsHealthyDisplayedArbitrageRow)
                 .OrderByDescending(o => o.ProfitPer1kGold)
                 .ThenByDescending(o => o.NetProfitEx)
                 .ToList();
+        }
+
+        public const double MaxRealisticSpreadPct = 150.0;
+        public const double MinLiquidHourlyVolEx = 1000.0;
+
+        /// <summary>
+        /// Filters out fake/bait/stale Faustus outlier quotes (e.g. 93,635% spread spikes),
+        /// unexecutable fractional Give quantities (&lt; 1.0), and dead illiquid pairs (&lt; 1,000 Ex/hr),
+        /// while preserving [CRAFT], [TREASURY], and [BULK] rows.
+        /// </summary>
+        public static bool IsHealthyDisplayedArbitrageRow(ArbitrageOrder arb)
+        {
+            if (arb == null)
+                return false;
+
+            string status = arb.StatusMessage ?? string.Empty;
+            if (status.Contains("[CRAFT]", StringComparison.OrdinalIgnoreCase) ||
+                status.Contains("[TREASURY]", StringComparison.OrdinalIgnoreCase) ||
+                status.Contains("[BULK]", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(arb.OrderKind, "TreasuryRotation", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(arb.OrderKind, "BulkLiquidation", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            if (arb.GiveAmount < 1.0)
+                return false;
+            if (arb.SpreadPct > MaxRealisticSpreadPct)
+                return false;
+            if (arb.HourlyVolumeEx > 0 && arb.HourlyVolumeEx < MinLiquidHourlyVolEx)
+                return false;
+
+            return true;
         }
 
         /// <summary>
@@ -1133,6 +1167,16 @@ namespace ForbiddenRitesMarketApp.Services
             {
                 if (!isTreasuryOrBulk)
                 {
+                    if (arb.GiveAmount < 1.0)
+                    {
+                        rejectReason = $"Fractional Give amount ({arb.GiveAmount:0.###}) is not executable on Currency Exchange.";
+                        return false;
+                    }
+                    if (arb.SpreadPct > MaxRealisticSpreadPct)
+                    {
+                        rejectReason = $"Outlier/bait spread {arb.SpreadPct:0.#}% > {MaxRealisticSpreadPct:0.#}% cap.";
+                        return false;
+                    }
                     double minMargin = Math.Max(0.0, cfg.MinMarginPct);
                     double minProfit = Math.Max(0.0, cfg.MinProfitEx);
                     if (arb.ProfitMarginPct < minMargin)

@@ -344,4 +344,159 @@ public class MarketAppServiceTests
         Assert.True(order.ExpectedReceiveAmount >= 1);
         Assert.True(FlipScannerService.IsQueueableFaustusArbitrageOrder(order, cfg, healthySnap, out _));
     }
+
+    [Fact]
+    public void FlipScannerService_FiltersBaitOutlierSpreadsAndFractionalGiveQuantities()
+    {
+        var cfg = new FlipGuardrailConfig { MinMarginPct = 30.0, MinProfitEx = 2.0, MaxGoldPerExalt = 5000, GoldReserveFloor = 30000 };
+        var snapshot = new LiveCharacterSnapshot { Bankroll = new StashBankrollSnapshot { Gold = 500000, ExaltedOrbs = 200 } };
+
+        var baitSpike = new ArbitrageOrder
+        {
+            HaveCurrency = "Exalted Orb", WantCurrency = "Artificer's Orb",
+            GiveAmount = 1, ExpectedReceiveAmount = 2,
+            SpreadPct = 69064.5, ProfitMarginPct = 69064.5, NetProfitEx = 690.64,
+            GoldFee = 1840, HourlyVolumeEx = 4007, StatusMessage = "Maker bid/ask"
+        };
+        Assert.False(FlipScannerService.IsHealthyDisplayedArbitrageRow(baitSpike));
+        Assert.False(FlipScannerService.IsQueueableFaustusArbitrageOrder(baitSpike, cfg, snapshot, out string spikeReason));
+        Assert.Contains("Outlier/bait spread", spikeReason);
+
+        var fractional = new ArbitrageOrder
+        {
+            HaveCurrency = "Chaos Orb", WantCurrency = "Artificer's Orb",
+            GiveAmount = 0.6, ExpectedReceiveAmount = 2,
+            SpreadPct = 40.0, ProfitMarginPct = 40.0, NetProfitEx = 5.0,
+            GoldFee = 304, HourlyVolumeEx = 11107, StatusMessage = "Maker bid/ask"
+        };
+        Assert.False(FlipScannerService.IsHealthyDisplayedArbitrageRow(fractional));
+        Assert.False(FlipScannerService.IsQueueableFaustusArbitrageOrder(fractional, cfg, snapshot, out string fracReason));
+        Assert.Contains("Fractional", fracReason);
+
+        var healthy = new ArbitrageOrder
+        {
+            HaveCurrency = "Exalted Orb", WantCurrency = "Vaal Orb",
+            GiveAmount = 3, ExpectedReceiveAmount = 1,
+            SpreadPct = 40.6, ProfitMarginPct = 40.6, NetProfitEx = 2.5,
+            GoldFee = 168, HourlyVolumeEx = 130201, StatusMessage = "Maker bid/ask"
+        };
+        Assert.True(FlipScannerService.IsHealthyDisplayedArbitrageRow(healthy));
+        Assert.True(FlipScannerService.IsQueueableFaustusArbitrageOrder(healthy, cfg, snapshot, out _));
+    }
+
+    [Fact]
+    public void Trade2Client_NormalizeTrade2RarityOption_PreservesExactRarity()
+    {
+        Assert.Equal("unique", Trade2Client.NormalizeTrade2RarityOption(isUnique: true, "Unique"));
+        Assert.Equal("magic", Trade2Client.NormalizeTrade2RarityOption(isUnique: false, "Magic"));
+        Assert.Equal("normal", Trade2Client.NormalizeTrade2RarityOption(isUnique: false, "Normal"));
+        Assert.Equal("rare", Trade2Client.NormalizeTrade2RarityOption(isUnique: false, "Rare"));
+        Assert.Equal("rare", Trade2Client.NormalizeTrade2RarityOption(isUnique: false, ""));
+    }
+
+    [Fact]
+    public void EoddbOpportunitiesService_ComputesExtractionReforgeAndCraftOrBuy()
+    {
+        const string sampleJson = """
+        {
+          "league": "Conquerors of Wraeclast",
+          "generated_utc": "2026-12-28T00:15:45+00:00",
+          "divine_exalt": 385.36,
+          "divine_chaos": 22.92,
+          "socketables": {
+            "Greater Iron Rune": { "price_exalt": 4.043, "volume_traded": 5980 },
+            "Masterwork Rune": { "price_exalt": 249.11, "volume_traded": 633 },
+            "Orb of Extraction": { "price_exalt": 842.57, "volume_traded": 17 },
+            "Perfect Iron Rune": { "price_exalt": 690.73, "volume_traded": 18 }
+          },
+          "families": {
+            "refined_catalysts": {
+              "cheapest_input": "Adaptive",
+              "cheapest_input_exalt": 7.0302,
+              "cost_per_attempt_exalt": 21.091,
+              "ev_equal": 59.441,
+              "pnl_equal": 38.35,
+              "roi_equal_pct": 181.8
+            },
+            "delirium": {
+              "kind": "ladder",
+              "best_route": {
+                "from": "Envy",
+                "to": "Isolation",
+                "steps": 5,
+                "units": 243,
+                "cost_exalt": 1234.93,
+                "pnl_exalt": 431.10,
+                "roi_pct": 34.9
+              }
+            }
+          }
+        }
+        """;
+
+        var snap = EoddbOpportunitiesService.ParseSnapshotJson(sampleJson);
+        var rows = EoddbOpportunitiesService.EvaluateOpportunities(snap, extractionBasePriceEx: 10.0, socketCount: 4);
+        Assert.Equal(3, rows.Count);
+        Assert.Equal("Extraction (0-RNG)", rows[0].Strategy);
+        Assert.True(rows[0].ProfitEx > 890.0 && rows[0].ProfitEx < 905.0);
+        Assert.Contains("rune_sockets", rows[0].TradeUrl);
+        Assert.Contains("securable", rows[0].TradeUrl);
+        Assert.Equal("Delirium Ladder (3^k)", rows[1].Strategy);
+        Assert.Contains("243x Envy -> 1x Isolation", rows[1].Route);
+
+        var cob = EoddbOpportunitiesService.SolveCraftOrBuy(new CraftOrBuyInput
+        {
+            PoolSize = 197,
+            PooledHitCount = 5,
+            AttemptsPerItem = 1,
+            BasePriceEx = 1.0,
+            CostPerAttemptEx = 5.0,
+            TargetSellPriceEx = 1925.0
+        });
+        Assert.Equal("CRAFT", cob.Verdict);
+        Assert.True(cob.NetProfitEx > 1600.0);
+        Assert.True(cob.StopAt90Pct > 80 && cob.StopAt90Pct < 100);
+        Assert.True(cob.StopAt99Pct > cob.StopAt90Pct);
+    }
+
+    [Fact]
+    public void EoddbOpportunitiesService_IsReforgeableStandardSoulCoreId_ExcludesBossOutliersAndTheses()
+    {
+        // Standard reforgeable Trial of Chaos Soul Cores
+        Assert.True(EoddbOpportunitiesService.IsReforgeableStandardSoulCoreId("soul-core-of-azcapa"));
+        Assert.True(EoddbOpportunitiesService.IsReforgeableStandardSoulCoreId("soul-core-of-jiquani"));
+        Assert.True(EoddbOpportunitiesService.IsReforgeableStandardSoulCoreId("soul-core-of-vizoma"));
+        Assert.True(EoddbOpportunitiesService.IsReforgeableStandardSoulCoreId("Soul-Core-Of-Tacati"));
+
+        // Boss/upgraded/non-reforgeable outlier cores, theses, shards
+        Assert.False(EoddbOpportunitiesService.IsReforgeableStandardSoulCoreId("jiquanis-soul-core-of-severing"));
+        Assert.False(EoddbOpportunitiesService.IsReforgeableStandardSoulCoreId("jiquanis-soul-core-of-quaking"));
+        Assert.False(EoddbOpportunitiesService.IsReforgeableStandardSoulCoreId("opilotis-soul-core-of-assault"));
+        Assert.False(EoddbOpportunitiesService.IsReforgeableStandardSoulCoreId("tzamotos-soul-core-of-ferocity"));
+        Assert.False(EoddbOpportunitiesService.IsReforgeableStandardSoulCoreId("atziris-soul-core-of-vitality"));
+        Assert.False(EoddbOpportunitiesService.IsReforgeableStandardSoulCoreId("guatelitzis-thesis"));
+        Assert.False(EoddbOpportunitiesService.IsReforgeableStandardSoulCoreId("raven-touched-shard"));
+        Assert.False(EoddbOpportunitiesService.IsReforgeableStandardSoulCoreId(""));
+        Assert.False(EoddbOpportunitiesService.IsReforgeableStandardSoulCoreId(null));
+    }
+
+    [Fact]
+    public void EoddbOpportunitiesService_BuildTrade2SecurableUrl_AllowsCorruptedFourSocketExtractionBases()
+    {
+        string url4Sock = EoddbOpportunitiesService.BuildTrade2SecurableUrl("Conquerors of Wraeclast", runeSockets: 4);
+        string decoded4Sock = Uri.UnescapeDataString(url4Sock);
+        Assert.Contains("\"rune_sockets\":{\"min\":4}", decoded4Sock);
+        Assert.DoesNotContain("\"corrupted\"", decoded4Sock);
+
+        string url4SockClean = EoddbOpportunitiesService.BuildTrade2SecurableUrl("Conquerors of Wraeclast", runeSockets: 4, cleanCraftBase: true);
+        string decoded4SockClean = Uri.UnescapeDataString(url4SockClean);
+        Assert.Contains("\"rune_sockets\":{\"min\":4}", decoded4SockClean);
+        Assert.DoesNotContain("\"corrupted\"", decoded4SockClean);
+        Assert.Contains("\"sanctified\":{\"option\":\"false\"}", decoded4SockClean);
+        Assert.Contains("\"fractured_item\":{\"option\":\"false\"}", decoded4SockClean);
+
+        string url2SockClean = EoddbOpportunitiesService.BuildTrade2SecurableUrl("Conquerors of Wraeclast", runeSockets: 2, cleanCraftBase: true);
+        string decoded2SockClean = Uri.UnescapeDataString(url2SockClean);
+        Assert.Contains("\"corrupted\":{\"option\":\"false\"}", decoded2SockClean);
+    }
 }

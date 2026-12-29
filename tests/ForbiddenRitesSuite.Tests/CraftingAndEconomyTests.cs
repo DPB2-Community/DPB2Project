@@ -858,5 +858,55 @@ namespace ForbiddenRitesSuite.Tests
                 Poe2MarketAndMerchantEngine.ClearSurplusTabletsForAnge();
             }
         }
+
+        [Fact]
+        public void CurrencyExchangeMarketApiAdapter_EnforcesLimitsCollectibilityAndNoRetryOnUncertain()
+        {
+            CurrencyExchangeMarketApiAdapter.ClearStateForTests();
+
+            // Quantity validation (1..999,999 raw, <= 65,000 reduced)
+            Assert.True(CurrencyExchangeMarketApiAdapter.ValidateOrderQuantities(1, 375, out _));
+            Assert.True(CurrencyExchangeMarketApiAdapter.ValidateOrderQuantities(200, 75000, out _)); // reduces to 1:375
+            Assert.False(CurrencyExchangeMarketApiAdapter.ValidateOrderQuantities(0, 10, out _));
+            Assert.False(CurrencyExchangeMarketApiAdapter.ValidateOrderQuantities(1, 65001, out _));
+            Assert.False(CurrencyExchangeMarketApiAdapter.ValidateOrderQuantities(1_000_000, 1, out _));
+
+            // Collection allowed ONLY when no longer Listed
+            Assert.False(CurrencyExchangeMarketApiAdapter.IsOrderCollectibleWantedSide(
+                DreamPoeBot.Loki.Game.ETrade.CurrencyExchangeOrderStatus.Listed, 10));
+            Assert.True(CurrencyExchangeMarketApiAdapter.IsOrderCollectibleWantedSide(
+                DreamPoeBot.Loki.Game.ETrade.CurrencyExchangeOrderStatus.Complete, 10));
+            Assert.True(CurrencyExchangeMarketApiAdapter.IsOrderCollectibleWantedSide(
+                DreamPoeBot.Loki.Game.ETrade.CurrencyExchangeOrderStatus.Partial, 5));
+            Assert.True(CurrencyExchangeMarketApiAdapter.IsOrderCollectibleWantedSide(
+                DreamPoeBot.Loki.Game.ETrade.CurrencyExchangeOrderStatus.Cancelled, 5));
+            Assert.False(CurrencyExchangeMarketApiAdapter.IsOrderCollectibleWantedSide(
+                DreamPoeBot.Loki.Game.ETrade.CurrencyExchangeOrderStatus.Complete, 0));
+
+            // Command outcome classification: never retry uncertain orders
+            Assert.Equal((true, false), CurrencyExchangeMarketApiAdapter.ClassifyCommandOutcome(
+                DreamPoeBot.Loki.Game.ETrade.CurrencyExchangeCommandStatus.ExpectedStateObserved, true));
+            Assert.Equal((false, false), CurrencyExchangeMarketApiAdapter.ClassifyCommandOutcome(
+                DreamPoeBot.Loki.Game.ETrade.CurrencyExchangeCommandStatus.NotDispatched, false));
+            Assert.Equal((false, true), CurrencyExchangeMarketApiAdapter.ClassifyCommandOutcome(
+                DreamPoeBot.Loki.Game.ETrade.CurrencyExchangeCommandStatus.NotConfirmed, true));
+            Assert.Equal((false, true), CurrencyExchangeMarketApiAdapter.ClassifyCommandOutcome(
+                DreamPoeBot.Loki.Game.ETrade.CurrencyExchangeCommandStatus.Dispatched, null));
+
+            // Uncertain order latching
+            Assert.False(CurrencyExchangeMarketApiAdapter.IsOrderMarkedUncertain("ORD-1"));
+            CurrencyExchangeMarketApiAdapter.MarkOrderUncertain("ORD-1");
+            Assert.True(CurrencyExchangeMarketApiAdapter.IsOrderMarkedUncertain("ORD-1"));
+
+            // Currency slug normalization (data.aurecueil.uk -> Dat.BaseItemTypeDat canonical names)
+            Assert.Equal("Vaal Orb", CurrencyExchangeMarketApiAdapter.NormalizeCurrencyName("vaal"));
+            Assert.Equal("Exalted Orb", CurrencyExchangeMarketApiAdapter.NormalizeCurrencyName("exalted"));
+            Assert.Equal("Divine Orb", CurrencyExchangeMarketApiAdapter.NormalizeCurrencyName("divine"));
+            Assert.Equal("Chaos Orb", CurrencyExchangeMarketApiAdapter.NormalizeCurrencyName("chaos"));
+            Assert.Equal("Greater Regal Orb", CurrencyExchangeMarketApiAdapter.NormalizeCurrencyName("greater-regal-orb"));
+            Assert.Equal("Orb of Alchemy", CurrencyExchangeMarketApiAdapter.NormalizeCurrencyName("alch"));
+            Assert.Equal("Artificer's Orb", CurrencyExchangeMarketApiAdapter.NormalizeCurrencyName("artificers"));
+            CurrencyExchangeMarketApiAdapter.ClearStateForTests();
+        }
     }
 }

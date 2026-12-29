@@ -76,6 +76,21 @@ namespace ForbiddenRitesSuite.Bot
             catch { return false; }
         }
         private bool _stashedThisVisit;
+        private bool _skipAngeForCraftHeartbeat;
+        private bool _needsAngeForCraftedWinners;
+        private static volatile bool _pendingPostPurchaseCraftPass;
+
+        private readonly Stopwatch _tradeHeartbeatFaustusCollectSw = new Stopwatch();
+        private readonly Stopwatch _tradeHeartbeatCraftSw = new Stopwatch();
+        private readonly Stopwatch _tradeHeartbeatAngeSweepSw = new Stopwatch();
+        private static readonly TimeSpan TradeHeartbeatFaustusInterval = TimeSpan.FromMinutes(2);
+        private static readonly TimeSpan TradeHeartbeatCraftInterval = TimeSpan.FromMinutes(5);
+        private static readonly TimeSpan TradeHeartbeatAngeInterval = TimeSpan.FromMinutes(10);
+
+        public static void NotifyInstantBuyoutCompleted()
+        {
+            _pendingPostPurchaseCraftPass = true;
+        }
         private bool _pulledUncutGemsThisVisit;
         private bool _replenishedEndgameSuppliesThisVisit;
         private bool _auditedSimulacrumThisVisit;
@@ -143,6 +158,43 @@ namespace ForbiddenRitesSuite.Bot
         private int _overflowTabSwitchFailures;
         public const int MaxPreferredTabSwitchFailures = 2;
         public static bool ShouldAttemptPreferredStashTabSwitch(int failures) => failures < MaxPreferredTabSwitchFailures;
+
+        /// <summary>
+        /// DPB2 0.4.6.24 introduced stricter TabControl.Row hover verification that can abort SwitchToTabMouse
+        /// on top-level Stash tabs. Fall back cleanly to SwitchToTabKeyboard whenever mouse switching fails.
+        /// </summary>
+        public static bool ShouldFallbackToKeyboardTabSwitch(SwitchToTabResult mouseResult) =>
+            mouseResult != SwitchToTabResult.None;
+
+        public static SwitchToTabResult SwitchStashTabSafe(TabControlWrapper tabCtrl, int displayIndex)
+        {
+            if (tabCtrl == null)
+                return SwitchToTabResult.UiNotOpen;
+
+            var mouseRes = tabCtrl.SwitchToTabMouse(displayIndex);
+            if (!ShouldFallbackToKeyboardTabSwitch(mouseRes))
+                return mouseRes;
+
+            var kbRes = tabCtrl.SwitchToTabKeyboard(displayIndex);
+            Log.InfoFormat("[TownVendorAndStashTask] SwitchToTabMouse({0}) returned {1}; keyboard fallback SwitchToTabKeyboard({0}) returned {2}.",
+                displayIndex, mouseRes, kbRes);
+            return kbRes;
+        }
+
+        public static SwitchToTabResult SwitchStashTabSafe(TabControlWrapper tabCtrl, string displayName)
+        {
+            if (tabCtrl == null)
+                return SwitchToTabResult.UiNotOpen;
+
+            var mouseRes = tabCtrl.SwitchToTabMouse(displayName);
+            if (!ShouldFallbackToKeyboardTabSwitch(mouseRes))
+                return mouseRes;
+
+            var kbRes = tabCtrl.SwitchToTabKeyboard(displayName);
+            Log.InfoFormat("[TownVendorAndStashTask] SwitchToTabMouse('{0}') returned {1}; keyboard fallback SwitchToTabKeyboard('{0}') returned {2}.",
+                displayName, mouseRes, kbRes);
+            return kbRes;
+        }
         private bool _cleanedDumpThisVisit;
         private int _cleanupPassesThisVisit;
         private bool _ranZeroRngCraftThisVisit;
@@ -503,6 +555,19 @@ namespace ForbiddenRitesSuite.Bot
 
             bool isTown = LokiPoe.CurrentWorldArea?.IsTown == true || LokiPoe.CurrentWorldArea?.IsHideoutArea == true;
             bool allTownChoresComplete = _identifiedAtHoodedOneThisVisit && _stashedThisVisit && _reforgedEndgameThisVisit && _vendoredThisVisit;
+            if (isTown && _pendingPostPurchaseCraftPass && !Poe2MarketAndMerchantEngine.IsInSellerHideoutForInstantBuyout())
+            {
+                _pendingPostPurchaseCraftPass = false;
+                _stashedThisVisit = false;
+                _ranZeroRngCraftThisVisit = false;
+                _switchedToDumpTabThisVisit = false;
+                _craftTabSwitchFailures = 0;
+                _overflowTabSwitchFailures = 0;
+                Poe2AutoCraftingEngine.ResetPreAngeBoostCooldown();
+                Poe2AutoCraftingEngine.NotifyCraftCandidatesDeposited();
+                Log.Info("[TownVendorAndStashTask] Post-purchase return detected: reset stash/craft/Ange flags for immediate auto-craft & listing pass.");
+            }
+
             if (isTown)
             {
                 if (ForbiddenRitesSettings.Instance.BotOperatingMode == BotOperatingMode.PartyFollowLeader)
@@ -536,29 +601,32 @@ namespace ForbiddenRitesSuite.Bot
 
                 bool allowVendorOrHoodedDialog = !_identifiedAtHoodedOneThisVisit || !_vendoredThisVisit;
                 bool allowMarketUis = ForbiddenRitesSettings.Instance.EnableMarketAndMerchantAutomation;
-                var townUiState = CaptureBlockingTownUiState();
-                var blockingTownUis = GetBlockingUiNamesForContext(
-                    townUiState,
-                    TownInteractionContext.GeneralChores,
-                    allowWorldUiYield: allowWorldUiYield,
-                    allowVendorOrHoodedNpcDialog: allowVendorOrHoodedDialog,
-                    allowMarketUis: allowMarketUis,
-                    allowStashInGeneral: !_stashedThisVisit,
-                    allowVendorInGeneral: !_vendoredThisVisit,
-                    allowReforgeInGeneral: !_reforgedEndgameThisVisit);
-
-                if (blockingTownUis.Count > 0)
+                if (!Poe2MarketAndMerchantEngine.IsInSellerHideoutForInstantBuyout())
                 {
-                    await CloseBlockingTownUisAsync(
+                    var townUiState = CaptureBlockingTownUiState();
+                    var blockingTownUis = GetBlockingUiNamesForContext(
+                        townUiState,
                         TownInteractionContext.GeneralChores,
-                        "TownVendorAndStashTask.BlockingTownUi",
                         allowWorldUiYield: allowWorldUiYield,
                         allowVendorOrHoodedNpcDialog: allowVendorOrHoodedDialog,
                         allowMarketUis: allowMarketUis,
                         allowStashInGeneral: !_stashedThisVisit,
                         allowVendorInGeneral: !_vendoredThisVisit,
                         allowReforgeInGeneral: !_reforgedEndgameThisVisit);
-                    return true;
+
+                    if (blockingTownUis.Count > 0)
+                    {
+                        await CloseBlockingTownUisAsync(
+                            TownInteractionContext.GeneralChores,
+                            "TownVendorAndStashTask.BlockingTownUi",
+                            allowWorldUiYield: allowWorldUiYield,
+                            allowVendorOrHoodedNpcDialog: allowVendorOrHoodedDialog,
+                            allowMarketUis: allowMarketUis,
+                            allowStashInGeneral: !_stashedThisVisit,
+                            allowVendorInGeneral: !_vendoredThisVisit,
+                            allowReforgeInGeneral: !_reforgedEndgameThisVisit);
+                        return true;
+                    }
                 }
 
                 if (!allTownChoresComplete && LokiPoe.InGameState.WorldUi.IsOpened && !LokiPoe.InGameState.InstanceManagerUi.IsOpened && allowWorldUiYield)
@@ -580,6 +648,7 @@ namespace ForbiddenRitesSuite.Bot
                 _identifiedAtHoodedOneThisVisit = false;
                 _hoodedIdAttemptsThisVisit = 0;
                 _stashedThisVisit = false;
+                _skipAngeForCraftHeartbeat = false;
                 _cleanedDumpThisVisit = false;
                 _pulledUncutGemsThisVisit = false;
                 _replenishedEndgameSuppliesThisVisit = false;
@@ -858,6 +927,7 @@ namespace ForbiddenRitesSuite.Bot
                 _identifiedAtHoodedOneThisVisit = false;
                 _hoodedIdAttemptsThisVisit = 0;
                 _stashedThisVisit = false;
+                _skipAngeForCraftHeartbeat = false;
                 _cleanedDumpThisVisit = false;
                 _pulledUncutGemsThisVisit = false;
                 _replenishedEndgameSuppliesThisVisit = false;
@@ -891,6 +961,7 @@ namespace ForbiddenRitesSuite.Bot
                 _identifiedAtHoodedOneThisVisit = false;
                 _hoodedIdAttemptsThisVisit = 0;
                 _stashedThisVisit = false;
+                _skipAngeForCraftHeartbeat = false;
                 _cleanedDumpThisVisit = false;
                 _replenishedEndgameSuppliesThisVisit = false;
                 _auditedSimulacrumThisVisit = false;
@@ -917,7 +988,7 @@ namespace ForbiddenRitesSuite.Bot
             // If we traveled to another player's Hideout via "Travel to Hideout" (Instant Buyout / securable),
             // verify and purchase the violet-highlighted item in NPCBuyWindowUi.HighlightedItems and call LeaveHideout()!
             if (ForbiddenRitesSettings.Instance.EnableMarketAndMerchantAutomation &&
-                LokiPoe.InGameState.IsLeaveHideoutButtonShowing)
+                Poe2MarketAndMerchantEngine.IsInSellerHideoutForInstantBuyout())
             {
                 if (await Poe2MarketAndMerchantEngine.HandleSellerHideoutInstantBuyoutAsync(ForbiddenRitesSettings.Instance))
                     return true;
@@ -928,7 +999,7 @@ namespace ForbiddenRitesSuite.Bot
             // If the standalone ForbiddenRitesMarketApp queued an Instant Buyout order,
             // dispatch its hideout_token while safely in Town/Hideout between maps!
             if (ForbiddenRitesSettings.Instance.EnableMarketAndMerchantAutomation &&
-                !LokiPoe.InGameState.IsLeaveHideoutButtonShowing)
+                !Poe2MarketAndMerchantEngine.IsInSellerHideoutForInstantBuyout())
             {
                 if (await MarketBridgeService.ProcessNextPendingBuyOrderAsync(ForbiddenRitesSettings.Instance))
                     return true;
@@ -1044,12 +1115,25 @@ namespace ForbiddenRitesSuite.Bot
             // 0c. ANGE MERCHANT UI ("Instant Buyout" Selling, Pre-Ange Value Boost & Periodic Earnings/Repricing):
             // Runs AFTER Doryani free ID so freshly identified cross-build & Witch items are evaluated and boosted before stashing/vendoring!
             Poe2MarketAndMerchantEngine.ListMidTierInChaosOverride = ForbiddenRitesSettings.Instance.ListMidTierInChaos;
-            if (ForbiddenRitesSettings.Instance.EnableMarketAndMerchantAutomation && !_stashedThisVisit)
+            if (_stashedThisVisit && _skipAngeForCraftHeartbeat)
+                _skipAngeForCraftHeartbeat = false;
+            if (ForbiddenRitesSettings.Instance.EnableMarketAndMerchantAutomation &&
+                ((!_stashedThisVisit && !_skipAngeForCraftHeartbeat) || _needsAngeForCraftedWinners))
             {
                 if (await Poe2AutoCraftingEngine.TryBoostSellableBackpackItemsBeforeAngeAsync(ForbiddenRitesSettings.Instance))
                     return true;
                 if (await Poe2MarketAndMerchantEngine.ProcessAngeMerchantUiAsync(ForbiddenRitesSettings.Instance))
                     return true;
+                if (Poe2MarketAndMerchantEngine.HasPendingWithdrawnDeadStockCleanup)
+                {
+                    Log.Info("[TownVendorAndStashTask] Dead stock withdrawn from Ange Merchant Tab — forcing vendor/stash cleanup before mapping.");
+                    Poe2MarketAndMerchantEngine.ClearPendingWithdrawnDeadStockCleanup();
+                    _vendoredThisVisit = false;
+                    _stashedThisVisit = false;
+                    _skipAngeForCraftHeartbeat = true;
+                }
+                if (_needsAngeForCraftedWinners)
+                    _needsAngeForCraftedWinners = false;
             }
 
             // 0d. FAUSTUS CURRENCY EXCHANGE ARBITRAGE (Maker-side limit orders):
@@ -1057,6 +1141,56 @@ namespace ForbiddenRitesSuite.Bot
             if (ForbiddenRitesSettings.Instance.EnableMarketAndMerchantAutomation &&
                 !LokiPoe.InGameState.IsLeaveHideoutButtonShowing)
             {
+                // Trade Mode Autonomous Heartbeat (HideoutTradeOnly):
+                // - Auto-Collect Faustus every 2m
+                // - Auto-Restock depleted working orbs (15m cooldown, 5 Div / 30,000 Gold caps)
+                // - Auto-Craft batch every 5m
+                // - Auto-Ange multi-tab sweep every 10m
+                if (ForbiddenRitesSettings.Instance.BotOperatingMode == BotOperatingMode.HideoutTradeOnly &&
+                    !Poe2MarketAndMerchantEngine.IsInSellerHideoutForInstantBuyout())
+                {
+                    if (!_tradeHeartbeatFaustusCollectSw.IsRunning) _tradeHeartbeatFaustusCollectSw.Start();
+                    if (!_tradeHeartbeatCraftSw.IsRunning) _tradeHeartbeatCraftSw.Start();
+                    if (!_tradeHeartbeatAngeSweepSw.IsRunning) _tradeHeartbeatAngeSweepSw.Start();
+
+                    if (Poe2MarketAndMerchantEngine.TryQueueNextDepletedWorkingOrbRestock(ForbiddenRitesSettings.Instance, out _))
+                        return true;
+
+                    if (_tradeHeartbeatFaustusCollectSw.Elapsed >= TradeHeartbeatFaustusInterval)
+                    {
+                        _tradeHeartbeatFaustusCollectSw.Restart();
+                        int collected = await CurrencyExchangeMarketApiAdapter.TryCollectReadyOrdersHeadlessAsync(ForbiddenRitesSettings.Instance);
+                        if (collected > 0)
+                        {
+                            Log.InfoFormat("[TownVendorAndStashTask] HideoutTradeOnly heartbeat collected {0} ready Faustus order(s).", collected);
+                            return true;
+                        }
+                    }
+
+                    if (ForbiddenRitesSettings.Instance.EnableAutoCrafting &&
+                        _tradeHeartbeatCraftSw.Elapsed >= TradeHeartbeatCraftInterval)
+                    {
+                        _tradeHeartbeatCraftSw.Restart();
+                        _skipAngeForCraftHeartbeat = true;
+                        _stashedThisVisit = false;
+                        _ranZeroRngCraftThisVisit = false;
+                        Poe2AutoCraftingEngine.NotifyCraftCandidatesDeposited();
+                        Poe2AutoCraftingEngine.ResetHideoutCraftHeartbeat();
+                        Log.Info("[TownVendorAndStashTask] HideoutTradeOnly heartbeat: scheduling 5m autonomous crafting batch (without extra Ange sweep unless winners found).");
+                        return true;
+                    }
+
+                    if (_tradeHeartbeatAngeSweepSw.Elapsed >= TradeHeartbeatAngeInterval)
+                    {
+                        _tradeHeartbeatAngeSweepSw.Restart();
+                        _skipAngeForCraftHeartbeat = false;
+                        Poe2MarketAndMerchantEngine.RequestAngeHeartbeatSweep();
+                        _needsAngeForCraftedWinners = true;
+                        Log.Info("[TownVendorAndStashTask] HideoutTradeOnly heartbeat: scheduling 10m multi-tab Ange earnings & decay sweep.");
+                        return true;
+                    }
+                }
+
                 if (await Poe2MarketAndMerchantEngine.HandleFaustusArbitrageAsync(ForbiddenRitesSettings.Instance))
                     return true;
             }
@@ -1215,6 +1349,8 @@ namespace ForbiddenRitesSuite.Bot
                 }
 
                 bool isBuySellOpen = LokiPoe.InGameState.NPCBuyWindowUi.IsOpened;
+            if (Poe2MarketAndMerchantEngine.IsInSellerHideoutForInstantBuyout())
+                return false;
                 bool isDisenchantOpen = LokiPoe.InGameState.DisenchantUi.IsOpened;
 
                 // In Endgame hub, skip opening Doryani's shop if backpack has 0 sellable unwanted items and emergency Waystones aren't needed
@@ -1311,6 +1447,7 @@ namespace ForbiddenRitesSuite.Bot
                             {
                                 _postReforgeStashCleanupDoneThisVisit = true;
                                 _stashedThisVisit = false;
+                _skipAngeForCraftHeartbeat = false;
                 _cleanedDumpThisVisit = false;
                                 _switchedToDumpTabThisVisit = false;
             _craftTabSwitchFailures = 0;
@@ -1341,7 +1478,7 @@ namespace ForbiddenRitesSuite.Bot
 
                                 if (tabCtrl != null && tabCtrl.CurrentTabIndex != tabIdx)
                                 {
-                                    tabCtrl.SwitchToTabMouse(tabIdx);
+                                    SwitchStashTabSafe(tabCtrl, tabIdx);
                                     await Coroutine.Sleep(220);
                                 }
 
@@ -1775,13 +1912,13 @@ namespace ForbiddenRitesSuite.Bot
                         {
                             Log.InfoFormat("[TownVendorAndStashTask] Ange overflow: switching to public tab '{0}' (Index={1}) for '{2}' (~{3:F1} Ex).",
                                 overflowTab.DisplayName, overflowTab.DisplayIndex, targetOverflow.FullName ?? targetOverflow.Name, overflowQuote.ListedPriceEx);
-                            var swRes = LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(overflowTab.DisplayIndex);
+                            var swRes = SwitchStashTabSafe(LokiPoe.InGameState.StashUi.TabControl, overflowTab.DisplayIndex);
                             await Coroutine.Sleep(250);
                             if (swRes != SwitchToTabResult.None || LokiPoe.InGameState.StashUi.StashTabInfo?.DisplayIndex != overflowTab.DisplayIndex)
                             {
                                 _overflowTabSwitchFailures++;
                                 Log.WarnFormat("[TownVendorAndStashTask] Failed to switch to overflow tab '{0}' (Index={1}, res={2}, attempt={3}/{4}){5}.",
-                                    overflowTab.DisplayName, overflowTab.DisplayIndex, swRes?.ToString() ?? "null",
+                                    overflowTab.DisplayName, overflowTab.DisplayIndex, swRes.ToString(),
                                     _overflowTabSwitchFailures, MaxPreferredTabSwitchFailures,
                                     ShouldAttemptPreferredStashTabSwitch(_overflowTabSwitchFailures) ? "" : " — falling back to Dump/default tab for this visit");
                             }
@@ -1800,13 +1937,13 @@ namespace ForbiddenRitesSuite.Bot
                     {
                         Log.InfoFormat("[TownVendorAndStashTask] Switching to Craft tab '{0}' (Index={1}) to deposit {2} crafting candidate(s).",
                             preferredCraftTab.DisplayName, preferredCraftTab.DisplayIndex, craftItems.Count);
-                        var swRes = LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(preferredCraftTab.DisplayIndex);
+                        var swRes = SwitchStashTabSafe(LokiPoe.InGameState.StashUi.TabControl, preferredCraftTab.DisplayIndex);
                         await Coroutine.Sleep(250);
                         if (swRes != SwitchToTabResult.None || LokiPoe.InGameState.StashUi.StashTabInfo?.DisplayIndex != preferredCraftTab.DisplayIndex)
                         {
                             _craftTabSwitchFailures++;
                             Log.WarnFormat("[TownVendorAndStashTask] Failed to switch to Craft tab '{0}' (Index={1}, res={2}, attempt={3}/{4}){5}.",
-                                preferredCraftTab.DisplayName, preferredCraftTab.DisplayIndex, swRes?.ToString() ?? "null",
+                                preferredCraftTab.DisplayName, preferredCraftTab.DisplayIndex, swRes.ToString(),
                                 _craftTabSwitchFailures, MaxPreferredTabSwitchFailures,
                                 ShouldAttemptPreferredStashTabSwitch(_craftTabSwitchFailures) ? "" : " — falling back to Dump/default tab for this visit");
                         }
@@ -1814,6 +1951,7 @@ namespace ForbiddenRitesSuite.Bot
                     }
                     batchSourceItems = craftItems;
                     stashingCraftBatch = true;
+                    Poe2AutoCraftingEngine.NotifyCraftCandidatesDeposited();
                 }
                 else
                 {
@@ -1836,7 +1974,7 @@ namespace ForbiddenRitesSuite.Bot
                         {
                             Log.InfoFormat("[TownVendorAndStashTask] Switching to Quad dump tab '{0}' (Index={1}) before stashing.",
                                 quadDumpTab.DisplayName, quadDumpTab.DisplayIndex);
-                            LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(quadDumpTab.DisplayIndex);
+                            SwitchStashTabSafe(LokiPoe.InGameState.StashUi.TabControl, quadDumpTab.DisplayIndex);
                             await Coroutine.Sleep(250);
                             return true;
                         }
@@ -1880,7 +2018,7 @@ namespace ForbiddenRitesSuite.Bot
                             {
                                 if (!string.Equals(LokiPoe.InGameState.StashUi.StashTabInfo?.DisplayName?.Trim(), reviewTab.DisplayName?.Trim(), StringComparison.OrdinalIgnoreCase))
                                 {
-                                    LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(reviewTab.DisplayIndex);
+                                    SwitchStashTabSafe(LokiPoe.InGameState.StashUi.TabControl, reviewTab.DisplayIndex);
                                     await Coroutine.Sleep(300);
                                 }
                                 var reviewCtrl = LokiPoe.InGameState.StashUi.InventoryControl;
@@ -1979,7 +2117,7 @@ namespace ForbiddenRitesSuite.Bot
                                 _triedFallbackStashTabIndices.Add(nextTab.DisplayIndex);
                                 Log.WarnFormat("[TownVendorAndStashTask] Stash tab '{0}' full/affinity-blocked for '{1}'. Switching to fallback tab '{2}'.",
                                     curTabInfo?.DisplayName ?? "Unknown", itemLabel, nextTab.DisplayName);
-                                LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(nextTab.DisplayIndex);
+                                SwitchStashTabSafe(LokiPoe.InGameState.StashUi.TabControl, nextTab.DisplayIndex);
                                 await Coroutine.Sleep(220);
                             }
                             else
@@ -2036,7 +2174,7 @@ namespace ForbiddenRitesSuite.Bot
                                 .FirstOrDefault(t => t != null && t.TabType == InventoryTabType.Currency);
                             if (currTabForAudit != null && LokiPoe.InGameState.StashUi.StashTabInfo?.DisplayIndex != currTabForAudit.DisplayIndex)
                             {
-                                LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(currTabForAudit.DisplayIndex);
+                                SwitchStashTabSafe(LokiPoe.InGameState.StashUi.TabControl, currTabForAudit.DisplayIndex);
                                 await Coroutine.Sleep(280);
                             }
                         }
@@ -2047,6 +2185,12 @@ namespace ForbiddenRitesSuite.Bot
                     if (ForbiddenRitesSettings.Instance.EnableAutoCrafting)
                     {
                         await Poe2AutoCraftingEngine.TryExecuteBatchedStashCraftingPassAsync(ForbiddenRitesSettings.Instance);
+                        if (Poe2AutoCraftingEngine.LastBatchLeftWinnersInBackpack)
+                        {
+                            _needsAngeForCraftedWinners = true;
+                            Poe2AutoCraftingEngine.ResetPreAngeBoostCooldown();
+                            Log.Info("[TownVendorAndStashTask] Crafted winner(s) retained in backpack; scheduling immediate Ange MerchantUI listing pass.");
+                        }
                     }
 
                     // Run Dump Cleanup only when Gold < 150k, every 120+ minutes, OR when DUMP/Quad tab is >= 73% full (never force a multi-tab scan on every restart).
@@ -2182,6 +2326,7 @@ namespace ForbiddenRitesSuite.Bot
                             {
                                 _postReforgeStashCleanupDoneThisVisit = true;
                                 _stashedThisVisit = false;
+                _skipAngeForCraftHeartbeat = false;
                 _cleanedDumpThisVisit = false;
                                 _switchedToDumpTabThisVisit = false;
             _craftTabSwitchFailures = 0;
@@ -2223,6 +2368,7 @@ namespace ForbiddenRitesSuite.Bot
                             {
                                 _postReforgeStashCleanupDoneThisVisit = true;
                                 _stashedThisVisit = false;
+                _skipAngeForCraftHeartbeat = false;
                 _cleanedDumpThisVisit = false;
                                 _switchedToDumpTabThisVisit = false;
             _craftTabSwitchFailures = 0;
@@ -2252,6 +2398,7 @@ namespace ForbiddenRitesSuite.Bot
                             {
                                 _postReforgeStashCleanupDoneThisVisit = true;
                                 _stashedThisVisit = false;
+                _skipAngeForCraftHeartbeat = false;
                 _cleanedDumpThisVisit = false;
                                 _switchedToDumpTabThisVisit = false;
             _craftTabSwitchFailures = 0;
@@ -2296,7 +2443,9 @@ namespace ForbiddenRitesSuite.Bot
 
             // 4. POST-STASH EMERGENCY WAYSTONE SUSTAIN GUARD:
             // Only revisit Doryani for backup Waystones if Stash + Reforge still left 0 runnable Waystones in backpack!
-            if (inEndgameHubActive && _stashedThisVisit && _reforgedEndgameThisVisit && !_boughtDoryaniWaystonesThisVisit)
+            if (inEndgameHubActive &&
+                ForbiddenRitesSettings.Instance.BotOperatingMode != BotOperatingMode.HideoutTradeOnly &&
+                _stashedThisVisit && _reforgedEndgameThisVisit && !_boughtDoryaniWaystonesThisVisit)
             {
                 var finalBpItems = LokiPoe.InGameState.InventoryUi.InventoryControl_Main?.Inventory?.Items
                     ?? LokiPoe.InstanceInfo.GetPlayerInventoryBySlot(InventorySlot.Main)?.Items;

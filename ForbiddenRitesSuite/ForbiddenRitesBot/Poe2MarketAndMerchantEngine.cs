@@ -165,7 +165,7 @@ namespace ForbiddenRitesSuite.Bot
         private static readonly HashSet<int> TaggedSurplusTabletLocalIds = new HashSet<int>();
         private static readonly HashSet<string> _evictedDeadStockKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly HashSet<string> _evictedOnceForMoveKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        public static int LastKnownActiveExchangeOrderCount { get; private set; }
+        public static int LastKnownActiveExchangeOrderCount { get; internal set; }
         public static bool ListMidTierInChaosOverride { get; set; }
         private static readonly HttpClient Tier3ProxyHttpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(8.0) };
         private const string LocalTradeProxyBaseUrl = "http://127.0.0.1:17890";
@@ -1037,8 +1037,18 @@ namespace ForbiddenRitesSuite.Bot
                     ? new List<TrimmedTrade2AffixFilter>()
                     : ExtractTopValueDrivingAffixes(item, 3);
 
-                if (item.Rarity != Rarity.Unique && trimmed.Count == 0)
-                    return false;
+            if (item.Rarity != Rarity.Unique && trimmed.Count == 0)
+                return false;
+
+            // Never send uncrafted Normal/Magic gear or Jewel bases to Tier-3 Trade2 price-check
+            // (prevents wasting rate-limit budget or falsely matching Rare comps on crafting bases).
+            if ((item.Rarity == Rarity.Normal || item.Rarity == Rarity.Magic) &&
+                !string.Equals(item.Class, "Inscribed Ultimatum", StringComparison.OrdinalIgnoreCase) &&
+                !TabletManager.IsTablet(item) &&
+                !WaystoneManager.IsWaystone(item))
+            {
+                return false;
+            }
 
                 var payload = new JObject
                 {
@@ -1275,12 +1285,31 @@ namespace ForbiddenRitesSuite.Bot
         }
 
         /// <summary>
+        /// Computes effective minutes unsold for Decay-Ladder evaluation.
+        /// Brand-new pending listings (e.g. crafted ProfitStops or newly purchased flips still in backpack)
+        /// MUST always evaluate at 0.0 minutes unsold so they never inherit stale timestamps from prior items.
+        /// </summary>
+        public static double ComputeEffectiveMinutesUnsoldForListing(
+            bool isNewPendingListing,
+            bool enableDecayLadder,
+            DateTime? firstListedUtc,
+            DateTime nowUtc)
+        {
+            if (isNewPendingListing || !enableDecayLadder || !firstListedUtc.HasValue)
+                return 0.0;
+            return Math.Max(0.0, (nowUtc - firstListedUtc.Value).TotalMinutes);
+        }
+
+        /// <summary>
         /// Computes the Hybrid Instant-Buyout Price Quote for an item to be sold in Ange's MerchantUI:
         /// - Tier 3 Proxy (/api/trade2 2nd/3rd floor) when available, with local weighted-sum / catalog fallback.
         /// - Decay-Ladder repricing (10 Div -> 6 Div -> 3 Div -> 1 Div -> Exalt tiers).
         /// - Outlier Jackpot Hold (>= 1.5 Div floored at >= 1 Divine).
         /// </summary>
         public static MerchantPriceQuote ComputeMerchantPrice(Item item, ForbiddenRitesSettings settings)
+            => ComputeMerchantPrice(item, settings, forceFreshListing: false);
+
+        public static MerchantPriceQuote ComputeMerchantPrice(Item item, ForbiddenRitesSettings settings, bool forceFreshListing)
         {
             var quote = new MerchantPriceQuote();
             if (item == null || !item.IsValid)
@@ -1417,17 +1446,28 @@ namespace ForbiddenRitesSuite.Bot
                 }
 
                 EnsureListedMerchantItemsLoaded();
-                double minutesUnsold = 0.0;
-                if (settings.EnableShopRepricingLadder && !string.IsNullOrWhiteSpace(fp))
+                string canonicalKey = GetCanonicalMerchantItemKey(item);
+                bool isNewPendingListing = forceFreshListing ||
+                    (isFlipItem && string.Equals(flipEntry?.Status, "PendingRelist", StringComparison.OrdinalIgnoreCase));
+                DateTime? firstListedUtcOpt = null;
+                if (!isNewPendingListing && !string.IsNullOrWhiteSpace(canonicalKey) &&
+                    ListedItemTimestampsUtc.TryGetValue(canonicalKey, out DateTime firstListedUtc))
                 {
-                    if (ListedItemTimestampsUtc.TryGetValue(fp, out DateTime firstListedUtc))
-                        minutesUnsold = (DateTime.UtcNow - firstListedUtc).TotalMinutes;
-                    else
-                    {
-                        ListedItemTimestampsUtc[fp] = DateTime.UtcNow;
-                        SaveListedMerchantItemsSnapshot();
-                    }
+                    firstListedUtcOpt = firstListedUtc;
                 }
+                else if (!isNewPendingListing && settings.EnableShopRepricingLadder && !string.IsNullOrWhiteSpace(canonicalKey))
+                {
+                    var nowUtc = DateTime.UtcNow;
+                    ListedItemTimestampsUtc[canonicalKey] = nowUtc;
+                    firstListedUtcOpt = nowUtc;
+                    SaveListedMerchantItemsSnapshot();
+                }
+
+                double minutesUnsold = ComputeEffectiveMinutesUnsoldForListing(
+                    isNewPendingListing,
+                    settings.EnableShopRepricingLadder,
+                    firstListedUtcOpt,
+                    DateTime.UtcNow);
 
                 var ladder = ApplyDecayLadderAndJackpotHold(
                     targetEx,
@@ -1672,6 +1712,15 @@ namespace ForbiddenRitesSuite.Bot
                 return ComputeMerchantPrice(item, settings).ShouldListInMerchant;
             }
 
+            // Protect uncrafted Normal/Magic crafting bases (including Jewels, Wands, Staves) from being dumped
+            // onto Ange before crafting into Rares.
+            if ((item.Rarity == Rarity.Normal || item.Rarity == Rarity.Magic) &&
+                !WaystoneManager.IsWaystone(item) &&
+                !string.Equals(item.Class, "Inscribed Ultimatum", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
             var disp = Poe2LootTriageEngine.ClassifyBackpackItem(item, settings);
             if (disp != ItemTriageDisposition.KeepValuableGearOrUnique && EstimateNonGearExaltValue(item, out _) <= 0.0)
                 return false;
@@ -1693,6 +1742,255 @@ namespace ForbiddenRitesSuite.Bot
         private static readonly Dictionary<string, int> _merchantMoveAttempts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         private static readonly HashSet<string> _failedMerchantMoveKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+        public const int MaxAngeTabsToScan = 7;
+        public const double SafePilotMaxAutoSpendDivines = 5.0;
+        public const long SafePilotMinGoldFloor = 30_000;
+        public static readonly TimeSpan WorkingOrbRestockCooldown = TimeSpan.FromMinutes(15);
+
+        private static readonly HashSet<string> EligibleWorkingRestockOrbs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "Exalted Orb",
+            "Orb of Alchemy",
+            "Regal Orb",
+            "Orb of Augmentation",
+            "Orb of Transmutation"
+        };
+
+        private static readonly object RestockLock = new object();
+        private static readonly Dictionary<string, DateTime> RestockCooldownUntilUtc = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        private static readonly HashSet<string> DepletedWorkingOrbsPendingRestock = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static double _autoRestockSpentDivines;
+
+        private static readonly HashSet<int> _fullAngeTabsThisVisit = new HashSet<int>();
+        private static readonly HashSet<int> _repriceCheckedAngeTabsThisVisit = new HashSet<int>();
+        private static readonly HashSet<int> _failedAngeTabsThisVisit = new HashSet<int>();
+        private static readonly Dictionary<int, int> _failedAngeTabSwitchesThisVisit = new Dictionary<int, int>();
+        private static readonly Dictionary<int, int> _openPricingUiAttemptsThisVisit = new Dictionary<int, int>();
+        private static readonly HashSet<int> _deferredPricingLocalIdsThisVisit = new HashSet<int>();
+        private static readonly HashSet<string> _seenMerchantKeysThisVisit = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static int _activeAngePlacementTabOverride = -1;
+        public const int MaxAngeTabSwitchAttempts = 2;
+        public const int MaxOpenPricingUiAttempts = 2;
+
+        public static void ResetAngeVisitTabState()
+        {
+            _fullAngeTabsThisVisit.Clear();
+            _repriceCheckedAngeTabsThisVisit.Clear();
+            _failedAngeTabsThisVisit.Clear();
+            _failedAngeTabSwitchesThisVisit.Clear();
+            _openPricingUiAttemptsThisVisit.Clear();
+            _deferredPricingLocalIdsThisVisit.Clear();
+            _seenMerchantKeysThisVisit.Clear();
+            _activeAngePlacementTabOverride = -1;
+        }
+
+        /// <summary>
+        /// Pure guard: only reconcile removed/sold ActiveMerchantListingMeta entries when every
+        /// expected Ange tab in the scan order was actually visited with zero tab-switch failures.
+        /// Prevents falsely wiping listings on tabs that failed to switch.
+        /// </summary>
+        public static bool CanReconcileMerchantListings(int expectedTabCount, int visitedTabCount, int failedTabCount)
+            => expectedTabCount > 0 && failedTabCount == 0 && visitedTabCount >= expectedTabCount;
+
+        /// <summary>
+        /// Pure helper selecting the next Ange tab from scanOrder that is neither already handled nor failed.
+        /// </summary>
+        public static bool TryPickNextAngeTab(
+            IReadOnlyList<int> scanOrder,
+            ISet<int> handledTabs,
+            ISet<int> failedTabs,
+            out int nextTab)
+        {
+            nextTab = -1;
+            if (scanOrder == null || scanOrder.Count == 0)
+                return false;
+
+            for (int i = 0; i < scanOrder.Count; i++)
+            {
+                int idx = scanOrder[i];
+                if (handledTabs != null && handledTabs.Contains(idx))
+                    continue;
+                if (failedTabs != null && failedTabs.Contains(idx))
+                    continue;
+                nextTab = idx;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Pure helper deciding whether OpenDisplayNote attempts are exhausted for the current visit.
+        /// </summary>
+        public static bool ShouldMarkPricingAttemptExhausted(int attempts, int maxAttempts = MaxOpenPricingUiAttempts)
+            => attempts >= Math.Max(1, maxAttempts);
+
+        public static void RequestAngeHeartbeatSweep()
+        {
+            _earningsCheckedThisVisit = false;
+            _earningsZeroDeltaAttemptsThisVisit = 0;
+            ResetAngeVisitTabState();
+        }
+
+        /// <summary>
+        /// Returns an ordered, deduplicated list of Ange Merchant tab indices to try (preferred first, then Tab 1..maxTabs).
+        /// </summary>
+        public static List<int> GetAngeTabScanOrder(int tabCount, int preferredTabIndex, int maxTabs = MaxAngeTabsToScan)
+        {
+            var result = new List<int>();
+            int limit = Math.Min(Math.Max(0, tabCount), Math.Max(1, maxTabs));
+            if (limit == 0)
+                return result;
+
+            if (preferredTabIndex >= 0 && preferredTabIndex < limit)
+                result.Add(preferredTabIndex);
+
+            for (int i = 0; i < limit; i++)
+            {
+                if (!result.Contains(i))
+                    result.Add(i);
+            }
+
+            return result;
+        }
+
+        public static bool IsWorkingOrbEligibleForRestock(string orbName)
+            => !string.IsNullOrWhiteSpace(orbName) && EligibleWorkingRestockOrbs.Contains(orbName);
+
+        public static bool CanSpendWithinSafePilotCap(double spentDivinesSoFar, double orderCostDivines, long playerGold, long minGoldFloor)
+        {
+            long effectiveGoldFloor = Math.Max(SafePilotMinGoldFloor, minGoldFloor);
+            if (playerGold < effectiveGoldFloor)
+                return false;
+            if (orderCostDivines <= 0.0)
+                return false;
+            return (spentDivinesSoFar + orderCostDivines) <= SafePilotMaxAutoSpendDivines + 1e-6;
+        }
+
+        public static void NotifyWorkingOrbDepleted(string orbName)
+        {
+            if (!IsWorkingOrbEligibleForRestock(orbName))
+                return;
+            lock (RestockLock)
+            {
+                DepletedWorkingOrbsPendingRestock.Add(orbName);
+            }
+        }
+
+        public static void ResetRestockStateForTests()
+        {
+            lock (RestockLock)
+            {
+                RestockCooldownUntilUtc.Clear();
+                DepletedWorkingOrbsPendingRestock.Clear();
+                _autoRestockSpentDivines = 0.0;
+            }
+        }
+
+        public static bool TryBuildWorkingOrbRestockOrder(
+            string orbName,
+            ForbiddenRitesSettings settings,
+            double exaltsPerDivine,
+            long playerGold,
+            DateTime nowUtc,
+            out CurrencyArbitrageOrder order,
+            out double costDivines,
+            out string skipReason)
+        {
+            order = null;
+            costDivines = 0.0;
+            skipReason = string.Empty;
+
+            if (!IsWorkingOrbEligibleForRestock(orbName))
+            {
+                skipReason = $"'{orbName}' is not an eligible Normal/Greater working orb.";
+                return false;
+            }
+
+            lock (RestockLock)
+            {
+                if (RestockCooldownUntilUtc.TryGetValue(orbName, out DateTime untilUtc) && nowUtc < untilUtc)
+                {
+                    skipReason = $"'{orbName}' restock on cooldown until {untilUtc:HH:mm:ss} UTC.";
+                    return false;
+                }
+
+                double divRate = exaltsPerDivine > 0 ? exaltsPerDivine : 375.0;
+                int wantQty = 20;
+                string haveCurr = string.Equals(orbName, "Exalted Orb", StringComparison.OrdinalIgnoreCase)
+                    ? "Chaos Orb"
+                    : "Exalted Orb";
+                double orbEx = Math.Max(0.05, Poe2AutoCraftingEngine.GetCurrencyExaltRate(orbName, 1.0));
+                double haveEx = Math.Max(1.0, Poe2AutoCraftingEngine.GetCurrencyExaltRate(haveCurr, string.Equals(haveCurr, "Chaos Orb", StringComparison.OrdinalIgnoreCase) ? 16.5 : 1.0));
+                int haveQty = Math.Max(1, (int)Math.Ceiling((wantQty * orbEx) / haveEx));
+                double estCostEx = haveQty * haveEx;
+                costDivines = estCostEx / divRate;
+
+                long goldFloor = Math.Max(SafePilotMinGoldFloor, settings?.MinGoldReserveFloor ?? SafePilotMinGoldFloor);
+                if (!CanSpendWithinSafePilotCap(_autoRestockSpentDivines, costDivines, playerGold, goldFloor))
+                {
+                    skipReason = $"Safe Pilot Cap guard blocked restock for '{orbName}' (spent={_autoRestockSpentDivines:F2}/{SafePilotMaxAutoSpendDivines:F2} Div, cost={costDivines:F3} Div, gold={playerGold}/{goldFloor}).";
+                    return false;
+                }
+
+                order = new CurrencyArbitrageOrder
+                {
+                    OrderId = $"RESTOCK-{Guid.NewGuid():N}",
+                    WantCurrency = orbName,
+                    WantQuantity = wantQty,
+                    HaveCurrency = haveCurr,
+                    HaveQuantity = haveQty,
+                    Status = "Pending"
+                };
+                return true;
+            }
+        }
+
+        public static bool TryQueueNextDepletedWorkingOrbRestock(ForbiddenRitesSettings settings, out string statusLog)
+        {
+            statusLog = string.Empty;
+            if (settings == null || !LokiPoe.IsInGame || LokiPoe.Me == null)
+                return false;
+
+            string orbToRestock = null;
+            lock (RestockLock)
+            {
+                orbToRestock = DepletedWorkingOrbsPendingRestock.FirstOrDefault();
+                if (orbToRestock != null)
+                    DepletedWorkingOrbsPendingRestock.Remove(orbToRestock);
+            }
+            if (orbToRestock == null)
+                return false;
+
+            long playerGold = 0;
+            try { playerGold = (long)LokiPoe.InstanceInfo.PlayerGolds; } catch { }
+            double exPerDiv = Poe2AutoCraftingEngine.GetCurrencyExaltRate("Divine Orb", 375.0);
+            var nowUtc = DateTime.UtcNow;
+
+            if (!TryBuildWorkingOrbRestockOrder(orbToRestock, settings, exPerDiv, playerGold, nowUtc, out var order, out double costDiv, out string skipReason))
+            {
+                if (!string.IsNullOrWhiteSpace(skipReason))
+                    Log.InfoFormat("[Poe2MarketAndMerchantEngine] Skipping working-orb restock: {0}", skipReason);
+                statusLog = skipReason;
+                return false;
+            }
+
+            if (MarketBridgeService.TryQueueArbitrageOrder(order, out string qReason))
+            {
+                lock (RestockLock)
+                {
+                    RestockCooldownUntilUtc[orbToRestock] = nowUtc.Add(WorkingOrbRestockCooldown);
+                    _autoRestockSpentDivines += costDiv;
+                }
+                statusLog = $"Queued working-orb restock {order.WantQuantity}x {order.WantCurrency} for {order.HaveQuantity}x {order.HaveCurrency} (~{costDiv:F3} Div; total={_autoRestockSpentDivines:F2}/{SafePilotMaxAutoSpendDivines:F2} Div).";
+                Log.InfoFormat("[Poe2MarketAndMerchantEngine] {0}", statusLog);
+                return true;
+            }
+
+            statusLog = $"Failed to queue restock for '{orbToRestock}': {qReason}";
+            Log.WarnFormat("[Poe2MarketAndMerchantEngine] {0}", statusLog);
+            return false;
+        }
+
         private static string GetStableMerchantMoveKey(Item item)
         {
             if (item == null) return string.Empty;
@@ -1705,7 +2003,17 @@ namespace ForbiddenRitesSuite.Bot
             if (item == null || !item.IsValid) return string.Empty;
             string fp = GetTier3ItemFingerprint(item);
             if (!string.IsNullOrWhiteSpace(fp))
+            {
+                // Disambiguate rare items sharing identical (Class, Name, ItemLevel, RequiredLevel, "")
+                // so a freshly crafted jewel like 'Cataclysm Dew' never inherits another jewel's decay history.
+                if (item.Rarity == Rarity.Rare &&
+                    !string.IsNullOrWhiteSpace(item.FullName) &&
+                    !string.Equals(item.FullName, item.Name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return $"{fp}|N:{item.FullName}";
+                }
                 return fp;
+            }
             return $"{item.FullName}_{item.Name}_{item.RequiredLevel}";
         }
 
@@ -1727,14 +2035,13 @@ namespace ForbiddenRitesSuite.Bot
                 _tier3ChecksThisVisit = 0;
                 _tier3PriorityChecksThisVisit = 0;
                 _merchantMoveAttempts.Clear();
-                _failedMerchantMoveKeys.Clear();
                 _evictedOnceForMoveKeys.Clear();
-                _evictedDeadStockKeys.Clear();
                 _overflowPublicTabKeys.Clear();
+                ResetAngeVisitTabState();
             }
 
             // Do not open our own MerchantUI when visiting another player's Hideout to buy an item!
-            if (LokiPoe.InGameState.IsLeaveHideoutButtonShowing)
+            if (IsInSellerHideoutForInstantBuyout())
                 return false;
 
             var mainItems = LokiPoe.InGameState.InventoryUi.InventoryControl_Main?.Inventory?.Items
@@ -1975,13 +2282,18 @@ namespace ForbiddenRitesSuite.Bot
                 }
 
                 var lowerTabs = LokiPoe.InGameState.MerchantUI.LowerTabControl;
-                if (lowerTabs?.TabNames != null && settings.MerchantTabIndex >= 0 &&
-                    settings.MerchantTabIndex < lowerTabs.TabNames.Count &&
-                    lowerTabs.CurrentTabIndex != settings.MerchantTabIndex)
+                int tabCount = lowerTabs?.TabNames?.Count ?? 0;
+                int targetPlacementTab = _activeAngePlacementTabOverride >= 0 && _activeAngePlacementTabOverride < tabCount
+                    ? _activeAngePlacementTabOverride
+                    : settings.MerchantTabIndex;
+                if (lowerTabs?.TabNames != null && targetPlacementTab >= 0 &&
+                    targetPlacementTab < tabCount &&
+                    lowerTabs.CurrentTabIndex != targetPlacementTab &&
+                    sellableInBackpack.Count > 0)
                 {
                     try
                     {
-                        lowerTabs.SwitchToTabMouse(settings.MerchantTabIndex);
+                        lowerTabs.SwitchToTabMouse(targetPlacementTab);
                     }
                     catch (ArgumentOutOfRangeException)
                     {
@@ -1989,12 +2301,14 @@ namespace ForbiddenRitesSuite.Bot
                         lowerTabs = LokiPoe.InGameState.MerchantUI.LowerTabControl;
                         if (lowerTabs?.TabNames != null && settings.MerchantTabIndex >= 0 &&
                             settings.MerchantTabIndex < lowerTabs.TabNames.Count &&
-                            lowerTabs.CurrentTabIndex != settings.MerchantTabIndex)
-                            lowerTabs.SwitchToTabMouse(settings.MerchantTabIndex);
+                            targetPlacementTab >= 0 && targetPlacementTab < lowerTabs.TabNames.Count &&
+                            lowerTabs.CurrentTabIndex != targetPlacementTab)
+                            lowerTabs.SwitchToTabMouse(targetPlacementTab);
                     }
-                    await Coroutine.Sleep(250);
+                    await global::ForbiddenRitesBot.Humanizer.SleepRangeAsync(220, 380);
                 }
 
+                int activeTabIdx = lowerTabs?.CurrentTabIndex ?? targetPlacementTab;
                 var mainCtrl = LokiPoe.InGameState.InventoryUi.InventoryControl_Main;
                 var merchCtrlMove = LokiPoe.InGameState.MerchantUI.MerchantInventoryControl;
                 bool anyPriceUiOpen = LokiPoe.InGameState.DisplayNoteUi.IsOpened || LokiPoe.InGameState.TradePriceItemDialogUi.IsOpened;
@@ -2007,12 +2321,39 @@ namespace ForbiddenRitesSuite.Bot
                     string moveKey = GetStableMerchantMoveKey(itemToMove);
                     string fpKey = GetCanonicalMerchantItemKey(itemToMove);
                     string moveName = itemToMove.FullName ?? itemToMove.Name;
-                    var preMoveQuote = ComputeMerchantPrice(itemToMove, settings);
+                    var preMoveQuote = ComputeMerchantPrice(itemToMove, settings, forceFreshListing: true);
                     _merchantMoveAttempts.TryGetValue(moveKey, out int attempts);
                     _merchantMoveAttempts[moveKey] = attempts + 1;
 
                     if (!merchCtrlMove.Inventory.CanFitItem(origSize, out int targetCol, out int targetRow))
                     {
+                        _fullAngeTabsThisVisit.Add(activeTabIdx);
+                        var scanOrder = GetAngeTabScanOrder(tabCount, settings.MerchantTabIndex, MaxAngeTabsToScan);
+                        if (lowerTabs != null &&
+                            TryPickNextAngeTab(scanOrder, _fullAngeTabsThisVisit, _failedAngeTabsThisVisit, out int nextFreeCandidateTab) &&
+                            nextFreeCandidateTab != activeTabIdx)
+                        {
+                            _activeAngePlacementTabOverride = nextFreeCandidateTab;
+                            Log.InfoFormat("[Poe2MarketAndMerchantEngine] Ange Merchant Tab {0} is full for '{1}' ({2}x{3}); spilling over to Merchant Tab {4}.",
+                                activeTabIdx + 1, moveName, origSize.X, origSize.Y, nextFreeCandidateTab + 1);
+                            lowerTabs.SwitchToTabMouse(nextFreeCandidateTab);
+                            await global::ForbiddenRitesBot.Humanizer.SleepRangeAsync(240, 400);
+                            if (lowerTabs.CurrentTabIndex != nextFreeCandidateTab)
+                            {
+                                _failedAngeTabSwitchesThisVisit.TryGetValue(nextFreeCandidateTab, out int swAttempts);
+                                swAttempts++;
+                                _failedAngeTabSwitchesThisVisit[nextFreeCandidateTab] = swAttempts;
+                                if (swAttempts >= MaxAngeTabSwitchAttempts)
+                                {
+                                    _failedAngeTabsThisVisit.Add(nextFreeCandidateTab);
+                                    _activeAngePlacementTabOverride = -1;
+                                    Log.WarnFormat("[Poe2MarketAndMerchantEngine] Failed to switch to Ange Merchant Tab {0} after {1} attempts; skipping tab this visit.",
+                                        nextFreeCandidateTab + 1, swAttempts);
+                                }
+                            }
+                            return true;
+                        }
+
                         bool isProfitStopOrFlip = TryGetFlipRelistEntry(itemToMove, out _);
                         bool isHighPriorityIncoming = (preMoveQuote != null && preMoveQuote.ListedPriceEx >= 15.0) || isProfitStopOrFlip;
                         if (isHighPriorityIncoming && !_evictedOnceForMoveKeys.Contains(moveKey))
@@ -2044,19 +2385,19 @@ namespace ForbiddenRitesSuite.Bot
 
                         _failedMerchantMoveKeys.Add(moveKey);
                         _overflowPublicTabKeys.Add(moveKey);
-                        Log.WarnFormat("[Poe2MarketAndMerchantEngine] Ange Merchant Tab {0} has no space for '{1}' ({2}x{3}); queuing overflow for public ~price stash tab.",
-                            settings.MerchantTabIndex + 1, moveName, origSize.X, origSize.Y);
+                        Log.WarnFormat("[Poe2MarketAndMerchantEngine] All checked Ange Merchant Tabs (1..{0}) have no space for '{1}' ({2}x{3}); queuing overflow for public ~price stash tab.",
+                            Math.Min(Math.Max(1, tabCount), MaxAngeTabsToScan), moveName, origSize.X, origSize.Y);
                         return true;
                     }
 
                     Log.InfoFormat("[Poe2MarketAndMerchantEngine] Placing sellable item '{0}' into Ange's Merchant Tab {1} at ({2},{3}) (attempt {4}/2)...",
-                        moveName, settings.MerchantTabIndex + 1, targetCol, targetRow, attempts + 1);
+                        moveName, activeTabIdx + 1, targetCol, targetRow, attempts + 1);
 
                     // Primary: Ctrl+Click FastMove (native PoE2 move into open Ange Merchant Tab; opens TradePriceItemDialogUi 'SET ITEM PRICE')
                     string moveStatus = "None";
                     var fmRes = mainCtrl.FastMove(moveLocalId);
                     moveStatus = fmRes.ToString();
-                    await Coroutine.Sleep(350);
+                    await global::ForbiddenRitesBot.Humanizer.GaussianSleepAsync(420.0, 90.0, 280, 650);
 
                     // Handle PoE2 Ange native 'SET ITEM PRICE' dialog (TradePriceItemDialogUi)
                     if (LokiPoe.InGameState.TradePriceItemDialogUi.IsOpened)
@@ -2070,7 +2411,7 @@ namespace ForbiddenRitesSuite.Bot
                             var t3Task = TryQueryTier3Trade2PriceCheckAsync(itemToMove, settings);
                             for (int tw = 0; tw < 35 && !t3Task.IsCompleted; tw++)
                                 await Coroutine.Sleep(100);
-                            preMoveQuote = ComputeMerchantPrice(itemToMove, settings);
+                            preMoveQuote = ComputeMerchantPrice(itemToMove, settings, forceFreshListing: true);
                         }
 
                         if (preMoveQuote != null && preMoveQuote.ShouldListInMerchant && preMoveQuote.Quantity > 0)
@@ -2087,20 +2428,20 @@ namespace ForbiddenRitesSuite.Bot
                             if (!string.Equals(curType, currName, StringComparison.OrdinalIgnoreCase))
                             {
                                 LokiPoe.InGameState.TradePriceItemDialogUi.SelectPriceCurrency(currName);
-                                await Coroutine.Sleep(150);
+                                await global::ForbiddenRitesBot.Humanizer.SleepRangeAsync(160, 290);
                             }
 
                             LokiPoe.InGameState.TradePriceItemDialogUi.Price = preMoveQuote.Quantity.ToString();
-                            await Coroutine.Sleep(150);
+                            await global::ForbiddenRitesBot.Humanizer.SleepRangeAsync(150, 280);
                             LokiPoe.InGameState.TradePriceItemDialogUi.ListItem();
-                            await Coroutine.Sleep(350);
+                            await global::ForbiddenRitesBot.Humanizer.GaussianSleepAsync(420.0, 95.0, 280, 680);
 
                             if (!LokiPoe.InGameState.TradePriceItemDialogUi.IsOpened)
                             {
                                 EnsureListedMerchantItemsLoaded();
-                                if (!ListedItemTimestampsUtc.ContainsKey(fpKey))
-                                    ListedItemTimestampsUtc[fpKey] = DateTime.UtcNow;
+                                ListedItemTimestampsUtc[fpKey] = DateTime.UtcNow;
                                 ItemRepriceStageByKey[fpKey] = 0;
+                                _seenMerchantKeysThisVisit.Add(fpKey);
                                 ActiveMerchantListingMeta[fpKey] = new ActiveMerchantListingRecord
                                 {
                                     Category = string.IsNullOrWhiteSpace(preMoveQuote.Category) ? "Rare_Gear" : preMoveQuote.Category,
@@ -2108,9 +2449,11 @@ namespace ForbiddenRitesSuite.Bot
                                     ListedPriceEx = preMoveQuote.ListedPriceEx,
                                     FirstListedUtc = ListedItemTimestampsUtc[fpKey]
                                 };
+                                if (TryGetFlipRelistEntry(itemToMove, out var listedFlip))
+                                    MarkFlipRelistListed(listedFlip);
                                 SaveListedMerchantItemsSnapshot();
                                 Log.InfoFormat("[Poe2MarketAndMerchantEngine] Listed '{0}' in Ange's Merchant Tab {1} via TradePriceItemDialogUi at {2} {3}!",
-                                    moveName, settings.MerchantTabIndex + 1, preMoveQuote.Quantity, currName);
+                                    moveName, activeTabIdx + 1, preMoveQuote.Quantity, currName);
                                 return true;
                             }
                             else
@@ -2190,34 +2533,16 @@ namespace ForbiddenRitesSuite.Bot
                         return true;
                 }
 
-                // Step 3: Price unpriced items and apply step-down decay markdowns to unsold items in MerchantUI via DisplayNoteUi
+                // Step 3: Price unpriced items and apply step-down decay markdowns across ALL occupied Ange tabs (Tab 1..7)
                 EnsureListedMerchantItemsLoaded();
                 var merchCtrl = LokiPoe.InGameState.MerchantUI.MerchantInventoryControl;
                 var merchItems = merchCtrl?.Inventory?.Items;
                 if (merchCtrl != null && merchItems != null)
                 {
-                    var currentKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     foreach (var cur in merchItems)
                     {
                         if (cur == null || !cur.IsValid) continue;
-                        currentKeys.Add(GetCanonicalMerchantItemKey(cur));
-                    }
-
-                    // Detect items that disappeared from MerchantUI (sold/collected)
-                    var removedKeys = ActiveMerchantListingMeta.Keys.Where(k => !currentKeys.Contains(k)).ToList();
-                    if (removedKeys.Count > 0)
-                    {
-                        foreach (string rk in removedKeys)
-                        {
-                            var meta = ActiveMerchantListingMeta[rk];
-                            double hoursListed = Math.Max(0.05, (DateTime.UtcNow - meta.FirstListedUtc).TotalHours);
-                            double exPerHour = meta.ListedPriceEx / hoursListed;
-                            BotLearnerService.RecordMerchantSaleOrExpiry(meta.Category, meta.UndercutPercent, exPerHour, sold: true);
-                            ActiveMerchantListingMeta.Remove(rk);
-                            ListedItemTimestampsUtc.Remove(rk);
-                            ItemRepriceStageByKey.Remove(rk);
-                        }
-                        SaveListedMerchantItemsSnapshot();
+                        _seenMerchantKeysThisVisit.Add(GetCanonicalMerchantItemKey(cur));
                     }
 
                     // Proactive dead-stock eviction when backpack has >= 8 free cells
@@ -2238,6 +2563,7 @@ namespace ForbiddenRitesSuite.Bot
                                 await Coroutine.Sleep(250);
                                 RemoveEvictedListingState(evictItem.LocalId, proactiveEvict.Key);
                                 MarkWithdrawnItemInBackpackBlocked(proactiveEvict.Name, proactiveEvict.Key);
+                                RecordWithdrawnDeadStockForCleanup();
                                 return true;
                             }
                         }
@@ -2250,6 +2576,8 @@ namespace ForbiddenRitesSuite.Bot
                         .ToList();
                     foreach (var mItem in prioritizedMerchItems)
                     {
+                        if (_deferredPricingLocalIdsThisVisit.Contains(mItem.LocalId))
+                            continue;
                         string mKey = GetCanonicalMerchantItemKey(mItem);
 
                         bool stateDirty = false;
@@ -2325,24 +2653,103 @@ namespace ForbiddenRitesSuite.Bot
                             continue;
                         }
 
-                        if (!LokiPoe.InGameState.DisplayNoteUi.IsOpened)
+                        if (!LokiPoe.InGameState.DisplayNoteUi.IsOpened && !LokiPoe.InGameState.TradePriceItemDialogUi.IsOpened)
                         {
-                            Log.InfoFormat("[Poe2MarketAndMerchantEngine] Opening DisplayNoteUi for '{0}' (Stage {1}, {2:F0}m unsold) -> {3}...",
+                            Log.InfoFormat("[Poe2MarketAndMerchantEngine] Opening pricing UI for '{0}' (Stage {1}, {2:F0}m unsold) -> {3}...",
                                 mItem.FullName ?? mItem.Name, currentStage, minsUnsold, quote.Reason);
+                            await global::ForbiddenRitesBot.Humanizer.GaussianSleepAsync(340.0, 90.0, 200, 580);
                             merchCtrl.OpenDisplayNote(mItem.LocalId, true);
-                            await Coroutine.Sleep(350);
+                            await global::ForbiddenRitesBot.Humanizer.GaussianSleepAsync(420.0, 95.0, 280, 680);
+
+                            if (!LokiPoe.InGameState.DisplayNoteUi.IsOpened && !LokiPoe.InGameState.TradePriceItemDialogUi.IsOpened)
+                            {
+                                await global::ForbiddenRitesBot.Humanizer.SleepRangeAsync(280, 460);
+                                merchCtrl.OpenDisplayNote(mItem.LocalId, true);
+                                await global::ForbiddenRitesBot.Humanizer.GaussianSleepAsync(420.0, 95.0, 280, 680);
+                            }
                         }
 
-                        if (LokiPoe.InGameState.DisplayNoteUi.IsOpened)
+                        if (LokiPoe.InGameState.TradePriceItemDialogUi.IsOpened)
+                        {
+                            string currName = quote.Currency == LokiPoe.InGameState.PriceCurrencyEnum.DivineOrb
+                                ? "Divine Orb"
+                                : (quote.Currency == LokiPoe.InGameState.PriceCurrencyEnum.ChaosOrb
+                                    ? "Chaos Orb"
+                                    : (quote.Currency == LokiPoe.InGameState.PriceCurrencyEnum.RegalOrb
+                                        ? "Regal Orb"
+                                        : "Exalted Orb"));
+
+                            string curType = LokiPoe.InGameState.TradePriceItemDialogUi.SelectedPriceType ?? string.Empty;
+                            if (!string.Equals(curType, currName, StringComparison.OrdinalIgnoreCase))
+                            {
+                                LokiPoe.InGameState.TradePriceItemDialogUi.SelectPriceCurrency(currName);
+                                await global::ForbiddenRitesBot.Humanizer.SleepRangeAsync(160, 290);
+                            }
+
+                            LokiPoe.InGameState.TradePriceItemDialogUi.Price = quote.Quantity.ToString();
+                            await global::ForbiddenRitesBot.Humanizer.SleepRangeAsync(150, 280);
+                            LokiPoe.InGameState.TradePriceItemDialogUi.ListItem();
+                            await global::ForbiddenRitesBot.Humanizer.GaussianSleepAsync(420.0, 95.0, 280, 680);
+
+                            if (!LokiPoe.InGameState.TradePriceItemDialogUi.IsOpened)
+                            {
+                                if (currentStage >= 4 && lastStage < 4 && ActiveMerchantListingMeta.TryGetValue(mKey, out var prevMeta))
+                                {
+                                    BotLearnerService.RecordMerchantSaleOrExpiry(prevMeta.Category, prevMeta.UndercutPercent, 0.0, sold: false);
+                                }
+
+                                PricedMerchantItemLocalIds.Add(mItem.LocalId);
+                                ItemRepriceStage[mItem.LocalId] = currentStage;
+                                ItemRepriceStageByKey[mKey] = currentStage;
+                                ActiveMerchantListingMeta[mKey] = new ActiveMerchantListingRecord
+                                {
+                                    Category = string.IsNullOrWhiteSpace(quote.Category) ? "Rare_Gear" : quote.Category,
+                                    UndercutPercent = quote.UndercutPercent,
+                                    ListedPriceEx = quote.ListedPriceEx,
+                                    FirstListedUtc = ListedItemTimestampsUtc[mKey]
+                                };
+                                SaveListedMerchantItemsSnapshot();
+                                if (TryGetFlipRelistEntry(mItem, out var flipEntry))
+                                {
+                                    MarkFlipRelistListed(flipEntry);
+                                    MarketBridgeService.RecordProfitLedgerEntry(new ProfitLedgerEntry
+                                    {
+                                        OrderId = flipEntry.OrderId,
+                                        Kind = "FlipRelist",
+                                        ItemOrPair = mItem.FullName ?? mItem.Name,
+                                        CostEx = flipEntry.BoughtPriceEx,
+                                        ExpectedRevenueEx = quote.Currency == LokiPoe.InGameState.PriceCurrencyEnum.DivineOrb
+                                            ? quote.Quantity * Poe2AutoCraftingEngine.GetCurrencyExaltRate("Divine Orb", 380.0)
+                                            : (quote.Currency == LokiPoe.InGameState.PriceCurrencyEnum.ChaosOrb
+                                                ? quote.Quantity * Poe2AutoCraftingEngine.GetCurrencyExaltRate("Chaos Orb", 33.5)
+                                                : quote.Quantity),
+                                        RealizedProfitEx = 0,
+                                        GoldSpent = 0,
+                                        Notes = $"Listed Stage {currentStage} via TradePriceItemDialogUi at {quote.Quantity} {currName}"
+                                    });
+                                }
+                                Log.InfoFormat("[Poe2MarketAndMerchantEngine] Listed/Repriced '{0}' (Stage {1}) via TradePriceItemDialogUi at {2} {3}!",
+                                    mItem.FullName ?? mItem.Name, currentStage, quote.Quantity, currName);
+                                return true;
+                            }
+                            else
+                            {
+                                Log.WarnFormat("[Poe2MarketAndMerchantEngine] TradePriceItemDialogUi remained open after ListItem() for '{0}' (Stage {1}); closing safely without marking repriced.",
+                                    mItem.FullName ?? mItem.Name, currentStage);
+                                await UiEscapeGuard.SafeCloseUiAsync(() => LokiPoe.InGameState.TradePriceItemDialogUi.IsOpened, 220, 1, "MarketEngine.TradePriceItemDialogUi");
+                                continue;
+                            }
+                        }
+                        else if (LokiPoe.InGameState.DisplayNoteUi.IsOpened)
                         {
                             LokiPoe.InGameState.DisplayNoteUi.SelectPriceType(LokiPoe.InGameState.ItemPriceTypeEnum.ExactPrice);
-                            await Coroutine.Sleep(100);
+                            await global::ForbiddenRitesBot.Humanizer.SleepRangeAsync(110, 210);
                             LokiPoe.InGameState.DisplayNoteUi.SelectPriceCurrency(quote.Currency);
-                            await Coroutine.Sleep(100);
+                            await global::ForbiddenRitesBot.Humanizer.SleepRangeAsync(110, 210);
                             LokiPoe.InGameState.DisplayNoteUi.SetPriceCurrencyQuantity(quote.Quantity.ToString());
-                            await Coroutine.Sleep(100);
+                            await global::ForbiddenRitesBot.Humanizer.SleepRangeAsync(120, 230);
                             LokiPoe.InGameState.DisplayNoteUi.Accept();
-                            await Coroutine.Sleep(250);
+                            await global::ForbiddenRitesBot.Humanizer.GaussianSleepAsync(340.0, 80.0, 220, 560);
 
                             if (currentStage >= 4 && lastStage < 4 && ActiveMerchantListingMeta.TryGetValue(mKey, out var prevMeta))
                             {
@@ -2385,13 +2792,68 @@ namespace ForbiddenRitesSuite.Bot
                         }
                         else
                         {
-                            // Ange's MerchantUI does not open DisplayNoteUi; mark attempted so we never re-enter a 10x/15s loop.
-                            PricedMerchantItemLocalIds.Add(mItem.LocalId);
-                            ItemRepriceStage[mItem.LocalId] = currentStage;
-                            ItemRepriceStageByKey[mKey] = currentStage;
-                            SaveListedMerchantItemsSnapshot();
+                            // Neither pricing dialog opened; do NOT falsely mark the decay stage complete in persistent state.
+                            // Defer for this visit so the next Ange visit/heartbeat can retry repricing (e.g., Cataclysm Dew).
+                            _openPricingUiAttemptsThisVisit.TryGetValue(mItem.LocalId, out int openAttempts);
+                            openAttempts++;
+                            _openPricingUiAttemptsThisVisit[mItem.LocalId] = openAttempts;
+                            if (ShouldMarkPricingAttemptExhausted(openAttempts))
+                            {
+                                _deferredPricingLocalIdsThisVisit.Add(mItem.LocalId);
+                            }
+                            Log.WarnFormat(
+                                "[Poe2MarketAndMerchantEngine] Pricing UI did not open for '{0}' (LocalId={1}, Stage={2}, attempt={3}/{4}); deferring retry to next Ange visit instead of marking stage complete.",
+                                mItem.FullName ?? mItem.Name, mItem.LocalId, currentStage, openAttempts, MaxOpenPricingUiAttempts);
                         }
                     }
+                }
+                // Advance to the next unvisited Ange Merchant Tab (Tab 1..7) for Decay-Ladder repricing
+                _repriceCheckedAngeTabsThisVisit.Add(activeTabIdx);
+                var repriceScanOrder = GetAngeTabScanOrder(tabCount, settings.MerchantTabIndex, MaxAngeTabsToScan);
+                if (lowerTabs != null &&
+                    TryPickNextAngeTab(repriceScanOrder, _repriceCheckedAngeTabsThisVisit, _failedAngeTabsThisVisit, out int nextRepriceTab))
+                {
+                    lowerTabs.SwitchToTabMouse(nextRepriceTab);
+                    await global::ForbiddenRitesBot.Humanizer.SleepRangeAsync(240, 400);
+                    if (lowerTabs.CurrentTabIndex != nextRepriceTab)
+                    {
+                        _failedAngeTabSwitchesThisVisit.TryGetValue(nextRepriceTab, out int swAttempts);
+                        swAttempts++;
+                        _failedAngeTabSwitchesThisVisit[nextRepriceTab] = swAttempts;
+                        if (swAttempts >= MaxAngeTabSwitchAttempts)
+                        {
+                            _failedAngeTabsThisVisit.Add(nextRepriceTab);
+                            Log.WarnFormat("[Poe2MarketAndMerchantEngine] Failed to switch to Ange Merchant Tab {0} during decay sweep after {1} attempts; skipping reconciliation for this visit.",
+                                nextRepriceTab + 1, swAttempts);
+                        }
+                    }
+                    return true;
+                }
+
+                // Only reconcile removed/sold listings when EVERY expected Ange tab was genuinely visited without switch failures.
+                if (CanReconcileMerchantListings(repriceScanOrder.Count, _repriceCheckedAngeTabsThisVisit.Count, _failedAngeTabsThisVisit.Count))
+                {
+                    var removedKeys = ActiveMerchantListingMeta.Keys.Where(k => !_seenMerchantKeysThisVisit.Contains(k)).ToList();
+                    if (removedKeys.Count > 0)
+                    {
+                        foreach (string rk in removedKeys)
+                        {
+                            var meta = ActiveMerchantListingMeta[rk];
+                            double hoursListed = Math.Max(0.05, (DateTime.UtcNow - meta.FirstListedUtc).TotalHours);
+                            double exPerHour = meta.ListedPriceEx / hoursListed;
+                            BotLearnerService.RecordMerchantSaleOrExpiry(meta.Category, meta.UndercutPercent, exPerHour, sold: true);
+                            ActiveMerchantListingMeta.Remove(rk);
+                            ListedItemTimestampsUtc.Remove(rk);
+                            ItemRepriceStageByKey.Remove(rk);
+                        }
+                        SaveListedMerchantItemsSnapshot();
+                    }
+                }
+                else if (repriceScanOrder.Count > 0)
+                {
+                    Log.WarnFormat(
+                        "[Poe2MarketAndMerchantEngine] Skipping ActiveMerchantListingMeta reconciliation (visited={0}/{1}, failedTabs={2}) to avoid falsely removing live listings.",
+                        _repriceCheckedAngeTabsThisVisit.Count, repriceScanOrder.Count, _failedAngeTabsThisVisit.Count);
                 }
             }
             catch (Exception ex)
@@ -2399,7 +2861,9 @@ namespace ForbiddenRitesSuite.Bot
                 Log.WarnFormat("[Poe2MarketAndMerchantEngine] MerchantUI listing/pricing error: {0}", ex.Message);
             }
 
-            // Close MerchantUI once all earnings and listings are processed
+            // Close MerchantUI once all earnings, placements, and multi-tab repricing sweeps are complete
+            ResetAngeVisitTabState();
+            _periodicAngeMaintenanceSw.Restart();
             Log.Info("[Poe2MarketAndMerchantEngine] Ange MerchantUI tasks complete. Closing MerchantUI.");
             await UiEscapeGuard.SafeCloseUiAsync(() => LokiPoe.InGameState.TradePriceItemDialogUi.IsOpened, 200, 1, "MarketEngine.TradePriceItemDialogUi");
             await UiEscapeGuard.SafeCloseUiAsync(() => LokiPoe.InGameState.DisplayNoteUi.IsOpened, 200, 1, "MarketEngine.DisplayNoteUi");
@@ -2443,22 +2907,35 @@ namespace ForbiddenRitesSuite.Bot
         /// (indicated by the Leave Hideout button or Hideout area with IsMyHideoutArea == false).
         /// All vendor selling operations MUST be blocked when in a seller's hideout.
         /// </summary>
+        private static readonly Stopwatch _staleSellerHideoutSw = new Stopwatch();
+        private static uint _staleSellerHideoutAreaHash;
+
+        /// <summary>
+        /// Pure guard deciding whether the bot should leave a foreign Hideout when NPCBuyWindowUi is closed.
+        /// Never ejects PartyFollowLeader from a party leader's hideout.
+        /// </summary>
+        public static bool ShouldLeaveStaleSellerHideout(
+            bool inSellerHideout,
+            bool npcBuyOpen,
+            bool hasActiveBuyOrder,
+            BotOperatingMode operatingMode,
+            long elapsedInHideoutWithoutWindowMs)
+        {
+            if (!inSellerHideout || npcBuyOpen)
+                return false;
+            if (operatingMode == BotOperatingMode.PartyFollowLeader)
+                return false;
+            long graceMs = hasActiveBuyOrder ? 6000 : 1800;
+            return elapsedInHideoutWithoutWindowMs >= graceMs;
+        }
+
         public static bool IsInSellerHideout()
         {
-            try
-            {
-                if (!LokiPoe.IsInGame)
-                    return false;
-                if (LokiPoe.InGameState.IsLeaveHideoutButtonShowing)
-                    return true;
-                var area = LokiPoe.CurrentWorldArea;
-                return area != null && area.IsHideoutArea && !area.IsMyHideoutArea;
-            }
-            catch
-            {
-                return false;
-            }
+            return LokiPoe.IsInGame && IsInSellerHideoutForInstantBuyout();
         }
+
+        public static bool IsInstantBuyoutFastMoveConfirmed(FastMoveResult moveRes, bool stillHighlighted)
+            => moveRes == FastMoveResult.None && !stillHighlighted;
 
         /// <summary>
         /// Executes the Seller Hideout Instant-Buyout Pickup Sequence whenever:
@@ -2479,24 +2956,57 @@ namespace ForbiddenRitesSuite.Bot
             // Check if we are visiting another player's Hideout (IsLeaveHideoutButtonShowing == true)
             bool inSellerHideout = IsInSellerHideout();
             if (!inSellerHideout)
+            {
+                _staleSellerHideoutSw.Reset();
+                _staleSellerHideoutAreaHash = 0;
                 return false;
+            }
 
             // In another player's hideout: strictly prevent falling through to vendor sell logic!
             if (!settings.AutoPickupHighlightedInSellerHideout || !LokiPoe.InGameState.NPCBuyWindowUi.IsOpened)
             {
                 if (LokiPoe.InGameState.NPCBuyWindowUi.IsOpened)
                 {
+                    _staleSellerHideoutSw.Reset();
                     Log.Warn("[Poe2MarketAndMerchantEngine] Seller hideout detected with NPCBuyWindowUi open but AutoPickup disabled. Closing window and leaving hideout to prevent accidental vendoring!");
                     await UiEscapeGuard.SafeCloseUiAsync(() => LokiPoe.InGameState.NPCBuyWindowUi.IsOpened, 250, 1, "MarketEngine.SellerHideoutClose");
                     if (LokiPoe.IsInGame && LokiPoe.Me != null && !LokiPoe.Me.IsDead && LokiPoe.ProcessHookManager.IsEnabled)
                     {
-                        LokiPoe.InGameState.LeaveHideout();
-                        await Coroutine.Sleep(800);
+                        await global::ForbiddenRitesBot.Humanizer.SleepRangeAsync(480, 860);
+                        await LeaveSellerHideoutHumanizedAsync("MarketEngine.LeaveAutoPickupDisabled");
                     }
                     return true;
                 }
+
+                uint areaHash = LokiPoe.LocalData.AreaHash;
+                if (!_staleSellerHideoutSw.IsRunning || _staleSellerHideoutAreaHash != areaHash)
+                {
+                    _staleSellerHideoutAreaHash = areaHash;
+                    _staleSellerHideoutSw.Restart();
+                }
+
+                var active = MarketBridgeService.GetActiveBuyOrder();
+                bool hasActive = active != null &&
+                                 (string.Equals(active.Status, "Teleporting", StringComparison.OrdinalIgnoreCase) ||
+                                  string.Equals(active.Status, "Purchasing", StringComparison.OrdinalIgnoreCase));
+                if (ShouldLeaveStaleSellerHideout(true, false, hasActive, settings.BotOperatingMode, _staleSellerHideoutSw.ElapsedMilliseconds))
+                {
+                    Log.WarnFormat("[Poe2MarketAndMerchantEngine] Stale seller hideout detected (NPCBuyWindowUi closed for {0}ms, ActiveOrder={1}). Leaving hideout to return home.",
+                        _staleSellerHideoutSw.ElapsedMilliseconds, hasActive ? active.OrderId : "none");
+                    if (hasActive)
+                        MarketBridgeService.MarkActiveOrderOutcome("Failed", "NPCBuyWindowUi closed before purchase completed.");
+                    _staleSellerHideoutSw.Reset();
+                    await global::ForbiddenRitesBot.Humanizer.SleepRangeAsync(450, 850);
+                    await LeaveSellerHideoutHumanizedAsync("MarketEngine.LeaveStaleSellerHideout");
+                }
+                else
+                {
+                    await global::ForbiddenRitesBot.Humanizer.SleepRangeAsync(220, 380);
+                }
                 return true; // We are in seller hideout; return true so caller does NOT fall through to vendor selling!
             }
+
+            _staleSellerHideoutSw.Reset();
 
             try
             {
@@ -2506,8 +3016,8 @@ namespace ForbiddenRitesSuite.Bot
                 if (buyCtrl == null || highlightedItems == null || highlightedItems.Count == 0)
                 {
                     Log.Warn("[Poe2MarketAndMerchantEngine] In seller hideout with NPCBuyWindowUi open, but no HighlightedItems found. Leaving hideout to prevent accidental vendoring.");
-                    LokiPoe.InGameState.LeaveHideout();
-                    await Coroutine.Sleep(800);
+                    await global::ForbiddenRitesBot.Humanizer.SleepRangeAsync(420, 760);
+                    await LeaveSellerHideoutHumanizedAsync("MarketEngine.LeaveNoHighlight");
                     return true;
                 }
 
@@ -2515,24 +3025,34 @@ namespace ForbiddenRitesSuite.Bot
                 if (targetItem == null)
                 {
                     Log.Warn("[Poe2MarketAndMerchantEngine] All highlighted items in seller hideout already purchased/processed. Leaving hideout to prevent accidental vendoring.");
-                    LokiPoe.InGameState.LeaveHideout();
-                    await Coroutine.Sleep(800);
+                    await global::ForbiddenRitesBot.Humanizer.SleepRangeAsync(420, 760);
+                    await LeaveSellerHideoutHumanizedAsync("MarketEngine.LeaveAlreadyPurchased");
                     return true;
                 }
 
                 int targetLocalId = targetItem.LocalId;
                 string itemName = targetItem.FullName ?? targetItem.Name ?? "Unknown Item";
 
-                // Build tooltip once so GetItemCost can read both the Orb price and the Gold buyer tax
+                // Build tooltip once so GetItemCost can read both the Orb price and the Gold buyer tax.
+                // ViewItemsInInventory parameter 2 is `isOpened` (stops when false), so pass IsOpened!
                 buyCtrl.ViewItemsInInventory((inv, item) => item != null && item.LocalId == targetLocalId, () => LokiPoe.InGameState.NPCBuyWindowUi.IsOpened);
-                await Coroutine.Sleep(200);
+                await global::ForbiddenRitesBot.Humanizer.SleepRangeAsync(240, 410);
 
                 int goldCost = 0;
                 bool canAfford = true;
                 var costBreakdown = new List<KeyValuePair<string, int>>();
+                string costResStr = "None";
                 try
                 {
-                    buyCtrl.GetItemCost(targetLocalId, out costBreakdown, out canAfford);
+                    var costRes = buyCtrl.GetItemCost(targetLocalId, out costBreakdown, out canAfford);
+                    if (costRes == GetItemCostResult.NoTooltip && LokiPoe.InGameState.NPCBuyWindowUi.IsOpened)
+                    {
+                        // Retry hover once after letting the UI finish rendering the tooltip
+                        buyCtrl.ViewItemsInInventory((inv, item) => item != null && item.LocalId == targetLocalId, () => LokiPoe.InGameState.NPCBuyWindowUi.IsOpened);
+                        await global::ForbiddenRitesBot.Humanizer.SleepRangeAsync(320, 520);
+                        costRes = buyCtrl.GetItemCost(targetLocalId, out costBreakdown, out canAfford);
+                    }
+                    costResStr = costRes.ToString();
                     if (costBreakdown != null)
                     {
                         foreach (var kvp in costBreakdown)
@@ -2542,20 +3062,42 @@ namespace ForbiddenRitesSuite.Bot
                         }
                     }
                 }
-                catch { }
+                catch (Exception cex)
+                {
+                    costResStr = "ERR:" + cex.Message;
+                }
 
                 int playerGold = 0;
                 try { playerGold = (int)Math.Min((uint)int.MaxValue, LokiPoe.InstanceInfo.PlayerGolds); } catch { }
 
+                string preCheckCostDesc = (costBreakdown != null && costBreakdown.Count > 0)
+                    ? string.Join(", ", costBreakdown.Select(k => $"{k.Value}x {k.Key}"))
+                    : "none";
+
                 if (!canAfford)
                 {
-                    Log.WarnFormat("[Poe2MarketAndMerchantEngine] Cannot afford highlighted Instant Buyout item '{0}' in seller's hideout. Leaving hideout.",
-                        itemName);
-                    MarketBridgeService.MarkActiveOrderOutcome("Rejected", $"Cannot afford '{itemName}'");
-                    PurchasedHighlightLocalIds.Add(targetLocalId);
-                    LokiPoe.InGameState.LeaveHideout();
-                    await Coroutine.Sleep(800);
-                    return true;
+                    var activeOrdCheck = MarketBridgeService.GetActiveBuyOrder();
+                    var bankCheck = AuditBankroll(settings);
+                    bool canCoverFromStash = activeOrdCheck != null &&
+                        costBreakdown != null && costBreakdown.Count > 0 &&
+                        DoesCostMatchOrder(costBreakdown, activeOrdCheck, out _) &&
+                        bankCheck.ExaltedOrbs >= activeOrdCheck.NormalizedPriceEx &&
+                        playerGold - goldCost >= settings.MinGoldReserveFloor;
+
+                    if (canCoverFromStash)
+                    {
+                        Log.InfoFormat("[Poe2MarketAndMerchantEngine] GetItemCost returned canAfford=false (res={0}, cost=[{1}]) for '{2}', but Stash holds {3} Ex & Gold={4}; proceeding to FastMove (anti-landmine verified).",
+                            costResStr, preCheckCostDesc, itemName, bankCheck.ExaltedOrbs, playerGold);
+                    }
+                    else
+                    {
+                        Log.WarnFormat("[Poe2MarketAndMerchantEngine] Cannot afford highlighted Instant Buyout item '{0}' (res={1}, cost=[{2}], playerGold={3}, stashEx={4}). Leaving hideout.",
+                            itemName, costResStr, preCheckCostDesc, playerGold, bankCheck.ExaltedOrbs);
+                        MarketBridgeService.MarkActiveOrderOutcome("Rejected", $"Cannot afford '{itemName}' (cost=[{preCheckCostDesc}], res={costResStr})");
+                        PurchasedHighlightLocalIds.Add(targetLocalId);
+                        await LeaveSellerHideoutHumanizedAsync("MarketEngine.LeaveCannotAfford");
+                        return true;
+                    }
                 }
 
                 if (goldCost > 0 && playerGold - goldCost < settings.MinGoldReserveFloor)
@@ -2644,9 +3186,31 @@ namespace ForbiddenRitesSuite.Bot
                 Log.InfoFormat("[Poe2MarketAndMerchantEngine] Instant Buyout VERIFIED in seller's hideout: Purchasing highlighted item '{0}' (LocalId={1}, Cost=[{2}], Flip={3})!",
                     itemName, targetLocalId, costDesc, isFlipOrder);
 
+                // Humanized inspection pause before clicking FastMove on seller's Ange window.
+                await global::ForbiddenRitesBot.Humanizer.GaussianSleepAsync(520.0, 120.0, 340, 820);
+
                 PurchasedHighlightLocalIds.Add(targetLocalId);
-                buyCtrl.FastMove(targetLocalId);
-                await Coroutine.Sleep(450);
+                var moveRes = buyCtrl.FastMove(targetLocalId);
+                await global::ForbiddenRitesBot.Humanizer.GaussianSleepAsync(520.0, 110.0, 380, 780);
+
+                bool stillHighlighted = false;
+                try
+                {
+                    stillHighlighted = LokiPoe.InGameState.NPCBuyWindowUi.IsOpened &&
+                        (LokiPoe.InGameState.NPCBuyWindowUi.HighlightedItems?.Any(i => i != null && i.IsValid && i.LocalId == targetLocalId) ?? false);
+                }
+                catch { }
+
+                if (!IsInstantBuyoutFastMoveConfirmed(moveRes, stillHighlighted))
+                {
+                    Log.WarnFormat("[Poe2MarketAndMerchantEngine] Instant Buyout FastMove not confirmed for '{0}' (LocalId={1}, res={2}, stillHighlighted={3}). Leaving hideout without marking Completed.",
+                        itemName, targetLocalId, moveRes, stillHighlighted);
+                    MarketBridgeService.MarkActiveOrderOutcome("Failed", $"FastMove returned {moveRes} (stillHighlighted={stillHighlighted}) for '{itemName}'");
+                    await global::ForbiddenRitesBot.Humanizer.SleepRangeAsync(480, 860);
+                    LokiPoe.InGameState.LeaveHideout();
+                    await global::ForbiddenRitesBot.Humanizer.SleepRangeAsync(820, 1220);
+                    return true;
+                }
 
                 if (isFlipOrder)
                 {
@@ -2677,9 +3241,11 @@ namespace ForbiddenRitesSuite.Bot
                 }
 
                 MarketBridgeService.MarkActiveOrderOutcome("Completed", $"Purchased '{itemName}' for [{costDesc}]");
-                Log.Info("[Poe2MarketAndMerchantEngine] Purchase complete! Calling LeaveHideout() to return home and auto-equip/stash/relist.");
+                TownVendorAndStashTask.NotifyInstantBuyoutCompleted();
+                Log.Info("[Poe2MarketAndMerchantEngine] Purchase complete! Calling LeaveHideout() to return home and auto-equip/craft/stash/relist.");
+                await global::ForbiddenRitesBot.Humanizer.GaussianSleepAsync(760.0, 150.0, 520, 1180);
                 LokiPoe.InGameState.LeaveHideout();
-                await Coroutine.Sleep(1000);
+                await global::ForbiddenRitesBot.Humanizer.SleepRangeAsync(900, 1300);
                 return true;
             }
             catch (Exception ex)
@@ -3089,13 +3655,90 @@ namespace ForbiddenRitesSuite.Bot
         /// when Autonomous HTTP Buyer mode and POESESSID are configured, causing the game client to teleport to
         /// the seller's hideout and open Ange's NPCBuyWindowUi with the target item highlighted.
         /// </summary>
+        /// <summary>
+        /// True when standing inside another player's Hideout for an Instant Buyout pickup.
+        /// Uses both IsLeaveHideoutButtonShowing AND !IsMyHideoutArea because PoE2 does not always
+        /// surface the Leave Hideout button immediately while NPCBuyWindowUi opens on zone-in.
+        /// </summary>
+        /// <summary>
+        /// Safely closes NPCBuyWindowUi before leaving a seller's hideout, with human-paced /hideout chat fallback
+        /// when PoE2 does not display the Leave Hideout button.
+        /// </summary>
+        private static async Task LeaveSellerHideoutHumanizedAsync(string reason)
+        {
+            if (LokiPoe.InGameState.NPCBuyWindowUi.IsOpened)
+            {
+                await UiEscapeGuard.SafeCloseUiAsync(() => LokiPoe.InGameState.NPCBuyWindowUi.IsOpened, 250, 1, reason);
+                await global::ForbiddenRitesBot.Humanizer.SleepRangeAsync(260, 480);
+            }
+
+            bool left = false;
+            if (LokiPoe.InGameState.IsLeaveHideoutButtonShowing)
+            {
+                left = LokiPoe.InGameState.LeaveHideout();
+            }
+            if (!left)
+            {
+                try
+                {
+                    var chatErr = LokiPoe.InGameState.ChatPanel.Chat("/hideout");
+                    Log.InfoFormat("[Poe2MarketAndMerchantEngine] {0}: LeaveHideout() unavailable/false; issued /hideout fallback (result={1}).", reason, chatErr);
+                }
+                catch { }
+            }
+            await global::ForbiddenRitesBot.Humanizer.SleepRangeAsync(1100, 1600);
+        }
+
+        private static int _withdrawnDeadStockPendingCleanup;
+        public static bool HasPendingWithdrawnDeadStockCleanup => _withdrawnDeadStockPendingCleanup > 0;
+        public static void RecordWithdrawnDeadStockForCleanup() => _withdrawnDeadStockPendingCleanup++;
+        public static void ClearPendingWithdrawnDeadStockCleanup() => _withdrawnDeadStockPendingCleanup = 0;
+
+        public static bool ShouldTriggerPostAngeDeadStockCleanup(int withdrawnCount) => withdrawnCount > 0;
+
+        public static bool ShouldTreatForeignHideoutAsSellerHideout(
+            bool leaveHideoutButtonShowing,
+            bool isForeignHideout,
+            bool npcBuyWindowOpened,
+            bool hasActiveBuyOrder,
+            BotOperatingMode operatingMode)
+        {
+            if (npcBuyWindowOpened || hasActiveBuyOrder)
+                return leaveHideoutButtonShowing || isForeignHideout;
+            if (operatingMode == BotOperatingMode.PartyFollowLeader)
+                return false;
+            return leaveHideoutButtonShowing || isForeignHideout;
+        }
+
+        public static bool IsInSellerHideoutForInstantBuyout()
+        {
+            try
+            {
+                bool leaveBtn = LokiPoe.InGameState.IsLeaveHideoutButtonShowing;
+                var area = LokiPoe.CurrentWorldArea;
+                bool foreignHo = area != null && area.IsHideoutArea && !area.IsMyHideoutArea;
+                bool buyOpen = LokiPoe.InGameState.NPCBuyWindowUi.IsOpened;
+                var active = MarketBridgeService.GetActiveBuyOrder();
+                bool hasActive = active != null &&
+                                 (string.Equals(active.Status, "Teleporting", StringComparison.OrdinalIgnoreCase) ||
+                                  string.Equals(active.Status, "Purchasing", StringComparison.OrdinalIgnoreCase));
+                return ShouldTreatForeignHideoutAsSellerHideout(
+                    leaveBtn, foreignHo, buyOpen, hasActive, ForbiddenRitesSettings.Instance.BotOperatingMode);
+            }
+            catch { }
+            return false;
+        }
+
+        public static bool IsInstantBuyoutWhisperThrottled
+            => AutonomousTradeThrottleSw.IsRunning && AutonomousTradeThrottleSw.ElapsedMilliseconds < 15000;
+
         public static async Task<bool> TriggerInstantBuyoutHideoutTeleportAsync(string hideoutToken, ForbiddenRitesSettings settings, string poeSessIdOverride = null)
         {
             string sessId = !string.IsNullOrWhiteSpace(poeSessIdOverride) ? poeSessIdOverride : settings.Trade2PoeSessId;
             if (string.IsNullOrWhiteSpace(hideoutToken) || string.IsNullOrWhiteSpace(sessId))
                 return false;
 
-            if (AutonomousTradeThrottleSw.ElapsedMilliseconds < 15000)
+            if (IsInstantBuyoutWhisperThrottled)
                 return false;
 
             AutonomousTradeThrottleSw.Restart();
@@ -3222,6 +3865,18 @@ namespace ForbiddenRitesSuite.Bot
                     MarketBridgeService.UpdateArbitrageOrderStatus(nextOrder.OrderId, "Rejected", reason);
                     return false;
                 }
+
+                // Enforce Divine-Orb Gold-fee rule globally (both headless MarketApi and CurrencyExchangeUi fallback).
+                if (!CurrencyExchangeMarketApiAdapter.ValidateGoldFeeQuoteCurrency(nextOrder.WantCurrency, nextOrder.WantQuantity, out string goldQuoteReason))
+                {
+                    Log.WarnFormat("[Poe2MarketAndMerchantEngine] Rejected Faustus arbitrage order {0}: {1}", nextOrder.OrderId, goldQuoteReason);
+                    MarketBridgeService.UpdateArbitrageOrderStatus(nextOrder.OrderId, "Rejected", goldQuoteReason);
+                    return false;
+                }
+
+                // Prefer DPB2 0.4.6.24 headless MarketApi Currency Exchange before walking to Faustus / CurrencyExchangeUi.
+                if (await CurrencyExchangeMarketApiAdapter.TryExecutePendingOrderHeadlessAsync(nextOrder, settings))
+                    return true;
             }
 
             if (!LokiPoe.InGameState.CurrencyExchangeUi.IsOpened)
@@ -3285,17 +3940,33 @@ namespace ForbiddenRitesSuite.Bot
                             if (ord.BuyingQuantity > 0)
                             {
                                 BotLearnerService.RecordFaustusPairOutcome(completedPairKey, filled: true, fillMins);
+                                int beforeQty = ord.BuyingQuantity;
                                 Log.InfoFormat("[Poe2MarketAndMerchantEngine] Retrieving {0}x '{1}' from completed CurrencyExchangeUi order.",
-                                    ord.BuyingQuantity, ord.BuyingName);
+                                    beforeQty, ord.BuyingName);
                                 ord.RetrieveBuyingCurrency(true);
-                                await Coroutine.Sleep(250);
+                                await Coroutine.Sleep(300);
+                                if (ord.BuyingQuantity >= beforeQty)
+                                {
+                                    Log.InfoFormat("[Poe2MarketAndMerchantEngine] Backpack appears full while retrieving '{0}' ({1} remaining); closing CurrencyExchangeUi so TownVendorAndStashTask stashes currency first.",
+                                        ord.BuyingName, ord.BuyingQuantity);
+                                    await UiEscapeGuard.SafeCloseUiAsync(() => LokiPoe.InGameState.CurrencyExchangeUi.IsOpened, 300, 1, "MarketEngine.CurrencyExchangeUiFull");
+                                    return false;
+                                }
                                 return true;
                             }
                             if (ord.SellingQuantity > 0)
                             {
                                 BotLearnerService.RecordFaustusPairOutcome(completedPairKey, filled: true, fillMins);
+                                int beforeQty = ord.SellingQuantity;
                                 ord.RetrieveSellingCurrency(true);
-                                await Coroutine.Sleep(250);
+                                await Coroutine.Sleep(300);
+                                if (ord.SellingQuantity >= beforeQty)
+                                {
+                                    Log.InfoFormat("[Poe2MarketAndMerchantEngine] Backpack appears full while retrieving '{0}' ({1} remaining); closing CurrencyExchangeUi so TownVendorAndStashTask stashes currency first.",
+                                        ord.SellingName, ord.SellingQuantity);
+                                    await UiEscapeGuard.SafeCloseUiAsync(() => LokiPoe.InGameState.CurrencyExchangeUi.IsOpened, 300, 1, "MarketEngine.CurrencyExchangeUiFull");
+                                    return false;
+                                }
                                 return true;
                             }
                         }
@@ -3752,6 +4423,25 @@ namespace ForbiddenRitesSuite.Bot
                 ActiveMerchantListingMeta.Remove(fpKey);
             }
             SaveListedMerchantItemsSnapshot();
+        }
+
+        public static bool IsItemBlockedAsWithdrawnDeadStock(Item item)
+        {
+            if (item == null || !item.IsValid)
+                return false;
+            try
+            {
+                if (_failedMerchantMoveKeys.Contains(GetStableMerchantMoveKey(item)))
+                    return true;
+                string canon = GetCanonicalMerchantItemKey(item);
+                if (!string.IsNullOrWhiteSpace(canon) && _evictedDeadStockKeys.Contains(canon))
+                    return true;
+                return false;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private static void MarkWithdrawnItemInBackpackBlocked(string itemName, string fpKey)

@@ -2623,9 +2623,16 @@ namespace ForbiddenRitesSuite.Bot
 
             Log.InfoFormat("[Poe2AutoCraftingEngine] Switching Stash tab to '{0}' (Index={1}, Type={2}) for CraftableCandidate storage...",
                 target.DisplayName, target.DisplayIndex, target.TabType);
-            LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(target.DisplayIndex);
-            await Coroutine.Sleep(260);
-            return true;
+            var swRes = TownVendorAndStashTask.SwitchStashTabSafe(LokiPoe.InGameState.StashUi.TabControl, target.DisplayIndex);
+            await global::ForbiddenRitesBot.Humanizer.SleepRangeAsync(240, 420);
+            bool switched = swRes == SwitchToTabResult.None &&
+                            LokiPoe.InGameState.StashUi.StashTabInfo?.DisplayIndex == target.DisplayIndex;
+            if (!switched)
+            {
+                Log.WarnFormat("[Poe2AutoCraftingEngine] Failed to switch to Craft/Dump tab '{0}' (Index={1}, res={2}).",
+                    target.DisplayName, target.DisplayIndex, swRes);
+            }
+            return switched;
         }
 
         /// <summary>
@@ -2782,12 +2789,103 @@ namespace ForbiddenRitesSuite.Bot
             return Poe2LootTriageEngine.IsWeakSlotCandidateForCampaign(item, playerLvl, out _, out _);
         }
 
+        public static bool LastBatchLeftWinnersInBackpack { get; private set; }
+        public static readonly TimeSpan HideoutCraftHeartbeatInterval = TimeSpan.FromMinutes(5);
+        public static readonly TimeSpan MissingMaterialCooldown = TimeSpan.FromMinutes(15);
+
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTime> MissingMaterialCooldownUntilUtc =
+            new System.Collections.Concurrent.ConcurrentDictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+
+        private static volatile bool _pendingCraftPassFromDeposit;
+        private static bool _ranStartupHideoutCraftCheck;
+        private static readonly Stopwatch _hideoutCraftHeartbeatSw = new Stopwatch();
+
+        public static void NotifyCraftCandidatesDeposited()
+        {
+            _pendingCraftPassFromDeposit = true;
+        }
+
+        public static void ResetPreAngeBoostCooldown()
+        {
+            _preAngeBoostAreaHash = 0;
+        }
+
+        public static void ResetHideoutCraftHeartbeat()
+        {
+            _hideoutCraftHeartbeatSw.Restart();
+        }
+
+        public static bool IsHideoutCraftHeartbeatDue()
+        {
+            if (!_hideoutCraftHeartbeatSw.IsRunning)
+                return false;
+            return _hideoutCraftHeartbeatSw.Elapsed >= HideoutCraftHeartbeatInterval;
+        }
+
+        public static bool IsMaterialOnMissingCooldown(string materialName, DateTime nowUtc)
+        {
+            if (string.IsNullOrWhiteSpace(materialName))
+                return false;
+            if (!MissingMaterialCooldownUntilUtc.TryGetValue(materialName, out DateTime untilUtc))
+                return false;
+            if (nowUtc >= untilUtc)
+            {
+                MissingMaterialCooldownUntilUtc.TryRemove(materialName, out _);
+                return false;
+            }
+            return true;
+        }
+
+        public static void MarkMaterialMissing(string materialName, DateTime nowUtc)
+        {
+            if (string.IsNullOrWhiteSpace(materialName))
+                return;
+            MissingMaterialCooldownUntilUtc[materialName] = nowUtc.Add(MissingMaterialCooldown);
+        }
+
+        public static void ClearMaterialMissingCooldown(string materialName)
+        {
+            if (!string.IsNullOrWhiteSpace(materialName))
+                MissingMaterialCooldownUntilUtc.TryRemove(materialName, out _);
+        }
+
+        public static void ResetMissingMaterialCooldownsForTests()
+        {
+            MissingMaterialCooldownUntilUtc.Clear();
+        }
+
         public static bool ShouldRunBatchedCraftingPassNow(ForbiddenRitesSettings settings, out string triggerReason)
         {
             triggerReason = string.Empty;
             var s = settings ?? ForbiddenRitesSettings.Instance;
             if (s == null || !s.EnableAutoCrafting)
                 return false;
+
+            if (_pendingCraftPassFromDeposit)
+            {
+                triggerReason = "New crafting candidate(s) deposited to CRAFT tab";
+                return true;
+            }
+
+            if (s.BotOperatingMode == BotOperatingMode.HideoutTradeOnly &&
+                !_ranStartupHideoutCraftCheck &&
+                LokiPoe.IsInGame && LokiPoe.InGameState.StashUi.IsOpened)
+            {
+                _ranStartupHideoutCraftCheck = true;
+                _hideoutCraftHeartbeatSw.Restart();
+                triggerReason = "HideoutTradeOnly startup check for CRAFT tab candidates";
+                return true;
+            }
+
+            if (s.BotOperatingMode == BotOperatingMode.HideoutTradeOnly &&
+                _hideoutCraftHeartbeatSw.IsRunning &&
+                _hideoutCraftHeartbeatSw.Elapsed >= HideoutCraftHeartbeatInterval &&
+                LokiPoe.IsInGame && LokiPoe.InGameState.StashUi.IsOpened)
+            {
+                _hideoutCraftHeartbeatSw.Restart();
+                triggerReason = $"HideoutTradeOnly periodic {HideoutCraftHeartbeatInterval.TotalMinutes:0}m craft heartbeat";
+                return true;
+            }
 
             if (_completedMapsSinceBatch >= Math.Max(1, s.CraftingBatchMapInterval))
             {
@@ -2803,11 +2901,14 @@ namespace ForbiddenRitesSuite.Bot
                     if (bpItems != null && bpItems.Any(i => i != null && i.IsValid &&
                         !ProcessedBatchItemIds.Contains(i.LocalId) &&
                         ((!IsEndgameCraftingContext() && IsCampaignWeakSlotCraftCandidate(i, s)) ||
-                         IsWeakSlotSelfUpgradeCraftCandidate(i, s))))
+                         IsWeakSlotSelfUpgradeCraftCandidate(i, s) ||
+                         (s.BotOperatingMode == BotOperatingMode.HideoutTradeOnly && IsHighIlvlChaseCraftingBase(i, s)))))
                     {
-                        triggerReason = IsEndgameCraftingContext()
-                            ? "Endgame weak-slot self-upgrade candidate in backpack"
-                            : "Campaign weak-slot self-upgrade candidate in backpack";
+                        triggerReason = s.BotOperatingMode == BotOperatingMode.HideoutTradeOnly
+                            ? "HideoutTradeOnly chase crafting base(s) in backpack"
+                            : IsEndgameCraftingContext()
+                                ? "Endgame weak-slot self-upgrade candidate in backpack"
+                                : "Campaign weak-slot self-upgrade candidate in backpack";
                         return true;
                     }
                 }
@@ -2891,25 +2992,32 @@ namespace ForbiddenRitesSuite.Bot
             }
 
             bool craftedAny = false;
+            LastBatchLeftWinnersInBackpack = false;
+            _pendingCraftPassFromDeposit = false;
             try
             {
-                await SwitchToCraftOrDumpStashTabAsync();
-                var stashCtrl = LokiPoe.InGameState.StashUi.InventoryControl;
+                bool craftTabReady = await SwitchToCraftOrDumpStashTabAsync();
+                var stashCtrl = craftTabReady ? LokiPoe.InGameState.StashUi.InventoryControl : null;
                 var mainCtrl = LokiPoe.InGameState.InventoryUi.InventoryControl_Main;
-                if (stashCtrl?.Inventory?.Items == null || mainCtrl?.Inventory == null)
+                if (mainCtrl?.Inventory == null)
                     return false;
 
                 var bankroll = Poe2MarketAndMerchantEngine.AuditBankroll(s);
                 bool campaignMode = !IsEndgameCraftingContext();
+                bool hideoutTradeMode = s.BotOperatingMode == BotOperatingMode.HideoutTradeOnly;
                 var workItems = new List<(Item Item, bool FromStash)>();
 
-                if (campaignMode || LokiPoe.Me?.Level < 80)
+                if (campaignMode || LokiPoe.Me?.Level < 80 || hideoutTradeMode)
                 {
+                    int maxBpItems = hideoutTradeMode ? 5 : 3;
                     foreach (var bpCand in mainCtrl.Inventory.Items
                         .Where(i => i != null && i.IsValid && !i.IsCorrupted && !i.IsMirrored &&
                                     !ProcessedBatchItemIds.Contains(i.LocalId) &&
-                                    (IsCampaignWeakSlotCraftCandidate(i, s) || IsWeakSlotSelfUpgradeCraftCandidate(i, s)))
-                        .Take(3)
+                                    (IsCampaignWeakSlotCraftCandidate(i, s) ||
+                                     IsWeakSlotSelfUpgradeCraftCandidate(i, s) ||
+                                     (hideoutTradeMode && IsHighIlvlChaseCraftingBase(i, s))))
+                        .OrderByDescending(i => (i.Class ?? string.Empty).Contains("Jewel", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+                        .Take(maxBpItems)
                         .ToList())
                     {
                         ProcessedBatchItemIds.Add(bpCand.LocalId);
@@ -2917,12 +3025,27 @@ namespace ForbiddenRitesSuite.Bot
                     }
                 }
 
-                var stashCandidates = stashCtrl.Inventory.Items
-                    .Where(i => i != null && i.IsValid && !i.IsCorrupted && !i.IsMirrored &&
-                                !ProcessedBatchItemIds.Contains(i.LocalId) &&
-                                IsWorthKeepingForCraft(i, s))
-                    .Take(Math.Max(0, 4 - workItems.Count))
-                    .ToList();
+                if (!craftTabReady && workItems.Count == 0)
+                {
+                    Log.Warn("[Poe2AutoCraftingEngine] Aborting batched Stash crafting pass because switching to Craft/Dump tab failed and backpack has no craft candidates.");
+                    return false;
+                }
+                if (!craftTabReady)
+                {
+                    Log.WarnFormat("[Poe2AutoCraftingEngine] Craft/Dump tab switch failed; proceeding with {0} backpack craft candidate(s) only.", workItems.Count);
+                }
+
+                var stashCandidates = (craftTabReady && stashCtrl?.Inventory?.Items != null)
+                    ? stashCtrl.Inventory.Items
+                        .Where(i => i != null && i.IsValid && !i.IsCorrupted && !i.IsMirrored &&
+                                    !ProcessedBatchItemIds.Contains(i.LocalId) &&
+                                    (hideoutTradeMode
+                                        ? IsHighIlvlChaseCraftingBase(i, s)
+                                        : IsWorthKeepingForCraft(i, s)))
+                        .OrderByDescending(i => (i.Class ?? string.Empty).Contains("Jewel", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+                        .Take(Math.Max(0, (hideoutTradeMode ? 5 : 4) - workItems.Count))
+                        .ToList()
+                    : new List<Item>();
 
                 foreach (var stashCand in stashCandidates)
                 {
@@ -3022,7 +3145,8 @@ namespace ForbiddenRitesSuite.Bot
                     {
                         double magicScore = Poe2LootTriageEngine.ComputeWitchWeightedScore(bpItem);
                         double magicPromoteFloor = campaignMode ? 35.0 : 80.0;
-                        if (magicScore >= magicPromoteFloor || (isJewel && magicScore >= 55.0))
+                        bool forcePilotJewelPromote = isJewel && hideoutTradeMode;
+                        if (magicScore >= magicPromoteFloor || (isJewel && magicScore >= 55.0) || forcePilotJewelPromote)
                         {
                             string essenceOrRegal = SelectPreferredPromotionCurrency(bpItem);
                             InventoryTabType tabHint = essenceOrRegal.Contains("Essence", StringComparison.OrdinalIgnoreCase)
@@ -3051,9 +3175,10 @@ namespace ForbiddenRitesSuite.Bot
                     {
                         if (TryRouteProfitStopHitToMerchantQueue(bpItem, s))
                         {
-                            await SwitchToCraftOrDumpStashTabAsync();
-                            LokiPoe.InGameState.InventoryUi.InventoryControl_Main?.FastMove(bpItem.LocalId);
-                            await Coroutine.Sleep(180);
+                            // Keep crafted profit-stop winners in backpack so Ange MerchantUI lists them LIVE immediately after StashUi closes!
+                            LastBatchLeftWinnersInBackpack = true;
+                            Log.InfoFormat("[Poe2AutoCraftingEngine] Keeping profit-stop winner '{0}' in backpack for immediate LIVE Ange listing.",
+                                bpItem.FullName ?? bpItem.Name);
                             continue;
                         }
 
@@ -3167,9 +3292,19 @@ namespace ForbiddenRitesSuite.Bot
                             try { if (bpItem != null && bpItem.IsValid) upgName = bpItem.FullName ?? bpItem.Name ?? "item"; } catch { }
                             Log.InfoFormat("[Poe2AutoCraftingEngine] Crafted self-upgrade '{0}'! Keeping in backpack for immediate equip.", upgName);
                         }
+                        else if (Poe2MarketAndMerchantEngine.IsMerchantSellableItem(bpItem, s))
+                        {
+                            LastBatchLeftWinnersInBackpack = true;
+                            Log.InfoFormat("[Poe2AutoCraftingEngine] Keeping sellable crafted item '{0}' in backpack for Ange listing.",
+                                bpItem.FullName ?? bpItem.Name);
+                        }
                         else
                         {
-                            await SwitchToCraftOrDumpStashTabAsync();
+                            if (!await SwitchToCraftOrDumpStashTabAsync())
+                            {
+                                Log.Warn("[Poe2AutoCraftingEngine] Failed to return to Craft/Dump tab after crafting item; ending batch pass cleanly.");
+                                return craftedAny;
+                            }
                             LokiPoe.InGameState.InventoryUi.InventoryControl_Main?.FastMove(bpItem.LocalId);
                             await Coroutine.Sleep(180);
                         }
@@ -3332,6 +3467,7 @@ namespace ForbiddenRitesSuite.Bot
 
             if (bpCurrency != null)
             {
+                ClearMaterialMissingCooldown(currencyName);
                 mainCtrl.UseItem(bpCurrency.LocalId);
                 await Coroutine.Sleep(140);
                 mainCtrl.ApplyCursorTo(targetBackpackLocalId);
@@ -3343,44 +3479,74 @@ namespace ForbiddenRitesSuite.Bot
             if (!LokiPoe.InGameState.StashUi.IsOpened)
                 return false;
 
+            if (IsMaterialOnMissingCooldown(currencyName, DateTime.UtcNow))
+                return false;
+
             var targetTabType = ResolvePreferredTabTypeForMaterial(currencyName, preferredTabType);
             var tabs = GetTopLevelStashTabs(LokiPoe.InstanceInfo.StashTabs);
             var specialTab = tabs.FirstOrDefault(t => t != null && t.TabType == targetTabType);
             if (specialTab != null && LokiPoe.InGameState.StashUi.StashTabInfo?.DisplayIndex != specialTab.DisplayIndex)
             {
-                LokiPoe.InGameState.StashUi.TabControl?.SwitchToTabMouse(specialTab.DisplayIndex);
-                await Coroutine.Sleep(280);
+                var swRes = TownVendorAndStashTask.SwitchStashTabSafe(LokiPoe.InGameState.StashUi.TabControl, specialTab.DisplayIndex);
+                await global::ForbiddenRitesBot.Humanizer.SleepRangeAsync(250, 460);
+                if (swRes != SwitchToTabResult.None || LokiPoe.InGameState.StashUi.StashTabInfo?.DisplayIndex != specialTab.DisplayIndex)
+                {
+                    Log.WarnFormat("[Poe2AutoCraftingEngine] Failed to switch to currency tab '{0}' (Index={1}, res={2}).",
+                        specialTab.DisplayName, specialTab.DisplayIndex, swRes);
+                    return false;
+                }
             }
 
             InventoryControlWrapper currencyCtrl = null;
             var activeType = LokiPoe.InGameState.StashUi.StashTabInfo?.TabType;
-            if (activeType == InventoryTabType.Currency)
-                currencyCtrl = LokiPoe.InGameState.StashUi.CurrencyTab.GetByName(currencyName);
-            else if (activeType == InventoryTabType.Essence)
-                currencyCtrl = LokiPoe.InGameState.StashUi.EssenceTab.GetByName(currencyName);
-            else if (activeType == InventoryTabType.AbyssStash)
-                currencyCtrl = LokiPoe.InGameState.StashUi.AbyssTab.GetByName(currencyName);
-            else if (activeType == InventoryTabType.RitualStash)
-                currencyCtrl = LokiPoe.InGameState.StashUi.RitualTab.GetByName(currencyName);
-            else if (activeType == InventoryTabType.Delirium)
-                currencyCtrl = LokiPoe.InGameState.StashUi.DeliriumTab.GetByName(currencyName);
-            else if (activeType == InventoryTabType.BreachStash)
-                currencyCtrl = LokiPoe.InGameState.StashUi.BreachTab.GetByName(currencyName);
-            else if (activeType == InventoryTabType.SocketableStash)
-                currencyCtrl = LokiPoe.InGameState.StashUi.SocketableTab.GetByName(currencyName);
-
-            if (currencyCtrl != null && currencyCtrl.HasCustomTabOverride &&
-                currencyCtrl.CustomTabItem != null && currencyCtrl.CustomTabItem.StackCount >= 1)
+            for (int lookupAttempt = 0; lookupAttempt < 2; lookupAttempt++)
             {
-                currencyCtrl.UseItem();
-                await Coroutine.Sleep(150);
-                mainCtrl = LokiPoe.InGameState.InventoryUi.InventoryControl_Main;
-                mainCtrl?.ApplyCursorTo(targetBackpackLocalId);
-                await Coroutine.Sleep(240);
-                await ClearCursorSafelyAsync(mainCtrl);
-                return true;
+                activeType = LokiPoe.InGameState.StashUi.StashTabInfo?.TabType;
+                currencyCtrl = null;
+                if (activeType == InventoryTabType.Currency)
+                    currencyCtrl = LokiPoe.InGameState.StashUi.CurrencyTab.GetByName(currencyName);
+                else if (activeType == InventoryTabType.Essence)
+                    currencyCtrl = LokiPoe.InGameState.StashUi.EssenceTab.GetByName(currencyName);
+                else if (activeType == InventoryTabType.AbyssStash)
+                    currencyCtrl = LokiPoe.InGameState.StashUi.AbyssTab.GetByName(currencyName);
+                else if (activeType == InventoryTabType.RitualStash)
+                    currencyCtrl = LokiPoe.InGameState.StashUi.RitualTab.GetByName(currencyName);
+                else if (activeType == InventoryTabType.Delirium)
+                    currencyCtrl = LokiPoe.InGameState.StashUi.DeliriumTab.GetByName(currencyName);
+                else if (activeType == InventoryTabType.BreachStash)
+                    currencyCtrl = LokiPoe.InGameState.StashUi.BreachTab.GetByName(currencyName);
+                else if (activeType == InventoryTabType.SocketableStash)
+                    currencyCtrl = LokiPoe.InGameState.StashUi.SocketableTab.GetByName(currencyName);
+
+                if (currencyCtrl != null && currencyCtrl.HasCustomTabOverride &&
+                    currencyCtrl.CustomTabItem != null && currencyCtrl.CustomTabItem.StackCount >= 1)
+                {
+                    currencyCtrl.UseItem();
+                    await Coroutine.Sleep(150);
+                    mainCtrl = LokiPoe.InGameState.InventoryUi.InventoryControl_Main;
+                    mainCtrl?.ApplyCursorTo(targetBackpackLocalId);
+                    await Coroutine.Sleep(240);
+                    await ClearCursorSafelyAsync(mainCtrl);
+                    return true;
+                }
+
+                if (lookupAttempt == 0)
+                    await global::ForbiddenRitesBot.Humanizer.SleepRangeAsync(200, 360);
             }
 
+            MarkMaterialMissing(currencyName, DateTime.UtcNow);
+            if (Poe2MarketAndMerchantEngine.IsWorkingOrbEligibleForRestock(currencyName))
+                Poe2MarketAndMerchantEngine.NotifyWorkingOrbDepleted(currencyName);
+
+            Log.WarnFormat(
+                "[Poe2AutoCraftingEngine] Currency lookup failed for '{0}' (activeTab={1}, targetTab={2}, ctrlFound={3}, customOverride={4}, stack={5}). Skipping for {6:0}m.",
+                currencyName,
+                activeType?.ToString() ?? "null",
+                targetTabType,
+                currencyCtrl != null,
+                currencyCtrl?.HasCustomTabOverride ?? false,
+                currencyCtrl?.CustomTabItem?.StackCount ?? -1,
+                MissingMaterialCooldown.TotalMinutes);
             return false;
         }
 
@@ -3732,6 +3898,11 @@ namespace ForbiddenRitesSuite.Bot
                 var item = FindItemAtBackpackAnchor(anchorPos);
                 if (item == null || !item.IsValid || item.IsCorrupted || item.IsMirrored || !item.IsIdentified)
                     continue;
+                if (Poe2MarketAndMerchantEngine.IsItemBlockedAsWithdrawnDeadStock(item))
+                {
+                    Log.DebugFormat("[AutoCraft] Skipping Pre-Ange Exalt slam on withdrawn dead stock '{0}'.", item.FullName ?? item.Name);
+                    continue;
+                }
 
                 string cls = item.Class ?? string.Empty;
                 bool isJewel = cls.Contains("Jewel", StringComparison.OrdinalIgnoreCase);

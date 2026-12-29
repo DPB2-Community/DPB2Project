@@ -3034,7 +3034,7 @@ namespace ForbiddenRitesSuite.Bot
                             }
 
                             bool activatedAfter = false;
-                            int pollTries = isTerrainLever ? 10 : (isKeyPedestal ? 6 : 1);
+                            int pollTries = isBossPlatformLever ? 24 : (isTerrainLever ? 12 : (isKeyPedestal ? 6 : 1));
                             for (int p = 0; p < pollTries; p++)
                             {
                                 if (!LokiPoe.IsInGame || LokiPoe.Me == null)
@@ -3077,12 +3077,20 @@ namespace ForbiddenRitesSuite.Bot
                             }
                             else if (tries >= 2)
                             {
+                                string rawStages = string.Empty;
+                                try
+                                {
+                                    var smStages = priorityQuestObj?.Components?.StateMachineComponent?.StageStates;
+                                    if (smStages != null)
+                                        rawStages = string.Join(",", smStages.Where(s => s != null).Select(s => $"{s.Name}={s.Value}"));
+                                }
+                                catch { }
                                 _tempUnreachableUntilMs[qId] = _reachabilityEpochSw.ElapsedMilliseconds + 45000;
                                 if (BlockedDoorTracker.IsDoorOrGateLike(qName, qMeta))
                                     BlockedDoorTracker.MarkBlockedWithCooldown(qId, 45000);
                                 _attemptCounts.Remove(qId);
-                                Log.InfoFormat("[LootAndInteractTask] Quest mechanism '{0}' (Id={1}, KeyPedestal={2}) did not activate after 2 clicks; cooling down 45s instead of permanent blacklist.",
-                                    qName, qId, isKeyPedestal);
+                                Log.InfoFormat("[LootAndInteractTask] Quest mechanism '{0}' (Id={1}, KeyPedestal={2}, Stages=[{3}]) did not activate after 2 clicks; cooling down 45s instead of permanent blacklist.",
+                                    qName, qId, isKeyPedestal, rawStages);
                             }
 
                             if (LokiPoe.InGameState.CheckPointUi.IsOpened)
@@ -4842,9 +4850,20 @@ namespace ForbiddenRitesSuite.Bot
                     {
                         if (p.Completed || _blacklistedIds.Contains(p.Id) || IsTemporarilyUnreachable(p.Id))
                             return false;
+                        var activeMode = s?.BotOperatingMode ?? BotOperatingMode.SoloCampaignAndMaps;
+                        if (!ShouldAllowFollowerMechanicReturn(activeMode, p.Kind))
+                            return false;
+                        if (string.Equals(p.Kind, "RitualAltar", StringComparison.OrdinalIgnoreCase) &&
+                            !ShouldAllowRitualInZone(
+                                activeMode,
+                                ForbiddenRitesSettings.Instance?.RushObjectives == true,
+                                string.Equals(LokiPoe.CurrentWorldArea?.Id, "G1_2", StringComparison.OrdinalIgnoreCase)))
+                        {
+                            return false;
+                        }
                         if (string.Equals(p.Kind, "SpecialChest", StringComparison.OrdinalIgnoreCase) &&
                             !ShouldAllowStrongboxInteraction(
-                                s?.BotOperatingMode ?? BotOperatingMode.SoloCampaignAndMaps,
+                                activeMode,
                                 isStrongBox: LokiPoe.ObjectManager.GetObjectById(p.Id) is Chest sc && sc.IsStrongBox))
                         {
                             return false;
@@ -6732,6 +6751,15 @@ namespace ForbiddenRitesSuite.Bot
         public static bool ShouldAllowStrongboxInteraction(BotOperatingMode mode, bool isStrongBox) =>
             !(mode == BotOperatingMode.PartyFollowLeader && isStrongBox);
 
+        /// <summary>
+        /// In PartyFollowLeader mode, followers must NOT break formation to start or revisit
+        /// league mechanic POIs (Ritual altars, Expedition detonators, Runeshapes, Delirium mirrors,
+        /// Breaches, Abyssal Depths). Only GroundLoot (when FollowLootEnabled) may be picked up nearby.
+        /// </summary>
+        public static bool ShouldAllowFollowerMechanicReturn(BotOperatingMode mode, string kind) =>
+            mode != BotOperatingMode.PartyFollowLeader ||
+            string.Equals(kind, "GroundLoot", StringComparison.OrdinalIgnoreCase);
+
         public static bool ShouldUsePermanentMechanicBlacklist(
             string kind,
             bool isBreachLikePoi,
@@ -7267,30 +7295,6 @@ namespace ForbiddenRitesSuite.Bot
                             }
                             Log.InfoFormat("[LootAndInteractTask] Buying Ritual Favor '{0}' (Score={1:F0}, Cost={2} Tribute)!",
                                 entry.Item.FullName ?? entry.Item.Name, entry.Score, tributeCost);
-                            int deferDiscount = 0;
-                            int deferFee = 0;
-                            int deferTotal = 0;
-                            var deferCostRes = ctrl.GetItemDeferalCostEx(entry.Item.LocalId, out deferDiscount, out deferFee, out deferTotal);
-                            if (deferCostRes == GetItemDeferalCostResult.NoTooltip)
-                            {
-                                ctrl.ViewItemsInInventory((inv, itm) => itm != null && itm.IsValid && itm.LocalId == entry.Item.LocalId, () => LokiPoe.InGameState.RitualFavorsUi.IsOpened && LokiPoe.InGameState.RitualFavorsUi.IsDeferItemActive);
-                                await Coroutine.Sleep(150);
-                                ctrl = LokiPoe.InGameState.RitualFavorsUi.InventoryControl;
-                                if (ctrl != null)
-                                    deferCostRes = ctrl.GetItemDeferalCostEx(entry.Item.LocalId, out deferDiscount, out deferFee, out deferTotal);
-                            }
-                            if (ctrl == null || !IsRitualDeferCostReadableAndAffordable(deferCostRes, deferTotal, LokiPoe.InstanceInfo.Ritual.Tributes))
-                            {
-                                Log.WarnFormat("[LootAndInteractTask] Skipping Ritual defer of '{0}' — unreadable or unaffordable deferral cost (Result={1}, Discount={2}, Fee={3}, Total={4}, Available={5}).",
-                                    entry.Item.FullName ?? entry.Item.Name, deferCostRes, deferDiscount, deferFee, deferTotal, LokiPoe.InstanceInfo.Ritual.Tributes);
-                                processedLocalIds.Add(entry.Item.LocalId);
-                                _failedRitualDeferLocalIds.Add(entry.Item.LocalId);
-                                await ExitRitualDeferModeAsync();
-                                continue;
-                            }
-
-                            Log.InfoFormat("[LootAndInteractTask] Ritual deferral cost verified for '{0}' (Discount={1}, Fee={2}, Total={3} Tribute).",
-                                entry.Item.FullName ?? entry.Item.Name, deferDiscount, deferFee, deferTotal);
                             ctrl.FastMove(entry.Item.LocalId, true, true);
                             processedLocalIds.Add(entry.Item.LocalId);
                             await Coroutine.Sleep(350);
@@ -7427,30 +7431,6 @@ namespace ForbiddenRitesSuite.Bot
                         {
                             Log.InfoFormat("[LootAndInteractTask] Sweeping high-value non-Unique Ritual Favor '{0}' (Score={1:F0}, Cost={2} Tribute)!",
                                 entry.Item.FullName ?? entry.Item.Name, entry.Score, tributeCost);
-                            int deferDiscount = 0;
-                            int deferFee = 0;
-                            int deferTotal = 0;
-                            var deferCostRes = ctrl.GetItemDeferalCostEx(entry.Item.LocalId, out deferDiscount, out deferFee, out deferTotal);
-                            if (deferCostRes == GetItemDeferalCostResult.NoTooltip)
-                            {
-                                ctrl.ViewItemsInInventory((inv, itm) => itm != null && itm.IsValid && itm.LocalId == entry.Item.LocalId, () => LokiPoe.InGameState.RitualFavorsUi.IsOpened && LokiPoe.InGameState.RitualFavorsUi.IsDeferItemActive);
-                                await Coroutine.Sleep(150);
-                                ctrl = LokiPoe.InGameState.RitualFavorsUi.InventoryControl;
-                                if (ctrl != null)
-                                    deferCostRes = ctrl.GetItemDeferalCostEx(entry.Item.LocalId, out deferDiscount, out deferFee, out deferTotal);
-                            }
-                            if (ctrl == null || !IsRitualDeferCostReadableAndAffordable(deferCostRes, deferTotal, LokiPoe.InstanceInfo.Ritual.Tributes))
-                            {
-                                Log.WarnFormat("[LootAndInteractTask] Skipping Ritual defer of '{0}' — unreadable or unaffordable deferral cost (Result={1}, Discount={2}, Fee={3}, Total={4}, Available={5}).",
-                                    entry.Item.FullName ?? entry.Item.Name, deferCostRes, deferDiscount, deferFee, deferTotal, LokiPoe.InstanceInfo.Ritual.Tributes);
-                                processedLocalIds.Add(entry.Item.LocalId);
-                                _failedRitualDeferLocalIds.Add(entry.Item.LocalId);
-                                await ExitRitualDeferModeAsync();
-                                continue;
-                            }
-
-                            Log.InfoFormat("[LootAndInteractTask] Ritual deferral cost verified for '{0}' (Discount={1}, Fee={2}, Total={3} Tribute).",
-                                entry.Item.FullName ?? entry.Item.Name, deferDiscount, deferFee, deferTotal);
                             ctrl.FastMove(entry.Item.LocalId, true, true);
                             processedLocalIds.Add(entry.Item.LocalId);
                             await Coroutine.Sleep(350);

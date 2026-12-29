@@ -58,3 +58,23 @@ description: Ruetoo PoE2 1.0 Squirechair Autobomber (Summon Squire / Whirling As
   - `Aura Skills #% increased Magnitudes`: `explicit.stat_315791320`.
   - `Bolting Quarterstaff` (`weapon.warstaff`, `3`-sock) is pure Elemental (`100%` scales with `Elemental Weakness` + `Exposure`; ideal runes: `5%` extra all Ele + `20%` extra random Ele + `50%` vs Rare/Unique).
 - **Flask / Charm Traps:** Skip `Thawing Charm` when Boots already roll `Cannot Be Frozen` (e.g. `Grim Road`); skip `Olroth's Resolve` on `0`-Ward builds (`132%` more charges, Guard scales only off Runic Ward); skip `Opportunity` Life Flask (`Cannot be Used manually` — Perfect Timing only).
+
+## Stage 3 Mirror-Tier Milestone (`2026-12-29` Mobalytics Sync)
+
+- **Source:** Ruetoo `1.0 Squirechair Autobomber` (`updatedAt: 2026-12-29T19:11:42Z`, variant `Stage 3` `f37b87c8-3af4-4c35-9823-b5617d52c509`).
+- **Critical Local Override Preserved:** Mobalytics still lists `ancestral-call-ii` on `Summon Squire` — **always keep local `Stoicism II` override** until GGG fixes the `1.0.1 Hotfix 5` crash.
+- **Banner & Skill Overhaul (`main=110, set1=15, set2=15`):**
+  - `Enduring Legacy` adds **`Dialla's Desire`**; `Blasphemy` switches to **`Temporal Chains`** + `Slow Potency`.
+  - `War Banner` moves to `WS2` (`Daresso's Passion`, `Expanse`, `Prolonged Duration II`, `Subjugation`).
+  - Separate `Dread Banner` (`WS2`: `Expanse`, `Prolonged Duration II`, `Refraction II`) and `Defiance Banner` (`WS2`: `Expanse`, `Prolonged Duration II`).
+  - **`Karui Standard`** (`Maim`, `Culling Strike I`, `Elemental Armament II`, `Magnified Area II`, `Cooldown Recovery II`) replaces `Kalguuran`/`Maraketh Standard`.
+  - `Engage` (`WS1`: `Rapid Attacks II`, `Efficiency II`, `Rage III`, `Ancestral Call II`, `Magnified Area II`); `Overwhelming Presence` swaps `Herbalism II` → **`Uhtred's Exodus`**; `Transience` adds **`Her Declaration`**.
+  - Passives add `Hunter's Talisman`, `Lucky Rabbit Foot`, `Time Manipulation`, `Feathered Fletching`; drop `Sic 'Em`, `Captivating Companionship`, `Bond of the Owl`, `Alchemical Oil`.
+- **Stage 3 Keep / Craft Want List:**
+  - **2-socket iLvl 82 Sceptre:** T2 Spirit fracture → Chaos for Ally Crit Chance → `Perfect Essence of Command` (Aura Mag) → `Ancient Jawbone` + `Omen of Abyssal Echoes` (Ally Crit Damage).
+  - **2-socket iLvl 82 `Vaal Mitts` / `Massive Mitts`:** Fracture T1 Armour as Elemental → T1 Life + Armour%/flat → `Ancient Rib` + `Omen of Light`/`Abyssal Echoes` → T1 res → `Essence of Horror` (60% socket mod) → `Emergent Protection` + `Rune of Renown`.
+  - **2-socket iLvl 82 `Noble Sabatons`:** `Bloodvial of Eldra` fracture (Chill immunity + Sprint speed / T1 MS / T1 Life).
+  - **3-socket `Crown of Eyes`:** `3× Bear Idol` for Squire AoE.
+  - **Uniques / Jewels / Charms:** `The Black Cat` (4th charm), `Lavianga's Spirits`, `Mageblood`, `Kalandra's Touch`, `The Fallen Formation`, `The Hallowed Monarch`, `Gold Amulet`, **`The Pale Sovereign's Demand`** (lesser influence + Moderate Influence/Vigour/Morale).
+  - **Jewel Craft:** Fracture `24%` Minion Crit Damage → Chaos for Minion Attack Speed → `Potent Liquid Ferocity` 50/50 → `Preserved Cranium` + `Omen of Abyssal Echoes` (Aura ~1/20).
+  - **Anoint / Megalomaniac:** **`Gigantic Following`** (active target on `Mule`), `Growing Swarm`, or `Right Hand of Darkness`.

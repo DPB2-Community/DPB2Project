@@ -731,7 +731,7 @@
           "WeaponSet": 1,
           "Priority": 100,
           "MinLevel": 90,
-          "TargetSupports": [ "Whirling Assault", "Elemental Armament II", "Ancestral Call II", "Feeding Frenzy II", "Vorana's Siege" ]
+          "TargetSupports": [ "Whirling Assault", "Elemental Armament II", "Stoicism II", "Feeding Frenzy II", "Vorana's Siege" ]
         },
         {
           "SkillName": "Kalguuran Standard",

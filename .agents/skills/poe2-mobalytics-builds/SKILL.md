@@ -18,8 +18,10 @@ Standard `firecrawl_scrape` (`formats: ["markdown"]`) only renders the default f
    - Large MCP responses may be saved as a JSON wrapper (`{"rawHtml": "..."}`); unwrap `json.loads(text)["rawHtml"]` before parsing HTML.
 2. Locate the `<script>` tag containing `window.__PRELOADED_STATE__=` and decode the JSON object.
 3. Navigate to:
-   `state["poe2State"]["apollo"]["graphqlV2"]["queries"][i]["state"]["data"][0]["game"]["documents"]["userGeneratedDocumentBySlug"]`
-   (find the query entry containing `userGeneratedDocumentBySlug`).
+   `state["poe2State"]["apollo"]["graphqlV2"]["queries"][i]["state"]["data"][0]["game"]["documents"]`
+   - Standard `/poe-2/builds/...` URLs use **`userGeneratedDocumentBySlug`**.
+   - Profile-scoped `/poe-2/profile/<user>/builds/...` URLs use **`userGeneratedDocumentBySlugifiedName`**.
+   - Guard against `None` entries in `queries[]` and `data[]`, and read the ISO timestamp from **`doc["data"]["updatedAt"]`**.
 4. Extract:
    - **Variant titles & notes:** `data.content[11].data.childrenVariants` (`id` -> `title`, rich-text notes).
    - **Variants array:** `data.data.buildVariants.values`:
