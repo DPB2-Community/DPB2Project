@@ -31,6 +31,8 @@ powershell -ExecutionPolicy Bypass -File "<WORKSPACE_ROOT>\.agents\skills\dpb2-e
 powershell -ExecutionPolicy Bypass -File "<WORKSPACE_ROOT>\.agents\skills\dpb2-ecosystem-and-ops\scripts\Verify-Dpb2Ecosystem.ps1" -AuditKnowledgebaseUrls
 ```
 
+- **GitHub Topic/Search Malware Triage**: Before recommending or reading code from unfamiliar `poe2-*` GitHub repos, check root contents, license, forks, and open issues via GitHub REST API. Treat repos with no license / 0 forks / only `README.md` + `assets/` (fake-star bait) or cloned `initial.cpp` + `security.md` SEO-spam repos (e.g., `RESP-PathOfExile2-Trade-Helper-Price-Checker`) as untrusted and never download or execute them.
+
 ## 2. Reference Documentation & Runbooks
 
 1. **`knowledgebase/04-dpb2-poe2-tools-and-ecosystem.md`** — Fast lookup for all 27 CLI flags, 12 `ApplicationExitCodes`, `ProcessHookManager` lease protocol, `POE2Radar` AOB pointer chain, commercial plugins (`ExPlugins`, `Philtomation`, `Auto Merchant`), and `PoE1`-quarantined exclusions.
@@ -47,7 +49,8 @@ powershell -ExecutionPolicy Bypass -File "<WORKSPACE_ROOT>\.agents\skills\dpb2-e
 - **`McpEval.dll` Sync & `LocalPlayer` Vitals/XP Properties**: `Compile-Dpb2Extension.ps1 -ProjectPath "DPBMcpEval\McpEval.csproj"` outputs to `DPBMcpEval\bin\Release\net10.0-windows\McpEval.dll` without auto-syncing; copy `McpEval.dll` and `McpHttpServer.cs` to `DPB2_Live\Plugins\McpEval\` before restarting DPB2. Note that `LocalPlayer` exposes `EnergyShieldMax` (never `MaxEnergyShield`), `MaxHealth`, `MaxMana`, `Level`, `Experience`, `ExperienceGainedThisLevel`, `ExperienceLeftThisLevel`, and `ExperiencePercent`.
 - **Interactive Hook Constraint (`InjectionFailed (10)`)**: `SoftMagic.dll` requires an interactive desktop session token to inject into `PathOfExile.exe`; never launch `DreamPoeBot.exe` from a headless background shell. If `DreamPoeBot.exe` crashes abruptly while attached, `PathOfExile.exe` must be restarted before re-attaching.
 - **Live Economy, Currency Exchange & Trade Rate-Limit Integrations**:
-  - **`poe.ninja` PoE2 Exchange API**: `GET https://poe.ninja/poe2/api/economy/exchange/current/overview?league={League}&type={Type}` across 13 active categories (`Currency`, `Fragments`, `Runes`, `SoulCores`, `Idols`, `UncutGems`, `LineageSupportGems`, `Essences`, `Ritual`, `Delirium`, `Breach`, `Expedition`, `Abyss`).
+  - **`poe.ninja` PoE2 Exchange API**: `GET https://poe.ninja/poe2/api/economy/exchange/current/overview?league={League}&type={Type}` across 15 active categories (`Currency`, `Fragments`, `Runes`, `SoulCores`, `Idols`, `UncutGems`, `LineageSupportGems`, `Essences`, `Ritual`, `Delirium`, `Breach`, `Expedition`, `Abyss`, `Verisium`, `Forgemarks`), with `poe2db.tw/us/Economy_*` HTML fallback when rate-limited/blocked.
+  - **Official GGG *Conquerors of Wraeclast* Live Castle API**: `GET https://web.poecdn.com/api/endgame-castles/Conquerors%20of%20Wraeclast` (GGG News `#13210`, unauthenticated JSON; wrapped in `ForbiddenRitesMarketApp/Services/ConquerorsCastlesService.cs`).
   - **`PathOfTrading` Public R2 Currency Matrix**: `GET https://data.aurecueil.uk/index.json` and `GET https://data.aurecueil.uk/poe2/current.json` (hourly 10-tuple `[have, want, via, tsIdx, buyH, buyW, sellH, sellW, volH, volW]` providing bid/ask spreads and volume for `CurrencyExchangeUi`).
   - **GGG `/api/trade2` 5-Window Rate Limiter**: Enforce `Account (8:5s)` and `IP (12:4s, 16:12s, 50:300s, 1000:21600s)` sliding token buckets with phantom-hit detection (`Aurecueil/PathOfTrading` `limiter.rs`) on all automated trade queries.
 
@@ -67,6 +70,7 @@ Invoke-RestMethod -Method Post -Uri "http://localhost:5150/api/control/restart-d
 
 - **Session Tracker Endpoints**: `Dpb2Supervisor.App` aggregates `/health` (`DPBMcpEval`) and `http://127.0.0.1:17889/api/session-stats` (`MarketBridgeService`) into `SessionTracker` (XP/h, Farming/Market/Combined Profit/h, Gold/h, Zones/h, Recent Drops). Reset via `POST http://localhost:5150/api/session/reset`.
 - **Live Build Lock & `wwwroot` Cache-Busting**: While `Dpb2Supervisor.App.exe` is running, `-c Release` fails with `MSB3027` (`Dpb2Supervisor.Core.dll` locked). Verify edits with `-c Debug`, and ask the user to exit the tray app before `-c Release` (preserving the interactive desktop session token). When editing `wwwroot/app.js` or `styles.css`, always bump `?v=...` in `wwwroot/index.html` and copy `wwwroot/` to `bin\Release\net10.0-windows\wwwroot\` for immediate browser refresh.
+- **Live `ForbiddenRitesMarketApp.exe` Build Lock & `#nullable`**: When editing `ForbiddenRitesMarketApp` while the stack is running, omit nullable reference annotations (`T?`, which emit `CS8632`) and verify edits with `dotnet build ... -c Debug --no-restore`; run `-c Release` only after the user closes the stack (otherwise `MSB3027` locks `apphost.exe`).
 
 ## 5. Anti-Loop Watchdog, Fast Rebuild-Restart & Spacebar Sprint
 

@@ -3360,23 +3360,23 @@ namespace EmpiricalTests
             if (passRetryLatch) s_passed++;
             Console.WriteLine($"[{(passRetryLatch ? "PASS" : "FAIL")}] DEL2 Bounded Retry Latch: A1Fail={attempt1Fail}, A3Fail={attempt3Fail}, A1Pass={attempt1Pass}");
 
-            // 3. Fracturing Mirror on-path restriction & Augury lever whitelist
+            // 3. Fracturing Mirror 95f detour radius (no +6f origin check) & Augury lever whitelist
             s_total++;
             Vector2i origin = new Vector2i(10, 10);
             Vector2i myPos = new Vector2i(110, 10);
             bool pointBlankBehindOk = LootAndInteractTask.IsFracturingMirrorOnPath(myPos, new Vector2i(95, 10), origin, 15f);
-            bool behind30Rejected = !LootAndInteractTask.IsFracturingMirrorOnPath(myPos, new Vector2i(80, 10), origin, 30f);
-            bool ahead25Ok = LootAndInteractTask.IsFracturingMirrorOnPath(myPos, new Vector2i(135, 10), origin, 25f);
-            bool far50Rejected = !LootAndInteractTask.IsFracturingMirrorOnPath(myPos, new Vector2i(160, 10), origin, 50f);
-            bool unknownOrigin25Rejected = !LootAndInteractTask.IsFracturingMirrorOnPath(myPos, new Vector2i(135, 10), Vector2i.Zero, 25f);
+            bool behind30Ok = LootAndInteractTask.IsFracturingMirrorOnPath(myPos, new Vector2i(80, 10), origin, 30f);
+            bool ahead90Ok = LootAndInteractTask.IsFracturingMirrorOnPath(myPos, new Vector2i(200, 10), origin, 90f);
+            bool far110Rejected = !LootAndInteractTask.IsFracturingMirrorOnPath(myPos, new Vector2i(220, 10), origin, 110f);
+            bool unknownOrigin80Ok = LootAndInteractTask.IsFracturingMirrorOnPath(myPos, new Vector2i(190, 10), Vector2i.Zero, 80f);
             bool leversWhitelisted = LootAndInteractTask.IsWhitelistedInDeliriumFogSprint("Lever", "Metadata/Terrain/Galleries/DoorLever") &&
                                      LootAndInteractTask.IsWhitelistedInDeliriumFogSprint("Waterways Lever", "Metadata/Terrain/WaterLevelLever") &&
                                      LootAndInteractTask.IsWhitelistedInDeliriumFogSprint("Prison Lever", "Metadata/Objects/PrisonLever") &&
                                      LootAndInteractTask.IsWhitelistedInDeliriumFogSprint("Switch", "Metadata/Objects/CryptSecretDoorSwitch") &&
                                      !LootAndInteractTask.IsWhitelistedInDeliriumFogSprint("Strongbox", "Metadata/Chests/StrongBoxes/Strongbox");
-            bool passLootGuards = pointBlankBehindOk && behind30Rejected && ahead25Ok && far50Rejected && unknownOrigin25Rejected && leversWhitelisted;
+            bool passLootGuards = pointBlankBehindOk && behind30Ok && ahead90Ok && far110Rejected && unknownOrigin80Ok && leversWhitelisted;
             if (passLootGuards) s_passed++;
-            Console.WriteLine($"[{(passLootGuards ? "PASS" : "FAIL")}] DEL3 Mirror On-Path & Levers: PointBlank={pointBlankBehindOk}, Behind30Rej={behind30Rejected}, Ahead25={ahead25Ok}, Far50Rej={far50Rejected}, UnknownOrig25Rej={unknownOrigin25Rejected}, Levers={leversWhitelisted}");
+            Console.WriteLine($"[{(passLootGuards ? "PASS" : "FAIL")}] DEL3 Mirror 95f Radius & Levers: PointBlank={pointBlankBehindOk}, Behind30={behind30Ok}, Ahead90={ahead90Ok}, Far110Rej={far110Rejected}, UnknownOrig80={unknownOrigin80Ok}, Levers={leversWhitelisted}");
 
             // 4. Minimap boss icon filter & DeliriumFogSprint combat pull suppression
             s_total++;

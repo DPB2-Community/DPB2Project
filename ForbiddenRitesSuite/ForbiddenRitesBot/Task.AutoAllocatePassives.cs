@@ -603,7 +603,13 @@ namespace ForbiddenRitesSuite.Bot
             {
                 return true;
             }
-            return target.GraphId > 0 && candidate.NodeId == target.GraphId;
+            if (target.GraphId > 0 && candidate.NodeId == target.GraphId)
+                return true;
+            // PoE2 1.0 re-indexes Multichoice Atlas nodes (e.g. AtlasEssenceNotable11 -> WhiteEssencesMultichoice_)
+            // while preserving their DisplayName.
+            return !string.IsNullOrWhiteSpace(target.DisplayName) &&
+                   !string.IsNullOrWhiteSpace(candidate.Name) &&
+                   string.Equals(candidate.Name.Trim(), target.DisplayName.Trim(), StringComparison.OrdinalIgnoreCase);
         }
 
         public static AtlasAllocationPick SelectNextAtlasPassiveCandidate(
@@ -1485,8 +1491,13 @@ namespace ForbiddenRitesSuite.Bot
                         suppressedPoolsThisPass.Add(activePool);
                         continue;
                     }
-                    Log.InfoFormat("[AutoAllocatePassivesTask] No eligible planned/safe node found for {0} pool ({1} pts avail, strategy={2}); skipping {0} this visit.",
-                        activePool, livePools[0].Value, effectiveStrategy);
+                    var allocDebug = allCandidates
+                        .Where(c => ClassifyAtlasSubtree(c.DatId, c.NodeId) == activePool && !c.IsAllocated && c.CanBeAllocate)
+                        .Take(12)
+                        .Select(c => $"{c.NodeId}:{c.DatId}({c.Name},var={c.HasVariantsOrMastery},sc={ScoreAtlasPassiveNode(c.Name, c.DatId, c.StatTexts, c.HasVariantsOrMastery):F0})")
+                        .ToList();
+                    Log.InfoFormat("[AutoAllocatePassivesTask] No eligible planned/safe node found for {0} pool ({1} pts avail, strategy={2}, allocatable={3} [{4}]); skipping {0} this visit.",
+                        activePool, livePools[0].Value, effectiveStrategy, allocDebug.Count, string.Join("; ", allocDebug));
                     if (!allCandidates.Any(c => ClassifyAtlasSubtree(c.DatId, c.NodeId) == activePool && !c.IsAllocated && c.CanBeAllocate))
                     {
                         _cappedAtlasPoolPoints[activePool] = livePools[0].Value;
@@ -1504,6 +1515,48 @@ namespace ForbiddenRitesSuite.Bot
                     ? LokiPoe.InGameState.AtlasSkillsUi.ChoosePassiveMastery(nextPick.NodeId, nextPick.VariantMasteryId)
                     : LokiPoe.InGameState.AtlasSkillsUi.ChoosePassive(nextPick.NodeId);
                 await Coroutine.Sleep(220);
+
+                // PoE2 1.0 re-indexes Multichoice Atlas variant GraphIds; on MasteryIdNotFount, resolve live options from wrapper.PassiveSkillVariants.
+                if (chErr == LokiPoe.InGameState.ChoosePassiveError.MasteryIdNotFount &&
+                    dict.TryGetValue(nextPick.NodeId, out long variantNodeAddr))
+                {
+                    var varWrapper = LookupAtlasPassiveWrapper(nextPick.NodeId, variantNodeAddr, livePasByAddr, livePasById);
+                    var liveVars = varWrapper?.PassiveSkillVariants;
+                    if (liveVars != null && liveVars.Count > 0)
+                    {
+                        var varIds = new List<int>(liveVars.Count);
+                        foreach (var lv in liveVars)
+                        {
+                            try { int vid = Convert.ToInt32(lv); if (vid > 0) varIds.Add(vid); } catch { }
+                        }
+                        Log.InfoFormat("[AutoAllocatePassivesTask] Live PassiveSkillVariants for '{0}' (Id={1}): [{2}] (stale={3}).",
+                            nextPick.Name, nextPick.NodeId, string.Join(", ", varIds), nextPick.VariantMasteryId);
+                        foreach (int liveVarId in varIds)
+                        {
+                            if (liveVarId == nextPick.VariantMasteryId)
+                                continue;
+                            var retryErr = LokiPoe.InGameState.AtlasSkillsUi.ChoosePassiveMastery(nextPick.NodeId, liveVarId);
+                            await Coroutine.Sleep(220);
+                            if (retryErr == LokiPoe.InGameState.ChoosePassiveError.None ||
+                                (retryErr == LokiPoe.InGameState.ChoosePassiveError.FailedToAssign && LokiPoe.InGameState.AtlasSkillsUi.IsApplyEnabled))
+                            {
+                                Log.InfoFormat("[AutoAllocatePassivesTask] Resolved live variant Id={0} for '{1}' (NodeId={2})!",
+                                    liveVarId, nextPick.Name, nextPick.NodeId);
+                                chErr = LokiPoe.InGameState.ChoosePassiveError.None;
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                // DreamPoeBot.xml: FailedToAssign means input may have occurred; check Apply preview button before falling back.
+                if (chErr == LokiPoe.InGameState.ChoosePassiveError.FailedToAssign &&
+                    LokiPoe.InGameState.AtlasSkillsUi.IsApplyEnabled)
+                {
+                    Log.InfoFormat("[AutoAllocatePassivesTask] AtlasSkillsUi.IsApplyEnabled is true after FailedToAssign for '{0}' (Id={1}, Variant={2}) — treating selection as staged.",
+                        nextPick.Name, nextPick.NodeId, nextPick.VariantMasteryId);
+                    chErr = LokiPoe.InGameState.ChoosePassiveError.None;
+                }
 
                 // DreamPoeBot.dll 0.4.5.104/0.4.6.15+ ChoosePassive() can return NoPassivesToUse or FailedToAssign
                 // on both League sub-trees and off-screen Generic nodes (e.g. Y > 720 at 1280x720) even when CanBeAllocate is true.

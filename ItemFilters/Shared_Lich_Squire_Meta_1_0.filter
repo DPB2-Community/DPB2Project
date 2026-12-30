@@ -308,11 +308,21 @@ Show
 # Chance Orb & Craft Bases (Normal/Magic/Rare)
 Show
     Rarity = Normal
-    BaseType == "Utility Belt" "Heavy Belt" "Gold Ring" "Stellar Amulet" "Sanctuary Sword" "Lavish Crown" "Gold Circlet"
+    BaseType == "Utility Belt" "Heavy Belt" "Fine Belt" "Gold Ring" "Stellar Amulet" "Sanctuary Sword" "Lavish Crown" "Gold Circlet"
     SetFontSize 34
     SetTextColor 255 200 100 255
     SetBorderColor 255 200 100 255
     SetBackgroundColor 35 20 5 235
+    MinimapIcon 2 Yellow Diamond
+
+# ilvl 82+ high-tier Belt & Amulet craft bases (Magic/Normal)
+Show
+    Class "Belt"
+    ItemLevel >= 82
+    SetFontSize 33
+    SetTextColor 255 225 100 255
+    SetBorderColor 235 190 70 245
+    SetBackgroundColor 38 28 8 235
     MinimapIcon 2 Yellow Diamond
 
 # All Rare Jewellery (Rings, Amulets, Belts — huge across ALL meta builds)
@@ -383,9 +393,20 @@ Show
     PlayEffect Purple
     MinimapIcon 1 Purple Circle
 
+# Rending Staff (Soulrend WS1) & Chiming Staff (Sigil of Power WS2) — all Rares + iLvl 78+ craft bases!
 Show
-    BaseType "Withered Wand" "Attuned Wand" "Siphoning Wand" "Volatile Wand" "Bone Wand" "Acrid Wand" "Rending Staff" "Tasalian Focus" "Sacred Focus" "Leyline Focus" "Druidic Focus" "Hallowed Focus" "Magus Focus"
-    ItemLevel >= 81
+    BaseType "Rending Staff" "Chiming Staff"
+    Rarity = Rare
+    SetFontSize 35
+    SetTextColor 210 130 255 255
+    SetBorderColor 210 130 255 255
+    SetBackgroundColor 40 15 55 240
+    PlayEffect Purple
+    MinimapIcon 1 Purple Circle
+
+Show
+    BaseType "Withered Wand" "Attuned Wand" "Siphoning Wand" "Volatile Wand" "Bone Wand" "Acrid Wand" "Rending Staff" "Chiming Staff" "Tasalian Focus" "Sacred Focus" "Leyline Focus" "Druidic Focus" "Hallowed Focus" "Magus Focus"
+    ItemLevel >= 78
     SetFontSize 33
     SetTextColor 210 170 255 255
     SetBorderColor 200 160 255 245

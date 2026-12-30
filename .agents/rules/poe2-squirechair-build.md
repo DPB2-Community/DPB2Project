@@ -78,3 +78,8 @@ description: Ruetoo PoE2 1.0 Squirechair Autobomber (Summon Squire / Whirling As
   - **Uniques / Jewels / Charms:** `The Black Cat` (4th charm), `Lavianga's Spirits`, `Mageblood`, `Kalandra's Touch`, `The Fallen Formation`, `The Hallowed Monarch`, `Gold Amulet`, **`The Pale Sovereign's Demand`** (lesser influence + Moderate Influence/Vigour/Morale).
   - **Jewel Craft:** Fracture `24%` Minion Crit Damage → Chaos for Minion Attack Speed → `Potent Liquid Ferocity` 50/50 → `Preserved Cranium` + `Omen of Abyssal Echoes` (Aura ~1/20).
   - **Anoint / Megalomaniac:** **`Gigantic Following`** (active target on `Mule`), `Growing Swarm`, or `Right Hand of Darkness`.
+
+## WS1/WS2 Immediate Snap-Back & Anoint Status (`2026-12-30`)
+- **Keep `Greentusk` `Engage` + `War Banner`, Minimize WS1 Dwell:** Do **not** disable WS1 `War Banner` or dual-`Greentusk` `Engage` on `Mule`. Instead, keep `WaitAndVerifyBannerPlacementAsync` at **`300ms`**, `_engageCd` snap-back fallback at **`300ms`**, and gate `Engage` on `HP >= 85%` so `Chimeric Rock Tower Shield` (`+189 HP`, Armour, Phys DR, Armour→Ele) returns immediately.
+- **War Banner Shield-Drop & Glory Window Guards (`SquirechairRoutine.cs`, `2026-12-30`):** Restart `_bannerReadySw` on unconfirmed casts and Glory-still-charging paths (prevents 6–7s WS2→WS1 swap thrashing), and require `HealthPercent >= 80f && !(isRareOrUnique && dist <= 30f && HealthPercent < 85f)` before dropping the WS2 Tower Shield for War Banner. Keep the support-aura kite band at **`24–34f`** (updated from `38–48f`) so PoE2's `~40 dm` Presence aura stays active on the party leader and Squire.
+- **Anoint Status:** `Mule`'s amulet is already anointed correctly — do **not** overwrite or re-instil it.

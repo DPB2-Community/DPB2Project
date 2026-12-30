@@ -264,12 +264,14 @@ namespace ForbiddenRitesSuite.SquirechairRoutine
                                 }
                                 else
                                 {
-                                    Log.WarnFormat("[SquirechairRoutine] War Banner cast dispatched on WS1 but NOT confirmed ({0}, wait={1}ms) — returning to WS2.", objSummary, waitedMs);
+                                    _bannerReadySw.Restart();
+                                    Log.WarnFormat("[SquirechairRoutine] War Banner cast dispatched on WS1 but NOT confirmed ({0}, wait={1}ms) — resetting Glory window and returning to WS2.", objSummary, waitedMs);
                                 }
                                 return LogicResult.Provided;
                             }
                         }
-                        Log.Debug("[SquirechairRoutine] War Banner not ready on WS1 (Glory still charging) — returning to WS2.");
+                        _bannerReadySw.Restart();
+                        Log.Debug("[SquirechairRoutine] War Banner not ready on WS1 (Glory still charging) — resetting Glory window and returning to WS2.");
                     }
                 }
             }
@@ -396,8 +398,11 @@ namespace ForbiddenRitesSuite.SquirechairRoutine
 
                 // War Banner (WS1-only, passive Glory fill via Lead the Crusade + Daresso's Passion).
                 // Track exact Glory fill interval from skill stats (fallback 28s) + check CanUse/NumberDeployed before swapping WS2 -> WS1 -> place -> WS2.
+                // Guard against dropping WS2 Tower Shield (49% Armour-as-Ele + 8% Phys DR + Block) right in front of a close Rare/Unique!
+                bool safeToDropShieldForBanner = LokiPoe.Me.HealthPercent >= 80f &&
+                                                 !(isRareOrUnique && dist <= 30f && LokiPoe.Me.HealthPercent < 85f);
                 if (hpSafeForCast &&
-                    LokiPoe.Me.HealthPercent >= 70f &&
+                    safeToDropShieldForBanner &&
                     (isRareOrUnique || closeHostiles >= 2) &&
                     SkillBarHasSkill("War Banner") &&
                     (!_bannerCd.IsRunning || _bannerCd.ElapsedMilliseconds >= 6000))
@@ -423,7 +428,8 @@ namespace ForbiddenRitesSuite.SquirechairRoutine
                                 }
                                 else
                                 {
-                                    Log.WarnFormat("[SquirechairRoutine] War Banner cast dispatched on WS1 but NOT confirmed ({0}, wait={1}ms) — returning to WS2.", objSummary, waitedMs);
+                                    _bannerReadySw.Restart();
+                                    Log.WarnFormat("[SquirechairRoutine] War Banner cast dispatched on WS1 but NOT confirmed ({0}, wait={1}ms) — resetting Glory window and returning to WS2.", objSummary, waitedMs);
                                 }
                                 return LogicResult.Provided;
                             }
@@ -527,8 +533,8 @@ namespace ForbiddenRitesSuite.SquirechairRoutine
                     return LogicResult.Provided;
                 }
 
-                // Backline support-kite positioning (38–48f band): stay safely behind main/Squire while keeping ~40 dm aura reach.
-                if (!engageReadyForRare && dist < 38f && PlayerMoverManager.Current != null &&
+                // Support-aura kite positioning (24–34f band): stay safely off melee swing range while keeping PoE2's ~40 dm Presence aura active on party leader & Squire.
+                if (!engageReadyForRare && dist < 24f && PlayerMoverManager.Current != null &&
                     (!_kiteCd.IsRunning || _kiteCd.ElapsedMilliseconds >= 600))
                 {
                     _kiteCd.Restart();
@@ -539,15 +545,15 @@ namespace ForbiddenRitesSuite.SquirechairRoutine
                     if (len > 0.1f)
                     {
                         var stepBack = new Vector2i(
-                            myPos.X + (int)(dx / len * 18f),
-                            myPos.Y + (int)(dy / len * 18f));
+                            myPos.X + (int)(dx / len * 14f),
+                            myPos.Y + (int)(dy / len * 14f));
                         PlayerMoverManager.Current.MoveTowards(stepBack);
                         await Coroutine.Sleep(80);
                         return LogicResult.Provided;
                     }
                 }
 
-                if (dist > 48f && PlayerMoverManager.Current != null)
+                if (dist > 34f && PlayerMoverManager.Current != null)
                 {
                     PlayerMoverManager.Current.MoveTowards(target.Position);
                     await Coroutine.Sleep(80);

@@ -49,8 +49,28 @@ namespace ForbiddenRitesMarketApp.Services
             "Abyss",
             "Expedition",
             "UncutGems",
-            "Idols"
+            "Idols",
+            "Verisium",
+            "Forgemarks"
         };
+
+        private static readonly Dictionary<string, string> Poe2DbEconomySlugs = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Currency"] = "Economy_Currency",
+            ["Runes"] = "Economy_Runes",
+            ["SoulCores"] = "Economy_Soul_Cores",
+            ["Fragments"] = "Economy_Fragments",
+            ["Essences"] = "Economy_Essences",
+            ["Ritual"] = "Economy_Ritual",
+            ["Breach"] = "Economy_Breach",
+            ["Delirium"] = "Economy_Delirium",
+            ["Abyss"] = "Economy_Abyss",
+            ["Expedition"] = "Economy_Expedition",
+            ["UncutGems"] = "Economy_Uncut_Gems",
+            ["Idols"] = "Economy_Idols"
+        };
+
+        private DateTime _ninjaBlockedUntilUtc = DateTime.MinValue;
 
         private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(12) };
         private readonly System.Collections.Concurrent.ConcurrentDictionary<string, FlipTarget> _baselines = new(StringComparer.OrdinalIgnoreCase);
@@ -234,71 +254,147 @@ namespace ForbiddenRitesMarketApp.Services
         private async Task FetchPoeNinjaBaselinesAsync(string league, EconomyRateService rates, CancellationToken ct)
         {
             string encodedLeague = Uri.EscapeDataString(league);
+            bool ninjaUnavailable = DateTime.UtcNow < _ninjaBlockedUntilUtc;
+
             foreach (string cat in NinjaCategories)
             {
-                try
+                if (!ninjaUnavailable)
                 {
-                    string url = $"https://poe.ninja/poe2/api/economy/exchange/current/overview?league={encodedLeague}&type={cat}";
-                    using var req = new HttpRequestMessage(HttpMethod.Get, url);
-                    req.Headers.UserAgent.ParseAdd("ForbiddenRitesMarketApp/1.0");
-                    if (_lastEtags.TryGetValue(url, out string etag) && !string.IsNullOrWhiteSpace(etag))
-                        req.Headers.TryAddWithoutValidation("If-None-Match", etag);
-                    using var resp = await _http.SendAsync(req, ct);
-                    if (resp.StatusCode == System.Net.HttpStatusCode.NotModified) continue;
-                    if (!resp.IsSuccessStatusCode) continue;
-                    if (resp.Headers.ETag != null)
-                        _lastEtags[url] = resp.Headers.ETag.ToString();
-
-                    string body = await resp.Content.ReadAsStringAsync(ct);
-                    var root = JObject.Parse(body);
-
-                    string primary = root["core"]?["primary"]?.ToString() ?? "divine";
-                    double primaryInEx = rates.ToExaltedOrbs(1.0, primary);
-                    if (root["core"]?["rates"]?["exalted"] != null && primary.Equals("divine", StringComparison.OrdinalIgnoreCase))
+                    try
                     {
-                        double ninjaDivToEx = root["core"]!["rates"]!["exalted"]!.Value<double>();
-                        if (ninjaDivToEx > 0) primaryInEx = ninjaDivToEx;
-                    }
-
-                    var itemNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                    if (root["items"] is JArray itemsArr)
-                    {
-                        foreach (var it in itemsArr.OfType<JObject>())
+                        string url = $"https://poe.ninja/poe2/api/economy/exchange/current/overview?league={encodedLeague}&type={cat}";
+                        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                        req.Headers.UserAgent.ParseAdd("ForbiddenRitesMarketApp/1.0");
+                        if (_lastEtags.TryGetValue(url, out string etag) && !string.IsNullOrWhiteSpace(etag))
+                            req.Headers.TryAddWithoutValidation("If-None-Match", etag);
+                        using var resp = await _http.SendAsync(req, ct);
+                        if (resp.StatusCode == System.Net.HttpStatusCode.NotModified) continue;
+                        if (resp.StatusCode == System.Net.HttpStatusCode.TooManyRequests ||
+                            resp.StatusCode == System.Net.HttpStatusCode.Forbidden ||
+                            resp.StatusCode == System.Net.HttpStatusCode.ServiceUnavailable)
                         {
-                            string id = it["id"]?.ToString() ?? string.Empty;
-                            string name = it["name"]?.ToString() ?? id;
-                            if (!string.IsNullOrWhiteSpace(id))
-                                itemNames[id] = name;
+                            _ninjaBlockedUntilUtc = DateTime.UtcNow.AddMinutes(15);
+                            ninjaUnavailable = true;
+                        }
+                        else if (resp.IsSuccessStatusCode)
+                        {
+                            if (resp.Headers.ETag != null)
+                                _lastEtags[url] = resp.Headers.ETag.ToString();
+
+                            string body = await resp.Content.ReadAsStringAsync(ct);
+                            var root = JObject.Parse(body);
+
+                            string primary = root["core"]?["primary"]?.ToString() ?? "divine";
+                            double primaryInEx = rates.ToExaltedOrbs(1.0, primary);
+                            if (root["core"]?["rates"]?["exalted"] != null && primary.Equals("divine", StringComparison.OrdinalIgnoreCase))
+                            {
+                                double ninjaDivToEx = root["core"]!["rates"]!["exalted"]!.Value<double>();
+                                if (ninjaDivToEx > 0) primaryInEx = ninjaDivToEx;
+                            }
+
+                            var itemNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                            if (root["items"] is JArray itemsArr)
+                            {
+                                foreach (var it in itemsArr.OfType<JObject>())
+                                {
+                                    string id = it["id"]?.ToString() ?? string.Empty;
+                                    string name = it["name"]?.ToString() ?? id;
+                                    if (!string.IsNullOrWhiteSpace(id))
+                                        itemNames[id] = name;
+                                }
+                            }
+
+                            if (root["lines"] is JArray lines)
+                            {
+                                foreach (var line in lines.OfType<JObject>())
+                                {
+                                    string id = line["id"]?.ToString() ?? string.Empty;
+                                    if (string.IsNullOrWhiteSpace(id)) continue;
+
+                                    double primaryVal = line["primaryValue"]?.Value<double?>() ?? 0;
+                                    double volPrimary = line["volumePrimaryValue"]?.Value<double?>() ?? 0;
+                                    double exVal = primaryVal * primaryInEx;
+                                    if (exVal <= 0) continue;
+
+                                    string displayName = itemNames.TryGetValue(id, out string n) ? n : id;
+                                    _baselines[displayName] = new FlipTarget
+                                    {
+                                        Name = displayName,
+                                        BaseType = displayName,
+                                        Category = cat,
+                                        BaselineMedianEx = Math.Round(exVal, 2),
+                                        VelocityScore = Math.Round(volPrimary * primaryInEx, 1),
+                                        IsUnique = false
+                                    };
+                                }
+                                continue;
+                            }
                         }
                     }
-
-                    if (root["lines"] is not JArray lines) continue;
-                    foreach (var line in lines.OfType<JObject>())
+                    catch
                     {
-                        string id = line["id"]?.ToString() ?? string.Empty;
-                        if (string.IsNullOrWhiteSpace(id)) continue;
+                        // Fall through to poe2db.tw fallback when available
+                    }
+                }
 
-                        double primaryVal = line["primaryValue"]?.Value<double?>() ?? 0;
-                        double volPrimary = line["volumePrimaryValue"]?.Value<double?>() ?? 0;
-                        double exVal = primaryVal * primaryInEx;
-                        if (exVal <= 0) continue;
+                // Fallback: poe2db.tw/us/Economy_* HTML table when poe.ninja is unreachable or rate-limited
+                if (Poe2DbEconomySlugs.ContainsKey(cat))
+                    await TryFetchPoe2DbCategoryFallbackAsync(cat, ct);
+            }
+        }
 
-                        string displayName = itemNames.TryGetValue(id, out string n) ? n : id;
-                        _baselines[displayName] = new FlipTarget
+        private async Task TryFetchPoe2DbCategoryFallbackAsync(string category, CancellationToken ct)
+        {
+            if (!Poe2DbEconomySlugs.TryGetValue(category, out string slug) || string.IsNullOrWhiteSpace(slug))
+                return;
+
+            try
+            {
+                string url = $"https://poe2db.tw/us/{slug}";
+                using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                req.Headers.UserAgent.ParseAdd("ForbiddenRitesMarketApp/1.0");
+                using var resp = await _http.SendAsync(req, ct);
+                if (!resp.IsSuccessStatusCode) return;
+
+                string html = await resp.Content.ReadAsStringAsync(ct);
+                var tbodyMatch = System.Text.RegularExpressions.Regex.Match(html, @"<tbody[^>]*>(.*?)</tbody>",
+                    System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                if (!tbodyMatch.Success) return;
+
+                foreach (System.Text.RegularExpressions.Match row in System.Text.RegularExpressions.Regex.Matches(
+                    tbodyMatch.Groups[1].Value, @"<tr[^>]*>(.*?)</tr>",
+                    System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                {
+                    string rHtml = row.Groups[1].Value;
+                    var nameMatch = System.Text.RegularExpressions.Regex.Match(rHtml, @"<a[^>]+>([^<]{2,80})</a>",
+                        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                    if (!nameMatch.Success) continue;
+
+                    string name = System.Net.WebUtility.HtmlDecode(nameMatch.Groups[1].Value).Trim();
+                    if (string.IsNullOrWhiteSpace(name)) continue;
+
+                    var numMatch = System.Text.RegularExpressions.Regex.Match(rHtml, @"(?:data-sort-value=""|>)(\d+(?:\.\d+)?)");
+                    if (!numMatch.Success || !double.TryParse(numMatch.Groups[1].Value, System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out double val) || val <= 0)
+                        continue;
+
+                    if (!_baselines.TryGetValue(name, out var existing) || existing.BaselineMedianEx <= 0)
+                    {
+                        _baselines[name] = new FlipTarget
                         {
-                            Name = displayName,
-                            BaseType = displayName,
-                            Category = cat,
-                            BaselineMedianEx = Math.Round(exVal, 2),
-                            VelocityScore = Math.Round(volPrimary * primaryInEx, 1),
+                            Name = name,
+                            BaseType = name,
+                            Category = category,
+                            BaselineMedianEx = Math.Round(val, 2),
+                            VelocityScore = 10.0,
                             IsUnique = false
                         };
                     }
                 }
-                catch
-                {
-                    // Continue other categories
-                }
+            }
+            catch
+            {
+                // Fallback is best-effort
             }
         }
 

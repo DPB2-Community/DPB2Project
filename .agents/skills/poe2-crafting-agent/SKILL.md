@@ -73,6 +73,19 @@ Always evaluate found or stashed items in **strict ascending order of RNG & curr
 
 See [`references/meta-craft-playbooks.md`](./references/meta-craft-playbooks.md) for exact C# `DPB2 0.4.5.106` coroutine code templates and all 8 mandatory PoE2 engine safety guards.
 
+### PoE2 1.0 Specialised Currency & Crafted-Mod Edge Cases (RePoE `1.0.0.5.3` / `LazyPoe2` Audit)
+- **1-Crafted-Modifier Rule**: Items can hold at most **1 Crafted modifier** (`0.5.0` notes). **All** Essences (`Lesser`/`Normal`/`Greater`/`Perfect`/`Corrupted`), **Alloys**, and **Liquid Emotions** produce Crafted modifiers — even when tooltips omit the label. A **Fractured** Crafted mod still counts against the 1-crafted slot (exception: `Astrid's Creativity` rune).
+- **Divine Orb vs. Fractured**: Confirmed fixed (`0.2.0e`) — Divine Orbs do **not** reroll Fractured modifier values.
+- **Desecration (`Sinistral` / `Dextral` Bones) on Full Side**: Replaces a modifier on **that** requested side even if the opposite side has open slots; Fractured modifiers are never replaced.
+- **Specialised Currency Target Gates (`Poe2AutoCraftingEngine.ValidateSpecialisedCurrencyTarget`)**:
+  - `Architect's Orb`: Corrupted equipment/jewels only (**never** maps/tablets).
+  - `Crystallised Corruption`: Corrupted Active Skill Gems only (**not** supports).
+  - `Core Destabiliser`: Identified Soul Cores only (**not** Runes).
+  - `Vaal Siphoner`: Corrupted Rare jewellery only (triggers a pending kill-completion stage that downgrades a random mod tier while improving other values, not an immediate deletion).
+  - `Mirror of Kalandra`: Rejects Unique, Corrupted, Mirrored, and Sanctified items.
+  - `Vaal Cultivation`: Requires a Unique target.
+  - `Runeforging`: Base transformation consumes `20 Verisium` (e.g., `Rusted Cuirass → Runeforged Rusted Cuirass`).
+
 ---
 
 ## 4. PoEconomics & EconTrade Integration Boundaries

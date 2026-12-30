@@ -989,7 +989,8 @@ namespace ForbiddenRitesSuite.Bot
         }
 
         /// <summary>
-        /// Guard 4: Detects whether an item already has a 'Crafted' (Greater/Perfect/Corrupted Essence) modifier (max 1 cap).
+        /// Guard 4: Detects whether an item already has a 'Crafted' (Essence, Alloy, or Liquid Emotion) modifier (max 1 cap).
+        /// Note: Per PoE2 0.5.0+/1.0 rules, a Fractured Crafted modifier still occupies the 1-crafted slot.
         /// </summary>
         public static bool HasCraftedModifier(Item item)
         {
@@ -1005,6 +1006,7 @@ namespace ForbiddenRitesSuite.Bot
                         if (af == null) continue;
                         string raw = $"{af.InternalName} {af.DisplayName}";
                         if (raw.Contains("Essence", StringComparison.OrdinalIgnoreCase) ||
+                            raw.Contains("Alloy", StringComparison.OrdinalIgnoreCase) ||
                             raw.Contains("Crafted", StringComparison.OrdinalIgnoreCase))
                         {
                             return true;
@@ -1015,6 +1017,91 @@ namespace ForbiddenRitesSuite.Bot
             catch { }
 
             return false;
+        }
+
+        /// <summary>
+        /// Guard 4b: Validates target eligibility for PoE2 1.0 specialised crafting currencies
+        /// (audited against RePoE 1.0.0.5.3 / LazyPoe2 docs). Prevents wasted orbs and illegal targets.
+        /// </summary>
+        public static bool ValidateSpecialisedCurrencyTarget(
+            string currencyName,
+            string itemClass,
+            bool isCorrupted,
+            bool isRare,
+            bool isUnique,
+            bool isIdentified,
+            bool isMirrored,
+            bool isSanctified,
+            out string rejectReason)
+        {
+            rejectReason = string.Empty;
+            string cur = currencyName ?? string.Empty;
+            string cls = itemClass ?? string.Empty;
+
+            bool isMapOrTablet = cls.Contains("Waystone", StringComparison.OrdinalIgnoreCase) ||
+                                 cls.Contains("Tablet", StringComparison.OrdinalIgnoreCase) ||
+                                 cls.Contains("Map", StringComparison.OrdinalIgnoreCase);
+            bool isJewellery = cls.Equals("Amulet", StringComparison.OrdinalIgnoreCase) ||
+                               cls.Equals("Ring", StringComparison.OrdinalIgnoreCase) ||
+                               cls.Equals("Belt", StringComparison.OrdinalIgnoreCase);
+            bool isSkillGem = cls.Contains("Active Skill Gem", StringComparison.OrdinalIgnoreCase) ||
+                              cls.Equals("SkillGem", StringComparison.OrdinalIgnoreCase);
+            bool isSupportGem = cls.Contains("Support Skill Gem", StringComparison.OrdinalIgnoreCase) ||
+                                cls.Equals("SupportGem", StringComparison.OrdinalIgnoreCase);
+            bool isSoulCore = cls.Contains("SoulCore", StringComparison.OrdinalIgnoreCase) ||
+                              cls.Contains("Soul Core", StringComparison.OrdinalIgnoreCase);
+            bool isRune = cls.Contains("Rune", StringComparison.OrdinalIgnoreCase) && !isSoulCore;
+
+            if (cur.Contains("Architect's Orb", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!isCorrupted || isMapOrTablet)
+                {
+                    rejectReason = "Architect's Orb requires Corrupted equipment/jewels (never maps/tablets).";
+                    return false;
+                }
+            }
+            else if (cur.Contains("Crystallised Corruption", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!isCorrupted || isSupportGem || !isSkillGem)
+                {
+                    rejectReason = "Crystallised Corruption targets Corrupted Active Skill Gems only (not supports).";
+                    return false;
+                }
+            }
+            else if (cur.Contains("Core Destabiliser", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!isSoulCore || isRune || !isIdentified)
+                {
+                    rejectReason = "Core Destabiliser targets identified Soul Cores only (not Runes).";
+                    return false;
+                }
+            }
+            else if (cur.Contains("Vaal Siphoner", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!isCorrupted || !isRare || !isJewellery)
+                {
+                    rejectReason = "Vaal Siphoner targets Corrupted Rare jewellery only (kill-completion stage).";
+                    return false;
+                }
+            }
+            else if (cur.Contains("Mirror of Kalandra", StringComparison.OrdinalIgnoreCase))
+            {
+                if (isUnique || isCorrupted || isMirrored || isSanctified)
+                {
+                    rejectReason = "Mirror rejects Unique, Corrupted, Mirrored, and Sanctified items.";
+                    return false;
+                }
+            }
+            else if (cur.Contains("Vaal Cultivation", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!isUnique)
+                {
+                    rejectReason = "Vaal Cultivation requires a Unique target.";
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         /// <summary>

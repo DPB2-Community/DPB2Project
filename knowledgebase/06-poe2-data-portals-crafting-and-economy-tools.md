@@ -105,7 +105,7 @@ Unlike PoE1 (which relies on public stash tab scraping for most categories), `po
   ```
   *(Example League: `Forbidden%20Rites`, `HC%20Forbidden%20Rites`, `Standard`)*
 
-- **13 Verified Active `type` Categories**:
+- **15 Verified Active `type` Categories** (`poe.ninja`):
   1. `Currency` (`50` items — Divine, Exalted, Chaos, Mirror, Annulment, Chance, Fracture, Vaal, Artificer's, Jeweller's, etc.)
   2. `Fragments` (`26` items — Breachstones, Simulacrum, Audience with the King, Cowardly/Deadly/Victorious Fate, Crisis fragments)
   3. `Runes` (`130` items — Lesser/Normal/Greater/Perfect Runes & Lineage Runes)
@@ -119,6 +119,15 @@ Unlike PoE1 (which relies on public stash tab scraping for most categories), `po
   11. `Breach` (`28` items — Flesh, Neural, Carapace, Uul-Netol's, Xoph's, Tul's, Esh's, Chayula's Catalysts & Splinters)
   12. `Expedition` (`18` items — Exotic Coinage, Broken Circle / Black Scythe / Order / Sun Artifacts)
   13. `Abyss` (`15` items — Gnawed, Preserved, and Ancient Jawbones, Ribs, Collarbones, Craniums, Vertebrae)
+  14. `Verisium` (PoE2 1.0 Runeforging ore / material)
+  15. `Forgemarks` (PoE2 1.0 Conquerors crafting currency)
+- **Additional Stash Categories**: `UniqueSanctumRelics`, `UniqueTablets`, `PrecursorTablets` (beyond the 6 core unique equipment/jewel/flask/charm categories).
+- **`poe2db.tw` Outage Fallback (`https://poe2db.tw/us/Economy_*`)**: When `poe.ninja` returns `403`/`429`/`503`, fall back for the 12 HTML-indexed Exchange tables: `Economy_Currency`, `Economy_Runes`, `Economy_Soul_Cores`, `Economy_Fragments`, `Economy_Essences`, `Economy_Ritual`, `Economy_Breach`, `Economy_Delirium`, `Economy_Abyss`, `Economy_Expedition`, `Economy_Uncut_Gems`, `Economy_Idols` (implemented in `FlipScannerService.cs`).
+- **Official GGG *Conquerors of Wraeclast* Live Castle War API** (GGG News `#13210`, unauthenticated JSON):
+  ```http
+  GET https://web.poecdn.com/api/endgame-castles/Conquerors%20of%20Wraeclast
+  ```
+  Returns faction castle grid (`Maraketh`, `Ezomyte`, `Karui`), `commanders`, `adjacent_indices`, `relative_strength`, `under_attack`, `destroyed`, `blood_moon` (wrapped in `ConquerorsCastlesService.cs`).
 
 - **Response Schema**:
   ```json

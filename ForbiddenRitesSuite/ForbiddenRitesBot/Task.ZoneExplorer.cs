@@ -406,6 +406,7 @@ namespace ForbiddenRitesSuite.Bot
         private Vector2i _activeMinimapPoiPos = Vector2i.Zero;
         private float _activeMinimapPoiBestDist = float.MaxValue;
         private readonly Stopwatch _activeMinimapPoiSw = new Stopwatch();
+        private readonly Stopwatch _activeMinimapPoiWallSw = new Stopwatch();
         private readonly Stopwatch _activeMinimapPoiLastTickSw = new Stopwatch();
         public const long MinimapPoiPreemptionResetGapMs = 1500;
         public static bool ShouldResetMinimapPoiStallForPreemption(bool lastTickWasRunning, long tickGapMs) =>
@@ -4303,26 +4304,36 @@ namespace ForbiddenRitesSuite.Bot
                                 _activeMinimapPoiLastTickSw.IsRunning,
                                 _activeMinimapPoiLastTickSw.ElapsedMilliseconds);
                             _activeMinimapPoiLastTickSw.Restart();
-                            if (_activeMinimapPoiPos == Vector2i.Zero || _activeMinimapPoiPos.Distance(poiWalk) > 140f || preemptedWhileAway)
+                            if (_activeMinimapPoiPos == Vector2i.Zero || _activeMinimapPoiPos.Distance(poiWalk) > 140f)
                             {
                                 _activeMinimapPoiPos = poiWalk;
                                 _activeMinimapPoiBestDist = curPoiDist;
                                 _activeMinimapPoiSw.Restart();
+                                _activeMinimapPoiWallSw.Restart();
                             }
                             else if (curPoiDist < _activeMinimapPoiBestDist - 25f)
                             {
                                 _activeMinimapPoiBestDist = curPoiDist;
                                 _activeMinimapPoiSw.Restart();
+                                _activeMinimapPoiWallSw.Restart();
                             }
-                            else if (_activeMinimapPoiSw.IsRunning && _activeMinimapPoiSw.ElapsedMilliseconds >= 12000)
+                            else if (preemptedWhileAway)
                             {
-                                Log.WarnFormat("[ZoneExplorerTask] MinimapIcon POI '{0}' @ {1} stalled for 12s (dist={2:F0}); marking unreachable.",
-                                    minimapPoi.MinimapIcon.Name, poiWalk, curPoiDist);
+                                _activeMinimapPoiSw.Restart();
+                            }
+
+                            bool uninterruptedStall = _activeMinimapPoiSw.IsRunning && _activeMinimapPoiSw.ElapsedMilliseconds >= 12000;
+                            bool wallClockStall = _activeMinimapPoiWallSw.IsRunning && _activeMinimapPoiWallSw.ElapsedMilliseconds >= 30000;
+                            if (uninterruptedStall || wallClockStall)
+                            {
+                                Log.WarnFormat("[ZoneExplorerTask] MinimapIcon POI '{0}' @ {1} stalled ({2}, dist={3:F0}); marking unreachable.",
+                                    minimapPoi.MinimapIcon.Name, poiWalk, wallClockStall ? "30s wall-clock" : "12s", curPoiDist);
                                 RecordUnreachablePosition(poiWalk);
                                 RecordUnreachablePosition(minimapPoi.LastSeenPosition);
                                 _activeMinimapPoiPos = Vector2i.Zero;
                                 _activeMinimapPoiBestDist = float.MaxValue;
                                 _activeMinimapPoiSw.Reset();
+                                _activeMinimapPoiWallSw.Reset();
                                 _activeMinimapPoiLastTickSw.Reset();
                                 await Coroutine.Sleep(40);
                                 return true;

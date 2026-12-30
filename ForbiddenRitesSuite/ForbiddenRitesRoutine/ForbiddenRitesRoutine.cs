@@ -363,6 +363,7 @@ namespace ForbiddenRitesSuite.Routine
             _consecutiveEscapes = 0;
             _lastCritKiteMs = 0;
             _stalledTargetBlacklist.Clear();
+            _targetHpProgress.Clear();
             _moverBlockedDoorIds.Clear();
             _lastAreaHash = 0;
             _lastSigilMs = 0;
@@ -492,6 +493,7 @@ namespace ForbiddenRitesSuite.Routine
         private long _trackedTargetStartMs = 0;
         private float _trackedTargetInitialHp = -1f;
         private long _trackedTargetFirstSeenMs = 0;
+        private readonly Dictionary<int, (float FirstHp, long FirstSeenMs, float LastHp, long LastChangeMs)> _targetHpProgress = new Dictionary<int, (float, long, float, long)>();
         private long _trackedMoveStallStartMs = 0;
         private float _trackedMoveBestDist = float.MaxValue;
 
@@ -546,6 +548,7 @@ namespace ForbiddenRitesSuite.Routine
                     _lastAreaHash = areaHash;
                     _moverBlockedDoorIds.Clear();
                     _stalledTargetBlacklist.Clear();
+                    _targetHpProgress.Clear();
                     _contagionAppliedAtMs.Clear();
                     _essDrainAppliedAtMs.Clear();
                     _cursedAtMs.Clear();
@@ -1131,43 +1134,78 @@ namespace ForbiddenRitesSuite.Routine
 
             try
             {
+                float curHp = primaryTarget.HealthPercent;
+                if (!_targetHpProgress.TryGetValue(primaryTarget.Id, out var hpProg))
+                {
+                    hpProg = (curHp, nowMs, curHp, nowMs);
+                    _targetHpProgress[primaryTarget.Id] = hpProg;
+                    if (_targetHpProgress.Count > 120)
+                    {
+                        var staleIds = _targetHpProgress.Where(kv => nowMs - kv.Value.LastChangeMs > 45000).Select(kv => kv.Key).ToList();
+                        foreach (int sid in staleIds) _targetHpProgress.Remove(sid);
+                    }
+                }
+                else if (Math.Abs(curHp - hpProg.LastHp) >= 0.5f)
+                {
+                    hpProg = (hpProg.FirstHp, hpProg.FirstSeenMs, curHp, nowMs);
+                    _targetHpProgress[primaryTarget.Id] = hpProg;
+                }
+
                 if (primaryTarget.Id != _trackedTargetId)
                 {
                     _trackedTargetId = primaryTarget.Id;
-                    _trackedTargetHp = primaryTarget.HealthPercent;
-                    _trackedTargetStartMs = nowMs;
-                    _trackedTargetInitialHp = primaryTarget.HealthPercent;
-                    _trackedTargetFirstSeenMs = nowMs;
+                    _trackedTargetHp = curHp;
+                    _trackedTargetStartMs = hpProg.LastChangeMs;
+                    _trackedTargetInitialHp = hpProg.FirstHp;
+                    _trackedTargetFirstSeenMs = hpProg.FirstSeenMs;
                     _trackedMoveStallStartMs = 0;
                     _trackedMoveBestDist = float.MaxValue;
                 }
                 else
                 {
-                    if (Math.Abs(primaryTarget.HealthPercent - _trackedTargetHp) >= 0.5f)
-                    {
-                        _trackedTargetHp = primaryTarget.HealthPercent;
-                        _trackedTargetStartMs = nowMs;
-                    }
+                    _trackedTargetHp = hpProg.LastHp;
+                    _trackedTargetStartMs = hpProg.LastChangeMs;
+                    _trackedTargetInitialHp = hpProg.FirstHp;
+                    _trackedTargetFirstSeenMs = hpProg.FirstSeenMs;
+                }
 
-                    bool flatStall = nowMs - _trackedTargetStartMs >= 8000;
-                    bool cumulativeStall = nowMs - _trackedTargetFirstSeenMs >= 14000 &&
-                                           (_trackedTargetInitialHp - primaryTarget.HealthPercent) < 15.0f;
-                    bool blockedUnique = primaryTarget.Rarity == Rarity.Unique &&
-                        (SegmentIntersectsAnyBlockage(myPos, primaryTarget.Position, blockingDoors) ||
-                         (hasClosedDoorNearby && !HasPathToMonster(myPos, primaryTarget, primaryTarget.Position, blockingDoors)));
-                    if ((primaryTarget.Rarity < Rarity.Unique && (flatStall || cumulativeStall) && LokiPoe.Me.ManaPercent >= 15f) || blockedUnique)
+                bool flatStall = nowMs - hpProg.LastChangeMs >= 8000;
+                bool cumulativeStall = nowMs - hpProg.FirstSeenMs >= 14000 &&
+                                       (hpProg.FirstHp - curHp) < 15.0f;
+                bool blockedUnique = primaryTarget.Rarity == Rarity.Unique &&
+                    (SegmentIntersectsAnyBlockage(myPos, primaryTarget.Position, blockingDoors) ||
+                     (hasClosedDoorNearby && !HasPathToMonster(myPos, primaryTarget, primaryTarget.Position, blockingDoors)));
+                if ((primaryTarget.Rarity < Rarity.Unique && (flatStall || cumulativeStall) && LokiPoe.Me.ManaPercent >= 15f) || blockedUnique)
+                {
+                    long blUntil = nowMs + (blockedUnique ? 15000 : 45000);
+                    _stalledTargetBlacklist[primaryTarget.Id] = blUntil;
+                    _targetHpProgress.Remove(primaryTarget.Id);
+                    int clusterCount = 1;
+                    Vector2i stallPos = primaryTarget.Position;
+                    if (!blockedUnique)
                     {
-                        _stalledTargetBlacklist[primaryTarget.Id] = nowMs + 15000;
-                        Log.WarnFormat("[ForbiddenRitesRoutine] Blacklisting stalled/blocked target '{0}' (HP={1:F1}%, initial={2:F1}%, flat={3}, cum={4}, blockedUnique={5}) for 15s.",
-                            primaryTarget.Name, primaryTarget.HealthPercent, _trackedTargetInitialHp, flatStall, cumulativeStall, blockedUnique);
-                        _trackedTargetId = -1;
-                        _trackedMoveStallStartMs = 0;
-                        _trackedMoveBestDist = float.MaxValue;
-                        hostiles.RemoveAt(0);
-                        if (hostiles.Count == 0)
-                            return LogicResult.Unprovided;
-                        primaryTarget = hostiles[0];
+                        for (int i = hostiles.Count - 1; i >= 1; i--)
+                        {
+                            var peer = hostiles[i];
+                            if (peer != null && peer.IsValid && peer.Rarity < Rarity.Unique &&
+                                peer.Position.Distance(stallPos) <= 35f)
+                            {
+                                _stalledTargetBlacklist[peer.Id] = blUntil;
+                                _targetHpProgress.Remove(peer.Id);
+                                hostiles.RemoveAt(i);
+                                clusterCount++;
+                            }
+                        }
                     }
+                    Log.WarnFormat("[ForbiddenRitesRoutine] Blacklisting stalled/blocked target '{0}' (cluster={1}, HP={2:F1}%, initial={3:F1}%, flat={4}, cum={5}, blockedUnique={6}) for {7}s.",
+                        primaryTarget.Name, clusterCount, curHp, hpProg.FirstHp, flatStall, cumulativeStall, blockedUnique, blockedUnique ? 15 : 45);
+                    _trackedTargetId = -1;
+                    _trackedMoveStallStartMs = 0;
+                    _trackedMoveBestDist = float.MaxValue;
+                    hostiles.RemoveAt(0);
+                    if (hostiles.Count == 0)
+                        return LogicResult.Unprovided;
+                    primaryTarget = hostiles[0];
                 }
             }
             catch (InvalidDataException)
@@ -2322,7 +2360,8 @@ namespace ForbiddenRitesSuite.Routine
             bool shouldCastSigil = LokiPoe.Me.HealthPercent >= 70f &&
                                    !anyMeleeDangerForSigil &&
                                    !lowEsForSigil &&
-                                   (primaryTarget.Rarity >= Rarity.Rare || nearbyRareOrBossCount >= 1);
+                                   (primaryTarget.Rarity == Rarity.Unique ||
+                                    (primaryTarget.Rarity >= Rarity.Rare && hostiles.Count <= 3));
             if (slotSigil != -1 &&
                 shouldCastSigil &&
                 !isBossInSpawnDrWindow &&
@@ -2872,6 +2911,24 @@ namespace ForbiddenRitesSuite.Routine
                                 hostiles.Count, packSrTarget.Name, packSrTarget.Rarity);
                             return LogicResult.Provided;
                         }
+                    }
+                }
+
+                // Continuous Soulrend DPS filler: don't stand idle when ED/Contagion are already out and strict Decay aura isn't confirmed yet.
+                if (LokiPoe.Me.ManaPercent >= 25f &&
+                    srElapsedMs >= 650 &&
+                    (primaryTarget.Rarity >= Rarity.Rare || hostiles.Count >= 2 || bossHasEdAura))
+                {
+                    bool srFillOk = (isOffNavmeshBoss && !hasMultiPartProxy)
+                        ? await CastSkillOn(slotSoulrend, primaryTarget, true)
+                        : await CastSkillAt(slotSoulrend, primaryAimPos, true);
+                    if (srFillOk)
+                    {
+                        RecordOffensiveCast();
+                        _soulrendCastSw.Restart();
+                        Log.InfoFormat("[ForbiddenRitesRoutine] Cast Soulrend (sustained DPS filler, hostiles={0}) -> '{1}' ({2}).",
+                            hostiles.Count, primaryTarget.Name, primaryTarget.Rarity);
+                        return LogicResult.Provided;
                     }
                 }
             }

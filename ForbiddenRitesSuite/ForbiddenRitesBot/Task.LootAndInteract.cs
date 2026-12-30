@@ -101,6 +101,11 @@ namespace ForbiddenRitesSuite.Bot
         private static readonly List<Vector2i> _persistedCompletedPoiPositions = new List<Vector2i>();
         private static readonly Dictionary<int, int> _strongboxUpgradeAttempts = new Dictionary<int, int>();
         private static readonly HashSet<int> _activatedFracturingMirrorIds = new HashSet<int>();
+        private static Vector2i _fracturingMirrorHoldPos = Vector2i.Zero;
+        private static readonly Stopwatch _fracturingMirrorHoldSw = new Stopwatch();
+        public const float FracturingMirrorMaxDetourDist = 95f;
+        public const float FracturingMirrorWaveClearRadius = 45f;
+        public const long FracturingMirrorWaveHoldMaxMs = 6000;
         private static readonly List<(string Name, Vector2i Pos)> _fieldDroppedItems = new List<(string Name, Vector2i Pos)>();
 
         public static void MarkFieldDroppedItem(string itemName, Vector2i pos)
@@ -216,6 +221,8 @@ namespace ForbiddenRitesSuite.Bot
                 _persistedCompletedPoiPositions.Clear();
                 _strongboxUpgradeAttempts.Clear();
                 _activatedFracturingMirrorIds.Clear();
+                _fracturingMirrorHoldPos = Vector2i.Zero;
+                _fracturingMirrorHoldSw.Reset();
                 _fieldDroppedItems.Clear();
                 _vaalAttemptedMonolithIds.Clear();
                 _activeStrongboxSw.Clear();
@@ -2025,15 +2032,31 @@ namespace ForbiddenRitesSuite.Bot
                 }
                 else if (o is WorldItem pwi)
                 {
-                    string pwiName = pwi.Item?.FullName ?? pwi.Item?.Name ?? string.Empty;
+                    Item pwiItem = null;
+                    string pwiName = string.Empty;
+                    string pwiMeta = string.Empty;
+                    try
+                    {
+                        pwiItem = pwi.Item;
+                        if (pwiItem != null)
+                        {
+                            pwiName = pwiItem.FullName ?? pwiItem.Name ?? string.Empty;
+                            pwiMeta = pwiItem.Metadata ?? string.Empty;
+                        }
+                    }
+                    catch
+                    {
+                        _pendingBacktrackPois.Remove(pwi.Id);
+                        continue;
+                    }
                     bool isGoldPile = string.Equals(pwiName.Trim(), "Gold", StringComparison.OrdinalIgnoreCase) ||
-                                      ((pwi.Item?.Metadata ?? string.Empty).Contains("GoldCoin", StringComparison.OrdinalIgnoreCase));
+                                      pwiMeta.Contains("GoldCoin", StringComparison.OrdinalIgnoreCase);
                     bool hasVisibleLabel = false;
                     try { hasVisibleLabel = pwi.IsValid && pwi.HasVisibleHighlightLabel; }
                     catch { hasVisibleLabel = false; }
-                    if (!isGoldPile && pwi.Item != null &&
-                        (hasVisibleLabel || IsAlwaysLootableEvenWhenLabelHidden(pwi.Item)) &&
-                        ShouldPickUpItem(pwi.Item, s))
+                    if (!isGoldPile && pwiItem != null &&
+                        (hasVisibleLabel || IsAlwaysLootableEvenWhenLabelHidden(pwiItem)) &&
+                        ShouldPickUpItem(pwiItem, s))
                         _pendingBacktrackPois[pwi.Id] = (pwi.Position, $"Item '{pwiName}'");
                     else
                         _pendingBacktrackPois.Remove(pwi.Id);
@@ -3840,9 +3863,47 @@ namespace ForbiddenRitesSuite.Bot
                     return true;
                 }
 
-                // 3b-bis. Activate Fracturing Mirrors / Shards along the forward Delirium Boss Rush path (spawns Delirium waves / pauses fog / enables Grand Mirrors)
+                // 3b-bis. Activate Fracturing Mirrors / Shards within 95f during Delirium Boss Rush (spawns Delirium waves / pauses fog / enables Grand Mirrors)
                 if (deliriumFogSprint)
                 {
+                    if (_fracturingMirrorHoldSw.IsRunning)
+                    {
+                        bool holdExpired = _fracturingMirrorHoldSw.ElapsedMilliseconds >= FracturingMirrorWaveHoldMaxMs;
+                        bool waveAlive = false;
+                        if (!holdExpired)
+                        {
+                            try
+                            {
+                                waveAlive = LokiPoe.ObjectManager.Objects
+                                    .OfType<Monster>()
+                                    .Any(m => m != null && m.IsValid && m.IsAliveHostile && m.IsTargetable &&
+                                              (m.Position.Distance(_fracturingMirrorHoldPos) <= FracturingMirrorWaveClearRadius ||
+                                               m.Distance <= FracturingMirrorWaveClearRadius));
+                            }
+                            catch { waveAlive = false; }
+                        }
+
+                        if (!holdExpired && waveAlive)
+                        {
+                            if (myPosForInteract.Distance(_fracturingMirrorHoldPos) > 18f)
+                            {
+                                await TryMoveTowardInteractableAsync(
+                                    0,
+                                    "FracturingMirrorWaveHold",
+                                    _fracturingMirrorHoldPos,
+                                    myPosForInteract.Distance(_fracturingMirrorHoldPos),
+                                    "FracturingMirror",
+                                    permanentZoneBlacklist: false);
+                            }
+                            return true;
+                        }
+
+                        Log.InfoFormat("[LootAndInteractTask] Fracturing Mirror wave-clear hold finished (elapsed={0}ms, waveAlive={1}) — resuming Boss Rush.",
+                            _fracturingMirrorHoldSw.ElapsedMilliseconds, waveAlive);
+                        _fracturingMirrorHoldSw.Reset();
+                        _fracturingMirrorHoldPos = Vector2i.Zero;
+                    }
+
                     Vector2i mirrorOrigin = AtlasProgressionService.GetTimedDeliriumMirrorOrigin(currentHash);
                     var fracturingMirror = LokiPoe.ObjectManager.Objects
                         .Where(o => o != null && o.IsValid && !_activatedFracturingMirrorIds.Contains(o.Id) &&
@@ -3867,17 +3928,19 @@ namespace ForbiddenRitesSuite.Bot
                         }
 
                         _activatedFracturingMirrorIds.Add(fracturingMirror.Id);
+                        _fracturingMirrorHoldPos = fracturingMirror.Position;
+                        _fracturingMirrorHoldSw.Restart();
                         if (fracturingMirror.IsTargetable)
                         {
-                            Log.InfoFormat("[LootAndInteractTask] Activating Fracturing Mirror/Shard '{0}' ({1}) along Delirium Boss Rush path...",
-                                fracturingMirror.Name, fracturingMirror.Metadata);
+                            Log.InfoFormat("[LootAndInteractTask] Activating Fracturing Mirror/Shard '{0}' ({1}) along Delirium Boss Rush path (holding up to {2}ms / {3:F0}f to clear wave)...",
+                                fracturingMirror.Name, fracturingMirror.Metadata, FracturingMirrorWaveHoldMaxMs, FracturingMirrorWaveClearRadius);
                             await Coroutines.InteractWith(fracturingMirror, false);
                             await Coroutine.Sleep(150);
                         }
                         else
                         {
-                            Log.InfoFormat("[LootAndInteractTask] Triggered Fracturing Mirror/Shard '{0}' ({1}) by proximity along Delirium Boss Rush path.",
-                                fracturingMirror.Name, fracturingMirror.Metadata);
+                            Log.InfoFormat("[LootAndInteractTask] Triggered Fracturing Mirror/Shard '{0}' ({1}) by proximity along Delirium Boss Rush path (holding up to {2}ms / {3:F0}f to clear wave).",
+                                fracturingMirror.Name, fracturingMirror.Metadata, FracturingMirrorWaveHoldMaxMs, FracturingMirrorWaveClearRadius);
                         }
                         return true;
                     }
@@ -5693,11 +5756,7 @@ namespace ForbiddenRitesSuite.Bot
 
         public static bool IsFracturingMirrorOnPath(Vector2i myPos, Vector2i objPos, Vector2i mirrorOrigin, float objDist)
         {
-            if (objDist <= 18f)
-                return true;
-            if (objDist > 40f || mirrorOrigin == Vector2i.Zero)
-                return false;
-            return objPos.Distance(mirrorOrigin) >= myPos.Distance(mirrorOrigin) + 6f;
+            return objDist <= FracturingMirrorMaxDetourDist;
         }
 
         public static bool IsWhitelistedInDeliriumFogSprint(string name, string metadata)
@@ -6634,19 +6693,57 @@ namespace ForbiddenRitesSuite.Bot
                     return true;
                 }
             }
+            // In Endgame maps (Lv >= 75), DO NOT override the loot filter for low-tier currencies/shards,
+            // non-Unique Charms, or <T14 Waystones (respects tightened Shared_Lich_Squire_Meta_1_0.filter).
+            bool inEndgameFilterTier = LokiPoe.Me != null && LokiPoe.Me.Level >= 75;
+            if (inEndgameFilterTier)
+            {
+                if (string.Equals(name, "Orb of Transmutation", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(name, "Orb of Augmentation", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(name, "Armourer's Scrap", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(name, "Blacksmith's Whetstone", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(name, "Glassblower's Bauble", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(name, "Regal Shard", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(name, "Transmutation Shard", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(name, "Artificer's Shard", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+                if (cls.Contains("Charm", StringComparison.OrdinalIgnoreCase) && item.Rarity != Rarity.Unique)
+                    return false;
+            }
+            bool isUncutKeep = name.Contains("Uncut", StringComparison.OrdinalIgnoreCase) ||
+                               cls.Contains("Uncut", StringComparison.OrdinalIgnoreCase);
+            if (isUncutKeep && inEndgameFilterTier)
+            {
+                // Keep Uncut Support Lv 5 or Uncut Skill/Spirit Lv 19-20 unconditionally; let filter decide lower levels.
+                bool isHighUncut = name.Contains("Level 5", StringComparison.OrdinalIgnoreCase) ||
+                                   name.Contains("Level 19", StringComparison.OrdinalIgnoreCase) ||
+                                   name.Contains("Level 20", StringComparison.OrdinalIgnoreCase);
+                if (!isHighUncut)
+                    return false;
+            }
+            bool isMapOrWaystone = cls.Contains("Map", StringComparison.OrdinalIgnoreCase) ||
+                                   name.Contains("Waystone", StringComparison.OrdinalIgnoreCase);
+            if (isMapOrWaystone && inEndgameFilterTier && name.Contains("Waystone", StringComparison.OrdinalIgnoreCase))
+            {
+                bool isHighTierWaystone = name.Contains("Tier 14", StringComparison.OrdinalIgnoreCase) ||
+                                          name.Contains("Tier 15", StringComparison.OrdinalIgnoreCase) ||
+                                          name.Contains("Tier 16", StringComparison.OrdinalIgnoreCase);
+                if (!isHighTierWaystone)
+                    return false;
+            }
             return cls.Contains("Quest", StringComparison.OrdinalIgnoreCase) ||
                    meta.Contains("Quest", StringComparison.OrdinalIgnoreCase) ||
-                   name.Contains("Uncut", StringComparison.OrdinalIgnoreCase) ||
-                   cls.Contains("Uncut", StringComparison.OrdinalIgnoreCase) ||
+                   isUncutKeep ||
                    cls.Contains("Currency", StringComparison.OrdinalIgnoreCase) ||
                    cls.Contains("Socketable", StringComparison.OrdinalIgnoreCase) ||
                    Poe2LootTriageEngine.IsSocketableOrRuneItem(name, cls, meta) ||
                    cls.Contains("Jewel", StringComparison.OrdinalIgnoreCase) ||
                    cls.Contains("Relic", StringComparison.OrdinalIgnoreCase) ||
-                   cls.Contains("Charm", StringComparison.OrdinalIgnoreCase) ||
+                   (!inEndgameFilterTier && cls.Contains("Charm", StringComparison.OrdinalIgnoreCase)) ||
                    cls.Contains("TowerAugment", StringComparison.OrdinalIgnoreCase) ||
-                   cls.Contains("Map", StringComparison.OrdinalIgnoreCase) ||
-                   name.Contains("Waystone", StringComparison.OrdinalIgnoreCase) ||
+                   isMapOrWaystone ||
                    name.Contains("Tablet", StringComparison.OrdinalIgnoreCase) ||
                    name.Contains("Ultimatum", StringComparison.OrdinalIgnoreCase) ||
                    name.Contains("Djinn Barya", StringComparison.OrdinalIgnoreCase) ||

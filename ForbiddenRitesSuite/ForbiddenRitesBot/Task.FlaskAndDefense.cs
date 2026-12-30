@@ -122,10 +122,26 @@ namespace ForbiddenRitesSuite.Bot
             }
 
             var mainInv = LokiPoe.InstanceInfo.GetPlayerInventoryBySlot(InventorySlot.Main);
-            var omen = mainInv?.Items?.FirstOrDefault(i =>
-                i != null && i.IsValid &&
-                ((i.Name ?? string.Empty).Contains("Omen of Amelioration", StringComparison.OrdinalIgnoreCase) ||
-                 (i.FullName ?? string.Empty).Contains("Omen of Amelioration", StringComparison.OrdinalIgnoreCase)));
+            Item omen = null;
+            if (mainInv?.Items != null)
+            {
+                foreach (var i in mainInv.Items)
+                {
+                    try
+                    {
+                        if (i == null || !i.IsValid) continue;
+                        string n = i.Name ?? string.Empty;
+                        string fn = i.FullName ?? string.Empty;
+                        if (n.Contains("Omen of Amelioration", StringComparison.OrdinalIgnoreCase) ||
+                            fn.Contains("Omen of Amelioration", StringComparison.OrdinalIgnoreCase))
+                        {
+                            omen = i;
+                            break;
+                        }
+                    }
+                    catch { }
+                }
+            }
             if (omen == null)
                 return;
 
