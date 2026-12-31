@@ -8,9 +8,9 @@ body:
     attributes:
       label: Target Component
       options:
-        - ForbiddenRitesSuite
+        - DPB2BotSuite
         - Dpb2Supervisor
-        - ForbiddenRitesMarketApp
+        - DPB2MarketApp
         - BuildProfiles
         - dpb2-academy-starter
         - AI Skills / Knowledgebase

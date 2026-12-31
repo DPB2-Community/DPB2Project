@@ -30,10 +30,10 @@ Use this skill when configuring, debugging, or testing:
 ## 2. Tier 3: Async Hideout Pricing, `poe2pricer-extracts` & Decay-Ladder
 
 - **Affix Trimming & Conservative Floor (`Poe2MarketAndMerchantEngine.cs`)**:
-  - `ExtractTopValueDrivingAffixes(item, 3)` → `POST http://127.0.0.1:17890/api/trade2/price-check` (`securable`, `2nd/3rd`-floor anti-bait via `SelectConservativeFloorPriceEx`), with `60s` `Stopwatch` circuit-breaker + local weighted-sum fallback when `ForbiddenRitesMarketApp` is closed.
+  - `ExtractTopValueDrivingAffixes(item, 3)` → `POST http://127.0.0.1:17890/api/trade2/price-check` (`securable`, `2nd/3rd`-floor anti-bait via `SelectConservativeFloorPriceEx`), with `60s` `Stopwatch` circuit-breaker + local weighted-sum fallback when `DPB2MarketApp` is closed.
   - Non-gear sellables (T15–16 Waystones, Tablets, Jewels, Runes/Soul Cores, Inscribed Ultimatums) are priced using `tools/poe2pricer-extracts/` (`runes.json`, `tablet_mods.json`, `waystone_mods.json`).
 - **Ange `MerchantUI` Decay-Ladder & Jackpot Hold (`ApplyDecayLadderAndJackpotHold`)**:
-  - Markdown steps over `RepriceIntervalMinutes` (default `60m` in `ForbiddenRitesBot.json`):
+  - Markdown steps over `RepriceIntervalMinutes` (default `60m` in `DPB2CoreBot.json`):
     - `0–1x`: `1.00x` | `1x–2x`: `0.60x` | `2x–4x`: `0.30x` | `4x–8x`: `0.10x` | `>= 8x`: `0.05x`.
   - **Jackpot Hold**: Items starting `>= 1.5 Divines` are floored at `>= 1 Divine` so multi-Divine drops never decay into Exalt tiers.
 
@@ -41,7 +41,7 @@ Use this skill when configuring, debugging, or testing:
 
 ## 3. Whisper-Trade Safe Testing Runbook (`TradeSellerTask`)
 
-Registered right after `FlaskAndDefenseTask` in `ForbiddenRitesBot.cs`. Suppresses `TownVendorAndStashTask` and `MapDeviceTask` while `TradeSellerTask.HasActiveTrade == true`.
+Registered right after `FlaskAndDefenseTask` in `DPB2CoreBot.cs`. Suppresses `TownVendorAndStashTask` and `MapDeviceTask` while `TradeSellerTask.HasActiveTrade == true`.
 
 ### `TradeSellerMode` Progression (Never Skip Directly to `LiveAutoAccept`)
 1. **`DryRunLogOnly` (Default)**:
@@ -53,6 +53,6 @@ Registered right after `FlaskAndDefenseTask` in `ForbiddenRitesBot.cs`. Suppress
 
 ### Verification Commands
 ```powershell
-powershell -ExecutionPolicy Bypass -File ".agents/skills/dpb2-extension-dev/scripts/Compile-Dpb2Extension.ps1" -SolutionRoot "ForbiddenRitesSuite"
+powershell -ExecutionPolicy Bypass -File ".agents/skills/dpb2-extension-dev/scripts/Compile-Dpb2Extension.ps1" -SolutionRoot "DPB2BotSuite"
 dotnet run --project tests/EmpiricalTests/EmpiricalTests.csproj -c Release
 ```

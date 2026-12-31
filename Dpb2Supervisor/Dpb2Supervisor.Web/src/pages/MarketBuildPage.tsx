@@ -69,7 +69,7 @@ export function MarketBuildPage({
             Market &amp; Build
           </h2>
           <p className="text-xs text-[var(--text-muted)]">
-            ForbiddenRitesMarketApp arbitrage bridge, live character telemetry &amp; PoB2 references
+            DPB2MarketApp arbitrage bridge, live character telemetry &amp; PoB2 references
           </p>
         </div>
 
@@ -130,12 +130,12 @@ export function MarketBuildPage({
             <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[var(--accent-amber)]" />
             <div className="space-y-1 text-sm">
               <div className="font-semibold text-[var(--text-primary)]">
-                ForbiddenRitesMarketApp Bridge Not Connected
+                DPB2MarketApp Bridge Not Connected
               </div>
               <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
                 {market?.available
-                  ? "The supervisor bridge is reachable, but ForbiddenRitesMarketApp is not actively streaming orders or Faustus ratios right now."
-                  : "Could not reach /api/market-summary or ForbiddenRitesMarketApp is not running. Launch the supervisor stack via PoE2 + DPB2 Supervisor.lnk or start ForbiddenRitesMarketApp to stream live arbitrage."}
+                  ? "The supervisor bridge is reachable, but DPB2MarketApp is not actively streaming orders or Faustus ratios right now."
+                  : "Could not reach /api/market-summary or DPB2MarketApp is not running. Launch the supervisor stack via PoE2 + DPB2 Supervisor.lnk or start DPB2MarketApp to stream live arbitrage."}
               </p>
             </div>
           </div>

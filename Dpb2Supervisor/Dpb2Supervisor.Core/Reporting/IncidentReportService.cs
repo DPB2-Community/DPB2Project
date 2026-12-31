@@ -195,7 +195,7 @@ public sealed class IncidentReportService
         }
 
         sb.AppendLine();
-        sb.AppendLine("Please diagnose this incident, update `ForbiddenRitesSuite` or `Dpb2Supervisor` if needed, rebuild, and call `POST http://localhost:5150/api/control/restart-dpb2`.");
+        sb.AppendLine("Please diagnose this incident, update `DPB2BotSuite` or `Dpb2Supervisor` if needed, rebuild, and call `POST http://localhost:5150/api/control/restart-dpb2`.");
         return sb.ToString();
     }
 }

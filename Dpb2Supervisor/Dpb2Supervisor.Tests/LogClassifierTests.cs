@@ -54,12 +54,12 @@ public class LogClassifierTests
 
         for (int i = 0; i < 13; i++)
         {
-            var line = $"2026-11-21 15:00:50,100 [53] INFO  Logger - [ForbiddenRitesRoutine] Evading ground hazard (urgent=False) -> {{{915 + i}, {1630 + i}}}";
+            var line = $"2026-11-21 15:00:50,100 [53] INFO  Logger - [LichChaosRoutine] Evading ground hazard (urgent=False) -> {{{915 + i}, {1630 + i}}}";
             Assert.Null(tracker.RecordLine(line, t0.AddSeconds(i * 0.8)));
         }
 
         var hit = tracker.RecordLine(
-            "2026-11-21 15:00:59,100 [53] INFO  Logger - [ForbiddenRitesRoutine] Evading ground hazard (urgent=False) -> {929, 1644}",
+            "2026-11-21 15:00:59,100 [53] INFO  Logger - [LichChaosRoutine] Evading ground hazard (urgent=False) -> {929, 1644}",
             t0.AddSeconds(13 * 0.8));
         Assert.NotNull(hit);
         Assert.Equal(14, hit!.Count);
@@ -74,7 +74,7 @@ public class LogClassifierTests
         for (int i = 0; i < 10; i++)
         {
             Assert.Null(tracker.RecordLine("2026-11-21 15:00:51,067 [53] INFO  Logger - [NearbyAlert] I am running. Ready to count enemies.", t0.AddSeconds(i)));
-            Assert.Null(tracker.RecordLine("2026-11-21 15:00:50,012 [53] INFO  Logger - [ForbiddenRitesRoutine] Combo Essence Drain -> 'Shielded Transcendent'.", t0.AddSeconds(i)));
+            Assert.Null(tracker.RecordLine("2026-11-21 15:00:50,012 [53] INFO  Logger - [LichChaosRoutine] Combo Essence Drain -> 'Shielded Transcendent'.", t0.AddSeconds(i)));
             Assert.Null(tracker.RecordLine("2026-11-21 15:08:00,100 [1] INFO  ThirdPartyLoader - [Content] :", t0.AddSeconds(i * 0.2)));
             Assert.Null(tracker.RecordLine($"2026-11-21 14:45:19,821 [53] INFO  Logger - [LootAndInteractTask] Seeking unactivated Waypoint 'Waypoint' at {{862, 812}} (dist={230 - i * 10}.0)...", t0.AddSeconds(i * 0.2)));
         }

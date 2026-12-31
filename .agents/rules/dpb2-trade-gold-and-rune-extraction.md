@@ -27,4 +27,4 @@ description: Live-proven DPB2 0.4.6.24 Trade2 Instant Buyout (ViewItemsInInvento
    - `eoddb.com` blocks raw `HttpClient` requests with Cloudflare `403`. Use **`https://poe.ninja/poe2/api/economy/exchange/current/overview?league=<league>&type=<cat>`** (`Currency`, `Runes`, `Delirium`, `Breach`, `SoulCores`) for live unblocked rates. Restrict `SoulCores` 3-to-1 EV to the 16 standard reforgeable `soul-core-of-*` cores.
 
 6. **Supervisor Per-Slot Sync Verification**:
-   - `Dpb2Supervisor` runs from `slots\main\dpb\` and `slots\mule\dpb\`, NOT `DPB2_Live\`. Always sync `ForbiddenRitesBot.dll` + modified `.cs` files to **all 3 locations** (`DPB2_Live`, `slots\main\dpb`, `slots\mule\dpb`) and verify identical SHA-256 hashes.
+   - `Dpb2Supervisor` runs from `slots\main\dpb\` and `slots\mule\dpb\`, NOT `DPB2_Live\`. Always sync `DPB2CoreBot.dll` + modified `.cs` files to **all 3 locations** (`DPB2_Live`, `slots\main\dpb`, `slots\mule\dpb`) and verify identical SHA-256 hashes.

@@ -3,9 +3,9 @@
   <strong>DPB2Project — Dpb2Supervisor</strong><br/>
   <sub>
     <a href="../README.md">🏠 Home</a> ·
-    <a href="../ForbiddenRitesSuite/README.md">🤖 Suite</a> ·
+    <a href="../DPB2BotSuite/README.md">🤖 Suite</a> ·
     <b>🖥️ Supervisor</b> ·
-    <a href="../ForbiddenRitesMarketApp/README.md">💰 MarketApp</a> ·
+    <a href="../DPB2MarketApp/README.md">💰 MarketApp</a> ·
     <a href="../DPBMcpEval/README.md">🔌 Plugins (McpEval)</a> ·
     <a href="../BuildProfiles/README.md">🧬 Build Profiles</a> ·
     <a href="../scripts/README.md">🛠️ Scripts</a> ·
@@ -38,7 +38,7 @@ Autonomous `.NET 10` WPF + Tray supervisor, multi-slot orchestrator, and 12-tab 
    - **`Poe2ExePath`**: Full path to your `PathOfExile.exe`.
    - **`Dpb2Dir`**: Folder containing `DreamPoeBot.exe`.
    - **`ReportsDir`**: Output directory for incident reports.
-   - **`Dpb2CliArguments`**: Default `--autostart --bot:ForbiddenRitesBot --routine:ForbiddenRitesRoutine --mover:ForbiddenRitesMover` (use `--routine:SquirechairRoutine` for Duelist Squirechair builds).
+   - **`Dpb2CliArguments`**: Default `--autostart --bot:DPB2CoreBot --routine:LichChaosRoutine --mover:DPB2PathMover` (use `--routine:SquirechairRoutine` for Duelist Squirechair builds).
 
 ## Humanized Play / Sleep Scheduler & TimeZone
 
@@ -85,7 +85,7 @@ Whenever `Dpb2Supervisor` detects a stall, freeze, crash, death loop, or stuck c
 **How to use it:**
 1. Open **`http://localhost:5150`** and scroll to **Incidents & Antigravity Reports** (or fetch `GET /api/incidents/{id}/prompt`).
 2. Copy the incident prompt (or open the `.md` file in `ReportsDir`) and paste it into **Antigravity** (or Cursor / Claude / ChatGPT).
-3. Let your AI diagnose and patch `ForbiddenRitesSuite` or `Dpb2Supervisor`, rebuild, and hot-reload DPB2 via `POST http://localhost:5150/api/control/restart-dpb2`.
+3. Let your AI diagnose and patch `DPB2BotSuite` or `Dpb2Supervisor`, rebuild, and hot-reload DPB2 via `POST http://localhost:5150/api/control/restart-dpb2`.
 4. Click **Clear Auto-Handled** or **Clear All** in the dashboard when resolved.
 
 ## Build & Test

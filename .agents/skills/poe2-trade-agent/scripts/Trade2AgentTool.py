@@ -4,7 +4,7 @@ PoE2 Dedicated Trade2 Agent Tool (`Trade2AgentTool.py`)
 - Resolves human stat names/aliases via cached `trade2_stats.json`
 - Builds multi-group queries (`and`, `count`, `not`, `weight`)
 - Generates unwrapped GZIP-Base64 Trade2 browser URLs (0 API calls, never fails with 'Failed to load search state')
-- Smart Hybrid mode: routes through ForbiddenRitesMarketApp (127.0.0.1:17890) when authenticated,
+- Smart Hybrid mode: routes through DPB2MarketApp (127.0.0.1:17890) when authenticated,
   enforcing sliding-window rate limits with 1-token buffer and HTTP 400 lean-2-filter fallback.
 - Optional PoB Redux closed-loop simulation (`--sim-pob2` via 127.0.0.1:7315/mcp).
 """
@@ -437,7 +437,7 @@ def main():
             return
 
     # Unauthenticated: never burn rate-limit on HTTP 400 weighted queries; return 0-cost browser URL
-    print(json.dumps({"mode": "unauthenticated_url_only", "note": "ForbiddenRitesMarketApp proxy (127.0.0.1:17890) not authenticated; returning 0-API-call weighted Trade2 browser URL.", "browser_url": browser_url}, indent=2))
+    print(json.dumps({"mode": "unauthenticated_url_only", "note": "DPB2MarketApp proxy (127.0.0.1:17890) not authenticated; returning 0-API-call weighted Trade2 browser URL.", "browser_url": browser_url}, indent=2))
 
 
 if __name__ == "__main__":

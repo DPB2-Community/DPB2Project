@@ -3,9 +3,9 @@
   <strong>DPB2Project — POE2 & DPB2 Knowledgebase</strong><br/>
   <sub>
     <a href="../README.md">🏠 Home</a> ·
-    <a href="../ForbiddenRitesSuite/README.md">🤖 Suite</a> ·
+    <a href="../DPB2BotSuite/README.md">🤖 Suite</a> ·
     <a href="../Dpb2Supervisor/README.md">🖥️ Supervisor</a> ·
-    <a href="../ForbiddenRitesMarketApp/README.md">💰 MarketApp</a> ·
+    <a href="../DPB2MarketApp/README.md">💰 MarketApp</a> ·
     <a href="../DPBMcpEval/README.md">🔌 Plugins (McpEval)</a> ·
     <a href="../BuildProfiles/README.md">🧬 Build Profiles</a> ·
     <a href="../scripts/README.md">🛠️ Scripts</a> ·
@@ -37,12 +37,12 @@ Welcome to the central knowledgebase for **`DPB2Project`** (`DreamPoeBot2` & Pat
 | **[`08-poe2-campaign-speedrun-and-routing-guide.md`](08-poe2-campaign-speedrun-and-routing-guide.md)** | Complete **Path of Exile 2 Campaign Speedrun & Optimal Leveling Route Guide**: mobility, weapon/flask breakpoints, Lv 28 Deshar Ascendancy skip, Soul Core dodge-cancel, 20 deterministic in-zone visual navigation cues, Act I–IV + Interlude routing, and all permanent stat/bench rewards (`24` Skill Points, `+100` Spirit, Resistances). |
 | **[`09-poe2-complete-boss-encyclopedia-and-bot-combat-guide.md`](09-poe2-complete-boss-encyclopedia-and-bot-combat-guide.md)** | Complete **Path of Exile 2 Boss Encyclopedia & Bot Boss-Killing Guide** (Acts I–VI, Atlas, Trial of the Sekhemas, Trial of Chaos, Ritual, Delirium [*The Raven Trickster*], Breach, Abyss, Atziri's Temple, Precursor Fortress [*The Arbiter of Divinity*], Conquerors Strongholds [*The Shackled Horror*, *Sevira, Sovereign of Silas*], and Expedition): locations, `.tdt` arena tiles, resistances, debuffs, telegraphs, and boss-killing profiles. |
 | **[`10-dpb2-core-devtools-and-expedition-solver.md`](10-dpb2-core-devtools-and-expedition-solver.md)** | Complete technical breakdown of the **4 Core DPB2 Developer Tools (`plg_DevTab`, `plg_UIScrapper`, `plg_ObjectExplorer`, `plg_PatherExplorer`)** and the **Expedition Explosive Placement Engine** (`LokiPoe.InstanceInfo.Expedition`, `ExplosivePlacementUi`). |
-| **[`11-poe2-trade2-deep-dive-and-market-app.md`](11-poe2-trade2-deep-dive-and-market-app.md)** | Deep dive into PoE2 Trade2 search architecture, rate limits, Instant Buyout (`securable`) queries, and `ForbiddenRitesMarketApp` design. |
+| **[`11-poe2-trade2-deep-dive-and-market-app.md`](11-poe2-trade2-deep-dive-and-market-app.md)** | Deep dive into PoE2 Trade2 search architecture, rate limits, Instant Buyout (`securable`) queries, and `DPB2MarketApp` design. |
 | **[`12-poe2-build-theory-and-information-ecosystem.md`](12-poe2-build-theory-and-information-ecosystem.md)** | First-principles guide to PoE2 build quality, defensive shells (`CI`, `Evasion + Deflection`, `MoM + EB`, `Runic Ward`), a **Bot-Friendliness Rubric**, and the PoE2 build/database ecosystem directory. |
 | **[`13-poe2-top-builds-and-starter-to-endgame-transitions.md`](13-poe2-top-builds-and-starter-to-endgame-transitions.md)** | Live ladder snapshot and stage-by-stage **Campaign -> Early Maps -> Mid CI/Defense Pivot -> Endgame Min-Max** transition roadmaps. |
 | **[`14-pob2-internals-and-bot-progression-blueprint.md`](14-pob2-internals-and-bot-progression-blueprint.md)** | Technical teardown of [`PathOfBuilding-PoE2`](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) (`TreeData`, `HeadlessWrapper.lua`, `TradeQueryGenerator.lua`, `BuildExportPoE2.lua`) and **Build-Driven Autonomous Bot Progression Blueprint**. |
 | **[`15-poe2-waystones-and-endgame-deep-dive.md`](15-poe2-waystones-and-endgame-deep-dive.md)** | Complete **PoE2 1.0 ("Conquerors of Wraeclast") Endgame Atlas Deep Dive**: Acts 1–6 entry -> `G_Endgame_Town`, `T1`–`T16` Waystones & 6 failable maps, 75-pt Core Atlas Tree, 4-active Atlas Masters, 4-slot Tablets, 13 Biomes, all 6 Core Leagues & Hubs, Conquerors Strongholds, Reliquary Vault (`2,259` foiled uniques), and DPB2 `0.4.6.10` SDK contracts. |
-| **[`16-dpb2-endgame-waystone-bot-plan.md`](16-dpb2-endgame-waystone-bot-plan.md)** | **Persistent Stack Implementation Plan** mapping PoE2 1.0 Endgame & DPB2 `0.4.6.10` SDK updates across all 7 workspace components (`ForbiddenRitesBot`, `ForbiddenRitesRoutine`, `ForbiddenRitesMover`, `Dpb2Supervisor`, `DPBMcpEval`, `ForbiddenRitesMarketApp`, `pob-redux`). |
+| **[`16-dpb2-endgame-waystone-bot-plan.md`](16-dpb2-endgame-waystone-bot-plan.md)** | **Persistent Stack Implementation Plan** mapping PoE2 1.0 Endgame & DPB2 `0.4.6.10` SDK updates across all 7 workspace components (`DPB2CoreBot`, `LichChaosRoutine`, `DPB2PathMover`, `Dpb2Supervisor`, `DPBMcpEval`, `DPB2MarketApp`, `pob-redux`). |
 | **[`18-poe2-complete-crafting-encyclopedia-and-bot-engine.md`](18-poe2-complete-crafting-encyclopedia-and-bot-engine.md)** | **PoE2 Crafting Encyclopedia, EV Math & DPB2 Bot Crafting Blueprint** covering Craft of Exile 2, PoE2DB subsystems, and native `DPB2 0.4.5.106` C# crafting automation. |
 | **[`19-poe2-official-forum-directory-and-update-sources.md`](19-poe2-official-forum-directory-and-update-sources.md)** | Directory of **`https://www.pathofexile.com/forum`** (`2211` Early Access Announcements, `2212` Patch Notes, `2214` Bug Reports, `2216` PoE2 Builds, `poe2-press`). |
 | **[`20-poe2-3tier-pricing-and-whisper-trade.md`](20-poe2-3tier-pricing-and-whisper-trade.md)** | 3-tier dynamic loot pricing, Ange `MerchantUI` decay-ladder repricing, and whisper trade safety guards. |
@@ -78,7 +78,7 @@ Welcome to the central knowledgebase for **`DPB2Project`** (`DreamPoeBot2` & Pat
 | **`poe2-ninja-builds`** | [`poe2-ninja-builds`](../.agents/skills/poe2-ninja-builds/SKILL.md) | Inspect `poe.ninja/poe2/builds` meta consensus, support/spirit gems, uniques, and PoB2 codes. |
 | **`poe2-pob-redux`** | [`poe2-pob-redux`](../.agents/skills/poe2-pob-redux/SKILL.md) | Connect to local PoB Redux MCP (`127.0.0.1:7315/mcp`) for DPS/EHP/Spirit/Resist calcs and stage-aware `BuildProfile` export. |
 | **`poe2-trade2-flipping`** | [`poe2-trade2-flipping`](../.agents/skills/poe2-trade2-flipping/SKILL.md) | Instant Buyout (`securable`) searches, PoB Redux upgrade evaluation, flip scanning, and Faustus Currency Exchange arbitrage. |
-| **`poe2-trade-agent`** | [`poe2-trade-agent`](../.agents/skills/poe2-trade-agent/SKILL.md) | Trade2 Weighted Sum/Count/Not/Pseudo bargain searches, 5-window rate limits, swap-loss guards, and `ForbiddenRitesMarketApp` proxy queries. |
+| **`poe2-trade-agent`** | [`poe2-trade-agent`](../.agents/skills/poe2-trade-agent/SKILL.md) | Trade2 Weighted Sum/Count/Not/Pseudo bargain searches, 5-window rate limits, swap-loss guards, and `DPB2MarketApp` proxy queries. |
 | **`poe2-trial-of-the-sekhemas`** | [`poe2-trial-of-the-sekhemas`](../.agents/skills/poe2-trial-of-the-sekhemas/SKILL.md) | Automate Trial of the Sekhemas (`G2_13`) Honour/Water/Relic/Room priority via `RelicAltarUi`, `RelicLockerUi`, and `TrialOfSeckhemasConnection`. |
 
 ---

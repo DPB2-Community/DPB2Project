@@ -27,10 +27,10 @@
       <HintPath>$(DpbRoot)Newtonsoft.Json.dll</HintPath>
       <Private>true</Private>
     </Reference>
-    <ProjectReference Include="..\..\ForbiddenRitesSuite\ForbiddenRitesBot\ForbiddenRitesBot.csproj" />
-    <ProjectReference Include="..\..\ForbiddenRitesSuite\ForbiddenRitesMover\ForbiddenRitesMover.csproj" />
-    <ProjectReference Include="..\..\ForbiddenRitesSuite\ForbiddenRitesRoutine\ForbiddenRitesRoutine.csproj" />
-    <ProjectReference Include="..\..\ForbiddenRitesMarketApp\ForbiddenRitesMarketApp.csproj" />
+    <ProjectReference Include="..\..\DPB2BotSuite\DPB2CoreBot\DPB2CoreBot.csproj" />
+    <ProjectReference Include="..\..\DPB2BotSuite\DPB2PathMover\DPB2PathMover.csproj" />
+    <ProjectReference Include="..\..\DPB2BotSuite\LichChaosRoutine\LichChaosRoutine.csproj" />
+    <ProjectReference Include="..\..\DPB2MarketApp\DPB2MarketApp.csproj" />
   </ItemGroup>
 
   <Target Name="CopyLanguages" AfterTargets="Build">

@@ -2,7 +2,7 @@
 .SYNOPSIS
     Verifies R1 official DreamPoeBot2 (DPB2) SDK foundation, exclusion boundaries,
     build hygiene (<Private>false</Private>, zero copied host DLLs), and coroutine rules
-    (zero Thread.Sleep / Task.Run inside ForbiddenRitesSuite).
+    (zero Thread.Sleep / Task.Run inside DPB2BotSuite).
 
 .PARAMETER DpbDirectory
     Optional explicit DPB2 SDK directory to verify. When omitted, verifies DPB2_Live
@@ -111,9 +111,9 @@ foreach ($dir in $candidateDirs) {
 
 # 2. Scan active source, project, script, and config files for forbidden R1 patterns & coroutine violations
 $scanDirs = @(
-    "ForbiddenRitesSuite",
+    "DPB2BotSuite",
     "Dpb2Supervisor",
-    "ForbiddenRitesMarketApp",
+    "DPB2MarketApp",
     "DPBMcpEval",
     "scripts",
     "tests",
@@ -188,7 +188,7 @@ foreach ($relDir in $scanDirs) {
 
         $isSelf = ($fullPath -eq $SelfPath)
         $isTestFile = ($relDir -eq "tests")
-        $isForbiddenRitesCs = ($relDir -eq "ForbiddenRitesSuite" -and $file.Extension.Equals(".cs", [System.StringComparison]::OrdinalIgnoreCase))
+        $isDPB2CoreCs = ($relDir -eq "DPB2BotSuite" -and $file.Extension.Equals(".cs", [System.StringComparison]::OrdinalIgnoreCase))
         $inBlockComment = $false
 
         for ($i = 0; $i -lt $lines.Count; $i++) {
@@ -205,8 +205,8 @@ foreach ($relDir in $scanDirs) {
                 }
             }
 
-            # Check Thread.Sleep / Task.Run inside ForbiddenRitesSuite C# files (stripping // and /* ... */ comments)
-            if ($isForbiddenRitesCs) {
+            # Check Thread.Sleep / Task.Run inside DPB2BotSuite C# files (stripping // and /* ... */ comments)
+            if ($isDPB2CoreCs) {
                 $codeOnly = Get-CSharpCodeWithoutComments -Line $line -InBlockComment ([ref]$inBlockComment)
                 if (-not [string]::IsNullOrWhiteSpace($codeOnly) -and $blockingCallRegex.IsMatch($codeOnly)) {
                     Add-Violation "Blocking call (Thread.Sleep/Task.Run) in ${relPath}:${lineNum}: $($line.Trim())"
@@ -216,12 +216,12 @@ foreach ($relDir in $scanDirs) {
     }
 }
 
-# 3. Verify <Private>false</Private> on DreamPoeBot, log4net, Newtonsoft.Json across ForbiddenRitesSuite & DPBMcpEval
+# 3. Verify <Private>false</Private> on DreamPoeBot, log4net, Newtonsoft.Json across DPB2BotSuite & DPBMcpEval
 $hostAssemblies = @("DreamPoeBot", "log4net", "Newtonsoft.Json")
 $xmlTargets = [System.Collections.Generic.List[string]]::new()
-$suiteProps = Join-Path $RepoRoot "ForbiddenRitesSuite\Directory.Build.props"
+$suiteProps = Join-Path $RepoRoot "DPB2BotSuite\Directory.Build.props"
 if (Test-Path $suiteProps) { $xmlTargets.Add($suiteProps) }
-foreach ($projDir in @("ForbiddenRitesSuite", "DPBMcpEval")) {
+foreach ($projDir in @("DPB2BotSuite", "DPBMcpEval")) {
     $p = Join-Path $RepoRoot $projDir
     if (Test-Path $p) {
         Get-ChildItem -Path $p -Recurse -Filter "*.csproj" | Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' } | ForEach-Object {
@@ -255,7 +255,7 @@ foreach ($xmlPath in $xmlTargets) {
 }
 
 if (-not $sawDpbPrivateFalse) {
-    Add-Violation "No <Reference Include='DreamPoeBot'><Private>false</Private> declaration found in ForbiddenRitesSuite or DPBMcpEval."
+    Add-Violation "No <Reference Include='DreamPoeBot'><Private>false</Private> declaration found in DPB2BotSuite or DPBMcpEval."
 }
 
 # 4. Verify Plugins\* across DPB2_Live, extracted SDKs, and explicit -DpbDirectory contains no copied host DLLs

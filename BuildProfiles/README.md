@@ -3,9 +3,9 @@
   <strong>DPB2Project — BuildProfiles</strong><br/>
   <sub>
     <a href="../README.md">🏠 Home</a> ·
-    <a href="../ForbiddenRitesSuite/README.md">🤖 Suite</a> ·
+    <a href="../DPB2BotSuite/README.md">🤖 Suite</a> ·
     <a href="../Dpb2Supervisor/README.md">🖥️ Supervisor</a> ·
-    <a href="../ForbiddenRitesMarketApp/README.md">💰 MarketApp</a> ·
+    <a href="../DPB2MarketApp/README.md">💰 MarketApp</a> ·
     <a href="../DPBMcpEval/README.md">🔌 Plugins (McpEval)</a> ·
     <b>🧬 Build Profiles</b> ·
     <a href="../scripts/README.md">🛠️ Scripts</a> ·
@@ -16,14 +16,14 @@
 
 # Build Profiles (`BuildProfiles/`)
 
-Stage-aware Path of Exile 2 build profiles consumed by [`Poe2BuildProfileEngine.cs`](../ForbiddenRitesSuite/ForbiddenRitesBot/Poe2BuildProfileEngine.cs) to drive passive allocation, gem setups, gear scoring, and upgrade gates.
+Stage-aware Path of Exile 2 build profiles consumed by [`Poe2BuildProfileEngine.cs`](../DPB2BotSuite/DPB2CoreBot/Poe2BuildProfileEngine.cs) to drive passive allocation, gem setups, gear scoring, and upgrade gates.
 
-> **New here?** Pick your class profile below (or generate one from any PoB2 share code using [`Export-Pob2BuildProfile.ps1`](../scripts/Export-Pob2BuildProfile.ps1)) and select it in `ForbiddenRitesBot` settings.
+> **New here?** Pick your class profile below (or generate one from any PoB2 share code using [`Export-Pob2BuildProfile.ps1`](../scripts/Export-Pob2BuildProfile.ps1)) and select it in `DPB2CoreBot` settings.
 
 ## Included Profiles & Routines by Character Build Type
 
-### 1. Witch — Chaos DoT & Minion (`ForbiddenRitesRoutine`)
-Use with **`--routine:ForbiddenRitesRoutine`**.
+### 1. Witch — Chaos DoT & Minion (`LichChaosRoutine`)
+Use with **`--routine:LichChaosRoutine`**.
 
 | File | Build |
 | :--- | :--- |
@@ -32,7 +32,7 @@ Use with **`--routine:ForbiddenRitesRoutine`**.
 | [`Witch_Minion_Varashta.json`](Witch_Minion_Varashta.json) | Disciple of Varashta Minion & Djinn build (Spectres + CI ES) |
 
 ### 2. Duelist — Squirechair Autobomber (`SquirechairRoutine`)
-Use with **`--routine:SquirechairRoutine`** ([`SquirechairRoutine.cs`](../ForbiddenRitesSuite/SquirechairRoutine/SquirechairRoutine.cs)), completely separate from `ForbiddenRitesRoutine`.
+Use with **`--routine:SquirechairRoutine`** ([`SquirechairRoutine.cs`](../DPB2BotSuite/SquirechairRoutine/SquirechairRoutine.cs)), completely separate from `LichChaosRoutine`.
 
 - **Profile**: [`Squirechair_Autobomber_1_0.json`](Squirechair_Autobomber_1_0.json) (synced `2026-12-24` from Ruetoo's Mobalytics guide `ruetoo-whirling-assault-squire-knight`).
 - **Stages**: Leveling 1–40 (`Bloodied Blade` / `Charged Slash`) → 41–55 (`Eviscerate`) → 56+ (`Summon Squire` + `Holyflame Link` + Banners + `Engage` / `Freezing Mark` boss burst).
@@ -49,13 +49,13 @@ Use with **`--routine:SquirechairRoutine`** ([`SquirechairRoutine.cs`](../Forbid
 ## Profile Schema Overview
 
 - **`ProfileName` / `Class` / `Ascendancy`**: Metadata and class matching.
-- **`PassiveTargetNotables`**: Ordered list of notable/keystone names for [`Task.AutoAllocatePassives.cs`](../ForbiddenRitesSuite/ForbiddenRitesBot/Task.AutoAllocatePassives.cs).
+- **`PassiveTargetNotables`**: Ordered list of notable/keystone names for [`Task.AutoAllocatePassives.cs`](../DPB2BotSuite/DPB2CoreBot/Task.AutoAllocatePassives.cs).
 - **`Stages[]`**: Level-bracketed stages (`MinLevel`, `MaxLevel`):
   - `RequiresChaosInoculation` / `TargetMinEnergyShieldForCI`: Prevents premature CI allocation before reaching the ES threshold.
   - `TargetUniques`: Uniques prioritized for looting/equipping.
   - `PreferredWeaponClasses` / `PreferredArmourDefense`: Base-type and defense-layer preferences.
   - `SlotMinGates`: Minimum slot requirements (e.g. `Boots.MovementSpeed`).
-  - `StatWeights`: Weighted-sum multipliers used by `Poe2LootTriageEngine` and `ForbiddenRitesMarketApp`.
+  - `StatWeights`: Weighted-sum multipliers used by `Poe2LootTriageEngine` and `DPB2MarketApp`.
 
 ## Create or Recommend a Build (Interactive Wizard)
 

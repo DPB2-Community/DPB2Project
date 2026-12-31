@@ -32,15 +32,15 @@ Contributors are credited in GitHub Release notes (`v1.0.0+`). Please follow our
 ## Building & Testing Locally
 
 1. Place your DPB2 `0.4.5.104+` files in `DPB2_Live\` (or pass `-p:DpbDirectory="C:\Path\To\DPB2"`).
-2. Build `ForbiddenRitesSuite`:
+2. Build `DPB2BotSuite`:
    ```powershell
-   dotnet build ForbiddenRitesSuite\ForbiddenRitesSuite.sln -c Release
+   dotnet build DPB2BotSuite\DPB2BotSuite.sln -c Release
    ```
 3. Run `Dpb2Supervisor` unit tests:
    ```powershell
    dotnet test Dpb2Supervisor\Dpb2Supervisor.Tests\Dpb2Supervisor.Tests.csproj -c Release
    ```
-4. Build `ForbiddenRitesMarketApp` (if modified):
+4. Build `DPB2MarketApp` (if modified):
    ```powershell
-   dotnet build ForbiddenRitesMarketApp\ForbiddenRitesMarketApp.csproj -c Release
+   dotnet build DPB2MarketApp\DPB2MarketApp.csproj -c Release
    ```

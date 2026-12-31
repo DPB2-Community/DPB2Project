@@ -5,7 +5,7 @@
     Continuously observes (read-only) open UIs, Stash tab switches, cursor items, skill gems & linked supports,
     equipped gear, main inventory bag, resistances, Spirit, ES/HP, Gold, and PoE2 client-relative mouse coordinates.
     Appends compact JSONL events on every state change (plus a 60s idle heartbeat) so manual actions can be
-    studied and fed back into ForbiddenRitesSuite automation.
+    studied and fed back into DPB2BotSuite automation.
 #>
 param(
     [int]$DurationSeconds = 3600,

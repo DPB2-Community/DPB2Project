@@ -1,7 +1,7 @@
 # Core for PoE2 (`ExileCore2`) Dec 2026 — Portable Patterns, Datasets & Gotchas
 
 > **Source**: `#plugin-releases` (`Core for PoE2` Discord, scanned `2026-12-24` across all 23 active Dec 12–24, 2026 threads).  
-> **Scope Rule**: **NEVER co-run `ExileCore2` (`Loader.exe`) with `DreamPoeBot.exe`.** Only port clean algorithms, datasets, and domain gotchas into DPB2 C# extensions (`ForbiddenRitesSuite` / `ForbiddenRitesMarketApp`).
+> **Scope Rule**: **NEVER co-run `ExileCore2` (`Loader.exe`) with `DreamPoeBot.exe`.** Only port clean algorithms, datasets, and domain gotchas into DPB2 C# extensions (`DPB2BotSuite` / `DPB2MarketApp`).
 
 ---
 
@@ -60,7 +60,7 @@
 ## 3. Additional Verified Findings Across Remaining Channel Repos (Audited `2026-12-24`)
 
 - **`NotTrash` (`Wolfis2/NotTrash`)**:
-  - Confirms `Tower Shield`, `Crest Shield`, and `Targe` are the 1.0 shield classes (fixed across 5 engines in `ForbiddenRitesBot` on `2026-12-24`).
+  - Confirms `Tower Shield`, `Crest Shield`, and `Targe` are the 1.0 shield classes (fixed across 5 engines in `DPB2CoreBot` on `2026-12-24`).
   - **Ring/Belt Swap Guard**: Skip naive ring comparisons when `Kalandra's Touch` is equipped/candidate, and skip ring/belt comparisons when `Ingenuity` is involved.
   - **PoE2 `1.0.1` Translation Warning**: Prefer raw stat IDs (`Item.Stats`) over localized mod text — attack skill levels & armour-applied-to-elemental-damage broke text translation in `1.0.1`.
 - **`EquipmentCheck/docs/GAME-API.md` (`RenoBuster/EquipmentCheck`)**:

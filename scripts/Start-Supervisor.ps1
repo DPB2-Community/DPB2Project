@@ -1,4 +1,4 @@
-﻿# Start-Supervisor.ps1 — Build and launch DPB2 Autonomous Supervisor in the interactive desktop session
+# Start-Supervisor.ps1 — Build and launch DPB2 Autonomous Supervisor in the interactive desktop session
 param(
     [switch]$IncludeMarketApp = $false
 )
@@ -30,18 +30,18 @@ if (-not $pobRunning) {
     }
 }
 
-# Optionally launch ForbiddenRitesMarketApp when -IncludeMarketApp is explicitly enabled
+# Optionally launch DPB2MarketApp when -IncludeMarketApp is explicitly enabled
 if ($IncludeMarketApp) {
-    $marketRunning = Get-Process -Name "ForbiddenRitesMarketApp" -ErrorAction SilentlyContinue
+    $marketRunning = Get-Process -Name "DPB2MarketApp" -ErrorAction SilentlyContinue
     if (-not $marketRunning) {
-        $marketCsproj = Join-Path $PSScriptRoot "..\ForbiddenRitesMarketApp\ForbiddenRitesMarketApp.csproj"
-        $marketExe = Join-Path $PSScriptRoot "..\ForbiddenRitesMarketApp\bin\Release\net10.0-windows\ForbiddenRitesMarketApp.exe"
+        $marketCsproj = Join-Path $PSScriptRoot "..\DPB2MarketApp\DPB2MarketApp.csproj"
+        $marketExe = Join-Path $PSScriptRoot "..\DPB2MarketApp\bin\Release\net10.0-windows\DPB2MarketApp.exe"
         if (-not (Test-Path $marketExe)) {
-            Write-Host "Building ForbiddenRitesMarketApp (Release)..." -ForegroundColor Cyan
+            Write-Host "Building DPB2MarketApp (Release)..." -ForegroundColor Cyan
             dotnet build $marketCsproj -c Release
         }
         if (Test-Path $marketExe) {
-            Write-Host "Starting ForbiddenRitesMarketApp (Trade2 proxy on http://127.0.0.1:17890)..." -ForegroundColor Green
+            Write-Host "Starting DPB2MarketApp (Trade2 proxy on http://127.0.0.1:17890)..." -ForegroundColor Green
             Start-Process -FilePath $marketExe -WorkingDirectory (Split-Path $marketExe)
         }
     }

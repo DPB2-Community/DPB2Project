@@ -4,7 +4,7 @@
 > **Quarantined External Reference — Read Before Using:**
 > This document records static reverse-engineering findings on `8ead9d8908a17ef2-PoeFixer.zip` (`Fixer.exe`), `POEFixer/FixerWiki`, and the 23 open-source C++ plugins in `POEFixer/PluginCatalog` (`catalog.json`, generated `2026-11-25T13:03:37Z`).
 > - **Never co-run `Fixer.exe` alongside `DreamPoeBot.exe` / Path of Exile 2** (high anti-cheat & hook conflict risk).
-> - **Port algorithms, PoE2 metadata paths, UI control names, and scoring tables into `ForbiddenRitesSuite` C# extensions**, rather than running `Fixer.exe`.
+> - **Port algorithms, PoE2 metadata paths, UI control names, and scoring tables into `DPB2BotSuite` C# extensions**, rather than running `Fixer.exe`.
 
 ---
 

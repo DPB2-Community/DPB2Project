@@ -61,12 +61,12 @@ Use this skill whenever building item pickup filters, stash/vendor/salvage class
 
 ## 3. Stage-Aware PoB2 Build Profiles (`Poe2BuildProfileEngine`)
 
-- **Verify Live Build First**: Never assume `Documents\My Games\Path of Exile 2\BuildPlanner\*.build` reflects the active bot character; check `DPB2_Live\Settings\Default\ForbiddenRitesBot.json`, `ForbiddenRitesRoutine.json`, or `DPB2_Live\Logs\` first.
+- **Verify Live Build First**: Never assume `Documents\My Games\Path of Exile 2\BuildPlanner\*.build` reflects the active bot character; check `DPB2_Live\Settings\Default\DPB2CoreBot.json`, `LichChaosRoutine.json`, or `DPB2_Live\Logs\` first.
 - **Export from PoB2**: Generate `BuildProfiles\<Name>.json` from a PoB2 share code or XML using:
   ```powershell
   powershell -ExecutionPolicy Bypass -File "scripts/Export-Pob2BuildProfile.ps1" -PobCode "<code_or_xml>" -ProfileName "<ProfileName>"
   ```
-- **Deploy & Activate**: Sync `BuildProfiles\*.json` into both `DPB2_Live\Plugins\ForbiddenRitesBot\BuildProfiles\` and `extracted\DPB2_0.4.5.104\Plugins\ForbiddenRitesBot\BuildProfiles\`, and set `ActiveBuildProfileName`, `AutoLoadBuildProfile`, and `EnableStageAwareProgression` in `ForbiddenRitesSettings` / `ForbiddenRitesBot.json`. `Poe2BuildProfileEngine.TryScoreItem` overrides `ComputeWitchWeightedScore` when a matching stage profile is loaded.
+- **Deploy & Activate**: Sync `BuildProfiles\*.json` into both `DPB2_Live\Plugins\DPB2CoreBot\BuildProfiles\` and `extracted\DPB2_0.4.5.104\Plugins\DPB2CoreBot\BuildProfiles\`, and set `ActiveBuildProfileName`, `AutoLoadBuildProfile`, and `EnableStageAwareProgression` in `DPB2CoreSettings` / `DPB2CoreBot.json`. `Poe2BuildProfileEngine.TryScoreItem` overrides `ComputeWitchWeightedScore` when a matching stage profile is loaded.
 - **Live PoB Redux MCP (`poe2-pob-redux`)**: When PoB Redux is running with its MCP server enabled (`http://127.0.0.1:7315/mcp`), use the `poe2-pob-redux` skill to inspect live builds, simulate upgrades (`equip_item_raw`, `sanity_check`), generate `weighted_trade_link` queries, and export/tune `BuildProfiles\*.json` stages.
 
 ## 4. Periodic FilterBlade Profile Checks (`CAL1GVLA#6448`)

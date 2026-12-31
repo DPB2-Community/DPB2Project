@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>LichChaosRoutine</AssemblyName>
+    <RootNamespace>DPB2BotSuite.Routine</RootNamespace>
+  </PropertyGroup>
+</Project>

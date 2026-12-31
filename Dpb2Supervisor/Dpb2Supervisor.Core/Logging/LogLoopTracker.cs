@@ -84,7 +84,7 @@ public sealed class LogLoopTracker
                line.Contains("Orbiting Unique Boss", StringComparison.OrdinalIgnoreCase) ||
                line.Contains("Proactive Boss Kiting", StringComparison.OrdinalIgnoreCase) ||
                line.Contains("Triggered Convalescence", StringComparison.OrdinalIgnoreCase) ||
-               line.Contains("[ForbiddenRitesRoutine] Cursed ", StringComparison.OrdinalIgnoreCase) ||
+               line.Contains("[LichChaosRoutine] Cursed ", StringComparison.OrdinalIgnoreCase) ||
                line.Contains("[FlaskAndDefenseTask] Used Life Flask", StringComparison.OrdinalIgnoreCase) ||
                line.Contains("[FlaskAndDefenseTask] Used Mana Flask", StringComparison.OrdinalIgnoreCase) ||
                line.Contains("[FlaskAndDefenseTask] Activated Convalescence", StringComparison.OrdinalIgnoreCase) ||

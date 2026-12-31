@@ -5,11 +5,11 @@ description: Partial-class monolith layout, ReadPartialSources test discipline, 
 
 # DPB2 Partial-Class Layout, Security & Test Hygiene
 
-Apply these rules when refactoring or editing `ForbiddenRitesRoutine`, `Task.ZoneExplorer`, `Task.TownVendorAndStash`, `Task.TownQuest`, `ForbiddenRitesMarketApp`, `Dpb2Supervisor`, `DPBMcpEval`, `BuildProfiles`, or test suites.
+Apply these rules when refactoring or editing `LichChaosRoutine`, `Task.ZoneExplorer`, `Task.TownVendorAndStash`, `Task.TownQuest`, `DPB2MarketApp`, `Dpb2Supervisor`, `DPBMcpEval`, `BuildProfiles`, or test suites.
 
 1. **Partial-Class Placement & Source-Grep Hygiene**:
-   - Keep all sibling `partial class` files and `SharedTaskHelpers.cs` directly inside their project root directories (`ForbiddenRitesSuite/ForbiddenRitesRoutine/` and `ForbiddenRitesSuite/ForbiddenRitesBot/`) so MSBuild and `Compile-Dpb2Extension.ps1` compile and deploy them automatically:
-     - `ForbiddenRitesRoutine`: `.cs`, `.BossAndMechanics.cs`, `.GenericRotation.cs`, `.HazardsAndPositioning.cs`, `.SkillsAndUi.cs`
+   - Keep all sibling `partial class` files and `SharedTaskHelpers.cs` directly inside their project root directories (`DPB2BotSuite/LichChaosRoutine/` and `DPB2BotSuite/DPB2CoreBot/`) so MSBuild and `Compile-Dpb2Extension.ps1` compile and deploy them automatically:
+     - `LichChaosRoutine`: `.cs`, `.BossAndMechanics.cs`, `.GenericRotation.cs`, `.HazardsAndPositioning.cs`, `.SkillsAndUi.cs`
      - `Task.ZoneExplorer`: `.cs`, `.CheckpointsAndLandmarks.cs`, `.GridAndFrontier.cs`, `.TransitionsAndCampaign.cs`
      - `Task.TownVendorAndStash`: `.cs`, `.EndgameSupplies.cs`, `.GemTab.cs`, `.TriageAndUiGuards.cs`
      - `Task.TownQuest`: `.cs`, `.Helpers.cs`

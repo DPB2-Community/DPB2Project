@@ -31,7 +31,7 @@ public sealed class SlotConfig
     public SlotIsolationMode IsolationMode { get; set; } = SlotIsolationMode.LocalDirectJobObject;
 
     /// <summary>
-    /// BotOperatingMode enum value wired into ForbiddenRitesBot.json (0 = SoloCampaignAndMaps, 1 = HideoutTradeOnly, 2 = PartyFollowLeader).
+    /// BotOperatingMode enum value wired into DPB2CoreBot.json (0 = SoloCampaignAndMaps, 1 = HideoutTradeOnly, 2 = PartyFollowLeader).
     /// </summary>
     public int BotOperatingMode { get; set; } = 0;
 
@@ -60,7 +60,7 @@ public sealed class SlotConfig
     public string SlotWorkspaceDir { get; set; } = string.Empty;
 
     public string Dpb2ExeName { get; set; } = "DreamPoeBot.exe";
-    public string Dpb2CliArguments { get; set; } = "--autostart --bot:ForbiddenRitesBot --routine:ForbiddenRitesRoutine --mover:ForbiddenRitesMover";
+    public string Dpb2CliArguments { get; set; } = "--autostart --bot:DPB2CoreBot --routine:LichChaosRoutine --mover:DPB2PathMover";
     public int Poe2ToDpb2AttachDelaySeconds { get; set; } = 25;
 
     public int McpEvalPort { get; set; } = 5100;

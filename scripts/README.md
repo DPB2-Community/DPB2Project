@@ -3,9 +3,9 @@
   <strong>DPB2Project — Utility Scripts</strong><br/>
   <sub>
     <a href="../README.md">🏠 Home</a> ·
-    <a href="../ForbiddenRitesSuite/README.md">🤖 Suite</a> ·
+    <a href="../DPB2BotSuite/README.md">🤖 Suite</a> ·
     <a href="../Dpb2Supervisor/README.md">🖥️ Supervisor</a> ·
-    <a href="../ForbiddenRitesMarketApp/README.md">💰 MarketApp</a> ·
+    <a href="../DPB2MarketApp/README.md">💰 MarketApp</a> ·
     <a href="../DPBMcpEval/README.md">🔌 Plugins (McpEval)</a> ·
     <a href="../BuildProfiles/README.md">🧬 Build Profiles</a> ·
     <b>🛠️ Scripts</b> ·
@@ -35,7 +35,7 @@ Helper PowerShell and Python scripts for building, launching, verifying, and mon
 | :--- | :--- |
 | [`Start-Supervisor.ps1`](Start-Supervisor.ps1) | Builds and launches `Dpb2Supervisor.App` in the interactive desktop session. |
 | [`Launch-DPB2.ps1`](Launch-DPB2.ps1) | Launches `DreamPoeBot.exe` with `--autostart` against a running `PathOfExile.exe` (`-DpbDir` configurable). |
-| [`Invoke-Dpb2RebuildRestart.ps1`](Invoke-Dpb2RebuildRestart.ps1) | Rebuilds `ForbiddenRitesSuite` and triggers a hot-reload via `Dpb2Supervisor` (`POST /api/control/restart-dpb2`). |
+| [`Invoke-Dpb2RebuildRestart.ps1`](Invoke-Dpb2RebuildRestart.ps1) | Rebuilds `DPB2BotSuite` and triggers a hot-reload via `Dpb2Supervisor` (`POST /api/control/restart-dpb2`). |
 | [`Watch-Dpb2Session.ps1`](Watch-Dpb2Session.ps1) | Zero-token local session monitor: polls `McpEval` (`:5100`) + tails DPB2 logs and exits with a diagnostic snapshot if a stall or crash occurs. |
 | [`Tail-LatestLog.ps1`](Tail-LatestLog.ps1) | Tails the newest DPB2 log file in `DPB2_Live\Logs`. |
 | [`Wait-BotStart.ps1`](Wait-BotStart.ps1) | Waits for DPB2 + `McpEval` to finish initializing. |
@@ -48,7 +48,7 @@ Helper PowerShell and Python scripts for building, launching, verifying, and mon
 | [`Invoke-McpTool.ps1`](Invoke-McpTool.ps1) | Calls structured `DPBMcpEval` tools (`get_health`, `get_stash_info`, `stash_withdraw`, `stash_deposit`, etc.) on `http://localhost:5100/mcp`. |
 | [`Invoke-McpEval.ps1`](Invoke-McpEval.ps1) | Fallback helper for running one-off C# snippets against `DPBMcpEval`. |
 | [`Invoke-MultiAbfApi.ps1`](Invoke-MultiAbfApi.ps1) | Queries or controls MultiABF's local HTTP API (`127.0.0.1:17841/api/v1`). |
-| [`Sync-TradeMulePlugins.ps1`](Sync-TradeMulePlugins.ps1) | Syncs compiled `ForbiddenRitesSuite` plugins into a MultiABF profile's DPB2 folder. |
+| [`Sync-TradeMulePlugins.ps1`](Sync-TradeMulePlugins.ps1) | Syncs compiled `DPB2BotSuite` plugins into a MultiABF profile's DPB2 folder. |
 | [`Apply-Poe2LowGpuConfig.ps1`](Apply-Poe2LowGpuConfig.ps1) | Applies low-GPU / `1280×720` / `30 FPS` / `15 FPS` background settings to PoE2 Direct profile INIs. |
 | [`Restore-WindowLayout.ps1`](Restore-WindowLayout.ps1) | Restores saved dual-bot PoE2 + DPB2 window positions from `config/window-layout.json`. |
 | [`Watch-ClientResolution.ps1`](Watch-ClientResolution.ps1) | Enforces `1280×720` client sizing on MultiABF-managed PoE2 windows. |

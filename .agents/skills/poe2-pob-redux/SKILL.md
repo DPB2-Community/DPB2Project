@@ -4,7 +4,7 @@ description: >-
   Connect to and drive the local PoB Redux (Path of Building 2) MCP server
   (http://127.0.0.1:7315/mcp) to inspect builds, compute DPS/EHP/Spirit/Resist
   stats, plan passive trees, craft/optimize gear, generate weighted Trade2 links,
-  and export stage-aware BuildProfile JSONs for ForbiddenRitesBot.
+  and export stage-aware BuildProfile JSONs for DPB2CoreBot.
 ---
 
 # PoB Redux MCP Workflow (`poe2-pob-redux`)
@@ -37,9 +37,9 @@ Use this skill when working with **PoB Redux** (`v0.5.13+`, PoE2 mode) via its l
 5. **Skills, Config & Knowledge:**
    - `get_skills`, `list_gems`, `list_valid_supports`, `add_socket_group`, `add_gem`, `set_gem_levels`, `list_config_options`, `get_config`, `set_config`, `library`, `search_poedb`, `search_wiki`.
 
-## 3. Exporting `BuildProfile` JSONs for `ForbiddenRitesBot`
+## 3. Exporting `BuildProfile` JSONs for `DPB2CoreBot`
 
-- When generating or updating profiles for `ForbiddenRitesSuite/ForbiddenRitesBot/Poe2BuildProfileEngine.cs`:
+- When generating or updating profiles for `DPB2BotSuite/DPB2CoreBot/Poe2BuildProfileEngine.cs`:
   - Read `get_character`, `get_loadouts`, `get_items`, `get_skills`, `get_stats`, and `tree_suggest` / `weighted_trade_link` across each progression stage.
   - Write stage-aware `BuildProfileDocument` JSONs into `BuildProfiles/<ProfileName>.json` (never couple live bot ticks to `127.0.0.1:7315`).
 

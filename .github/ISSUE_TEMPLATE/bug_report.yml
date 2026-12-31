@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a bug in ForbiddenRitesSuite, Dpb2Supervisor, or ForbiddenRitesMarketApp
+description: Report a bug in DPB2BotSuite, Dpb2Supervisor, or DPB2MarketApp
 title: "[Bug]: "
 labels: ["bug"]
 body:
@@ -13,11 +13,11 @@ body:
     attributes:
       label: Component
       options:
-        - ForbiddenRitesBot
-        - ForbiddenRitesRoutine
-        - ForbiddenRitesMover
+        - DPB2CoreBot
+        - LichChaosRoutine
+        - DPB2PathMover
         - Dpb2Supervisor
-        - ForbiddenRitesMarketApp
+        - DPB2MarketApp
         - BuildProfiles / Skills / Docs
     validations:
       required: true

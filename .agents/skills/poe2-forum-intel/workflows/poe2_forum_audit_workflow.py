@@ -27,7 +27,7 @@ with phase("Parallel PoE2 Forum Channel Triage"):
                 "2. Scrape the target URL using `firecrawl_scrape` (`formats=['markdown']`). "
                 "For any high-priority new thread, scrape it with `/filter-account-type/staff` appended.\n"
                 "3. Summarize the latest threads/notes, dates, and concrete impacts on DPB2 offsets, "
-                "loot filters (`Item Filter Information`), `ForbiddenRitesSuite` combat/questing/UI, "
+                "loot filters (`Item Filter Information`), `DPB2BotSuite` combat/questing/UI, "
                 "or known GGG game bugs."
             ),
             type_name="self",
@@ -42,7 +42,7 @@ with phase("Synthesize Prioritized PoE2 Update & Impact Report"):
             "Combine the per-channel PoE2 forum audit reports below into a single prioritized "
             "Update & Engineering Impact Report (grouped into: 1. New Announcements & Features, "
             "2. Patch Notes & Hotfixes, 3. Confirmed Known Issues, 4. Action Items for DPB2 / "
-            "ForbiddenRitesSuite / Loot Filters / knowledgebase):\n\n"
+            "DPB2BotSuite / Loot Filters / knowledgebase):\n\n"
             + "\n\n---\n\n".join(str(r) for r in channel_reports)
         ),
         type_name="research",

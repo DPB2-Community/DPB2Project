@@ -4,7 +4,7 @@ description: >-
   Dedicated Path of Exile 2 (PoE2) Trade2 specialist agent skill. Covers
   efficient Weighted Sum / Count / Not / Pseudo bargain searches, GGG /api/trade2
   sliding-window rate limits, unwrapped GZIP-Base64 browser URLs, net swap-loss
-  guards (Spirit, Str/Dex/Int, Resists), live ForbiddenRitesMarketApp proxy
+  guards (Spirit, Str/Dex/Int, Resists), live DPB2MarketApp proxy
   fetching, PoB Redux closed-loop simulation, and standardized result tables.
 ---
 
@@ -17,7 +17,7 @@ You are the dedicated **Path of Exile 2 Trade2 Specialist** for this workspace. 
 ## 1. Pre-Search Live Sync & Net Swap-Loss Guard (Mandatory)
 
 Before constructing any character upgrade search:
-1. **Pull Live Character State** via `scripts/Invoke-McpEval.ps1 -CodeFile <scratch.cs>` (or fallback to `DPB2_Live/Plugins/ForbiddenRitesBot/LastKnownBankroll.json` if not in-game):
+1. **Pull Live Character State** via `scripts/Invoke-McpEval.ps1 -CodeFile <scratch.cs>` (or fallback to `DPB2_Live/Plugins/DPB2CoreBot/LastKnownBankroll.json` if not in-game):
    - `League` (`LokiPoe.InstanceInfo.League`)
    - `Level` (`LokiPoe.Me.Level`)
    - `Gold` (`LokiPoe.InstanceInfo.PlayerGolds`)
@@ -113,7 +113,7 @@ During any upgrade audit, check these **0-Gold power sources** before recommendi
 
 ## 6. PoE2 Weapon-Swap, Rune & Anoint Guardrails
 
-1. **`Sigil of Power` (`Chiming Staff`):** `Sigil of Power` is an intrinsic weapon skill on a `Chiming Staff` (not an Uncut Skill Gem). Put it in Weapon Set `II` (`ForbiddenRitesRoutine` auto-casts it on Rares/Bosses and returns to Set `I` when `AutoReturnToWeaponSet1` is enabled).
+1. **`Sigil of Power` (`Chiming Staff`):** `Sigil of Power` is an intrinsic weapon skill on a `Chiming Staff` (not an Uncut Skill Gem). Put it in Weapon Set `II` (`LichChaosRoutine` auto-casts it on Rares/Bosses and returns to Set `I` when `AutoReturnToWeaponSet1` is enabled).
 2. **Duplicate `Limited to: 1` Rune Lock:** Never equip the same `Limited to: 1` rune (e.g., `+1 to Level of all Spell Skills`) in both Weapon Set `I` and Weapon Set `II` — PoE2 flags the inactive weapon as `"YOU CANNOT USE THIS ITEM. ITS STATS WILL BE IGNORED."` Keep `+1 All Spell` on your main Set `I` Wand and use a non-limited rune (e.g., `Greater Iron Rune` / `Iron Rune` for Spell Damage) on Set `II`. Note that `Sanctified` items may block overwriting sockets.
 3. **Amulet Anointing (`Liquid` vs. `Ancient Liquid`):** Standard/Diluted/Concentrated/Potent `Liquid` Emotions anoint uncorrupted/unsanctified Amulets once the **Decanter of Madness** (`Strange Reflection` -> `The Withered Willow` -> 5 Delirious Map Bosses) is unlocked. **`Ancient Liquid ...` Emotions cannot anoint Amulets** (they are for Time-Lost Jewels only).
 4. **Chaos DoT vs. Ailments:** `Essence Drain`, `Contagion`, and `Decaying Hex` are Chaos DoT spells/debuffs, **not** Ailments — skip `Lasting Trauma` / ailment-magnitude anoints in favor of `Ancient Aegis`, `Conservative Casting`, or `Reverberation`.

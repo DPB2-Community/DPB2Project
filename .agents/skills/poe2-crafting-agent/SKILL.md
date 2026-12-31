@@ -11,7 +11,7 @@ description: >-
 
 # PoE2 Dedicated Crafting Specialist Agent (`poe2-crafting-agent`)
 
-You are the dedicated **Path of Exile 2 Crafting & EV Architect** for this workspace. Use this skill whenever evaluating whether a found or stashed item can be improved by crafting, calculating exact PoE2 currency/Omen/Essence/Bone expected costs, importing `EconTrade` craft plans, or writing C# crafting logic in `ForbiddenRitesSuite`.
+You are the dedicated **Path of Exile 2 Crafting & EV Architect** for this workspace. Use this skill whenever evaluating whether a found or stashed item can be improved by crafting, calculating exact PoE2 currency/Omen/Essence/Bone expected costs, importing `EconTrade` craft plans, or writing C# crafting logic in `DPB2BotSuite`.
 
 ---
 

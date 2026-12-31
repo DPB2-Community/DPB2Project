@@ -82,7 +82,7 @@ Write-Output "[PASS] McpEval transient disconnect resilience test"
 $t = New-SentinelTrackerState -StuckThresholdSeconds 18 -SilentFreezeSeconds 35
 $hit = $null
 for ($i = 0; $i -lt 14; $i++) {
-    $line = "2026-11-21 15:00:50,100 [53] INFO  Logger - [ForbiddenRitesRoutine] Evading ground hazard (urgent=False) -> {$((915+$i)), $((1630+$i))}"
+    $line = "2026-11-21 15:00:50,100 [53] INFO  Logger - [LichChaosRoutine] Evading ground hazard (urgent=False) -> {$((915+$i)), $((1630+$i))}"
     $hit = Step-LogLineCheck -Tracker $t -Line $line -NowSec ($i * 0.8)
     if ($i -lt 13) { Assert-True ($null -eq $hit) "Evade loop should not trigger before 14x (i=$i)" }
 }
@@ -141,13 +141,13 @@ $t = New-SentinelTrackerState -StuckThresholdSeconds 18 -SilentFreezeSeconds 120
 $bossKite = @(@(900,1600), @(928,1605), @(904,1602), @(926,1601), @(902,1604), @(925,1600), @(905,1603), @(927,1602))
 for ($i = 0; $i -lt $bossKite.Count; $i++) {
     $now = $i * 10.0
-    [void](Step-LogLineCheck -Tracker $t -Line "2026-11-21 16:00:00 [53] INFO Logger - [ForbiddenRitesRoutine] Boss/Rare Essence Drain on 'The Prisoner'" -NowSec $now)
+    [void](Step-LogLineCheck -Tracker $t -Line "2026-11-21 16:00:00 [53] INFO Logger - [LichChaosRoutine] Boss/Rare Essence Drain on 'The Prisoner'" -NowSec $now)
     $x = $bossKite[$i][0]; $y = $bossKite[$i][1]
     $s = @{ InGame = $true; ProcessHookEnabled = $true; BotRunning = $true; AreaName = "Solitary Confinement"; AreaHash = 602; IsTown = $false; NearbyHostiles = 1; NearbyBoss = $true; Position = "$x,$y"; PosX = $x; PosY = $y; OpenUIs = @() }
     $hit = Step-StateEvaluation -Tracker $t -State $s -NowSec $now
     Assert-True ($null -eq $hit) "Active boss combat at ${now}s should suppress POSITION_STUCK and PING_PONG_PATHING"
 }
-[void](Step-LogLineCheck -Tracker $t -Line "2026-11-21 16:01:31 [53] INFO Logger - [ForbiddenRitesRoutine] Boss/Rare Essence Drain on 'The Prisoner'" -NowSec 91.0)
+[void](Step-LogLineCheck -Tracker $t -Line "2026-11-21 16:01:31 [53] INFO Logger - [LichChaosRoutine] Boss/Rare Essence Drain on 'The Prisoner'" -NowSec 91.0)
 $sStall = @{ InGame = $true; ProcessHookEnabled = $true; BotRunning = $true; AreaName = "Solitary Confinement"; AreaHash = 602; IsTown = $false; NearbyHostiles = 1; NearbyBoss = $true; Position = "910,1602"; PosX = 910; PosY = 1602; OpenUIs = @() }
 $hit = Step-StateEvaluation -Tracker $t -State $sStall -NowSec 91.0
 Assert-True ($null -ne $hit -and $hit.ExitCode -eq 7 -and $hit.Reason -match "COMBAT_STALL") "90s combat stall should trigger ExitCode 7 COMBAT_STALL"
@@ -223,7 +223,7 @@ Write-Output "[PASS] 6s (3-poll) map-death resurrect grace window test"
 $tBenign = New-SentinelTrackerState
 for ($i = 0; $i -lt 15; $i++) {
     Assert-True ($null -eq (Step-LogLineCheck -Tracker $tBenign -Line "2026-12-03 20:47:41,100 [11] DEBUG Logger - [FinishCurrentAction][True] Waited $(100+$i*50) ms for the action to finish Interaction." -NowSec ($i * 0.2))) "[FinishCurrentAction] must be ignored"
-    Assert-True ($null -eq (Step-LogLineCheck -Tracker $tBenign -Line "2026-12-03 20:50:00,100 [11] INFO  Logger - [ForbiddenRitesRoutine] Orbiting Unique Boss 'Zalmarath' at dist=35.0" -NowSec ($i * 0.5))) "Orbiting Unique Boss must be ignored"
+    Assert-True ($null -eq (Step-LogLineCheck -Tracker $tBenign -Line "2026-12-03 20:50:00,100 [11] INFO  Logger - [LichChaosRoutine] Orbiting Unique Boss 'Zalmarath' at dist=35.0" -NowSec ($i * 0.5))) "Orbiting Unique Boss must be ignored"
     Assert-True ($null -eq (Step-LogLineCheck -Tracker $tBenign -Line "2026-12-03 20:50:00,200 [11] INFO  Logger - [FlaskAndDefenseTask] Used Life Flask (slot=1)" -NowSec ($i * 0.5))) "Used Life Flask must be ignored"
 }
 $passed++

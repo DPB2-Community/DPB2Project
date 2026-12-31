@@ -1,6 +1,6 @@
 # `PathOfBuilding-PoE2` Internals & Autonomous Bot Progression Blueprint
 
-> **Reference Module**: Technical breakdown of [`PathOfBuildingCommunity/PathOfBuilding-PoE2`](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) (cloned read-only at `inputs/PathOfBuilding-PoE2`), its build-code/XML/`.build` formats, headless stat-weight generation, and a concrete **Build-Driven Progression Blueprint** for `ForbiddenRitesSuite` and `ForbiddenRitesMarketApp` (design specification only; no bot/app code modified).
+> **Reference Module**: Technical breakdown of [`PathOfBuildingCommunity/PathOfBuilding-PoE2`](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) (cloned read-only at `inputs/PathOfBuilding-PoE2`), its build-code/XML/`.build` formats, headless stat-weight generation, and a concrete **Build-Driven Progression Blueprint** for `DPB2BotSuite` and `DPB2MarketApp` (design specification only; no bot/app code modified).
 
 ---
 
@@ -42,9 +42,9 @@ In `src/Classes/TradeQueryGenerator.lua`, PoB2 turns any build into **exact slot
 
 ---
 
-## 2. Read-Only Audit: Current `ForbiddenRitesSuite` Capabilities vs. Gaps
+## 2. Read-Only Audit: Current `DPB2BotSuite` Capabilities vs. Gaps
 
-| Subsystem | What Exists Today (Observed in `ForbiddenRitesBot`) | Remaining Gap for Full Build Intelligence |
+| Subsystem | What Exists Today (Observed in `DPB2CoreBot`) | Remaining Gap for Full Build Intelligence |
 | :--- | :--- | :--- |
 | **Ground & Unique Triage** | `Poe2LootTriageEngine.cs`: `401`-entry `RenderArt` catalog, `31` exotic crafting bases, `ShouldPickUpGroundItem` base/ilvl/socket gates. | Ground base filtering is not dynamically parameterized by the active build's target bases (e.g., `Sacramental Robe` vs `Evasion` chest, `Rattling Sceptre` vs `Soaring Spear`). |
 | **Post-ID Scoring** | `ComputeWitchWeightedScore(Item)` (`L674`) + `EvaluateUpgradeWithConstraints` (`L787`: checks `PlayerComponent` Attrs, `LokiPoe.Me.Spirit`, Area-Level Resistance Penalty). | Weights are **hardcoded for one Witch build** instead of loaded from a build/stage profile (e.g., PoB2 `TradeQueryGenerator` output). |
@@ -55,7 +55,7 @@ In `src/Classes/TradeQueryGenerator.lua`, PoB2 turns any build into **exact slot
 
 ## 3. Concrete Bot Progression Blueprint (Design Spec)
 
-To make `ForbiddenRitesSuite` + `ForbiddenRitesMarketApp` an autonomous **Act 1 -> T16 Endgame** character builder for *any* PoE2 build:
+To make `DPB2BotSuite` + `DPB2MarketApp` an autonomous **Act 1 -> T16 Endgame** character builder for *any* PoE2 build:
 
 ### Step 1: Build Profile Ingestion (`PoB2` -> `BuildProfile.json`)
 - Run a lightweight offline/sidecar script using `inputs/PathOfBuilding-PoE2/src/HeadlessWrapper.lua` + `TradeQueryGenerator.lua` against any PoB2 share code (`pobb.in`, `maxroll.gg/poe2/pob/`, `poe.ninja/poe2/pob/`) containing multiple loadouts (`Campaign`, `EarlyMapping`, `MidCI`, `Endgame`):

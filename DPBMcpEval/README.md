@@ -3,9 +3,9 @@
   <strong>DPB2Project — DPBMcpEval (IPlugin)</strong><br/>
   <sub>
     <a href="../README.md">🏠 Home</a> ·
-    <a href="../ForbiddenRitesSuite/README.md">🤖 Suite</a> ·
+    <a href="../DPB2BotSuite/README.md">🤖 Suite</a> ·
     <a href="../Dpb2Supervisor/README.md">🖥️ Supervisor</a> ·
-    <a href="../ForbiddenRitesMarketApp/README.md">💰 MarketApp</a> ·
+    <a href="../DPB2MarketApp/README.md">💰 MarketApp</a> ·
     <b>🔌 Plugins (McpEval)</b> ·
     <a href="../BuildProfiles/README.md">🧬 Build Profiles</a> ·
     <a href="../scripts/README.md">🛠️ Scripts</a> ·
@@ -29,7 +29,7 @@ flowchart LR
 | :--- | :--- |
 | **Control PoE2 from AI chat (`@poe`)** | See [`@poe` Live In-Game Operator](../.agents/skills/poe-in-game-operator/SKILL.md) + [`scripts/Invoke-McpTool.ps1`](../scripts/Invoke-McpTool.ps1) |
 | **Build starter `IPlugin` templates instead** | See [`dpb2-academy-starter/`](../dpb2-academy-starter/README.md) (`AcademyObserver`, `AcademyNearbyAlert`) |
-| **See `IBot` / `IRoutine` / `IPlayerMover`** | See [`ForbiddenRitesSuite/`](../ForbiddenRitesSuite/README.md) |
+| **See `IBot` / `IRoutine` / `IPlayerMover`** | See [`DPB2BotSuite/`](../DPB2BotSuite/README.md) |
 
 ---
 

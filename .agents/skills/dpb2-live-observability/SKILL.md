@@ -25,7 +25,7 @@ description: >-
 - **Security, Tick Marshaling & Companion Launch:**
   - Both `:5100` (`DPBMcpEval`) and mutating `:5150` (`Dpb2Supervisor`) endpoints enforce loopback `Origin` checks (`403 Forbidden` on non-loopback origins).
   - `execute` marshals onto the bot tick thread via `PendingEvals` when `BotManager.IsRunning`.
-  - `Dpb2Supervisor.App` launches `pob-redux.exe` automatically; `ForbiddenRitesMarketApp.exe` auto-launch is gated by `SupervisorConfig.AutoLaunchMarketApp` (default `false` to preserve GGG `/api/trade2` 3-hour search quota).
+  - `Dpb2Supervisor.App` launches `pob-redux.exe` automatically; `DPB2MarketApp.exe` auto-launch is gated by `SupervisorConfig.AutoLaunchMarketApp` (default `false` to preserve GGG `/api/trade2` 3-hour search quota).
 - **Tool Name (Dynamic Eval)**: JSON-RPC `tools/call` uses `"name": "execute"` (**NOT** `"eval_csharp"`).
 - **Raw HTTP vs. `-CodeFile`**:
   - Raw `POST http://localhost:5100/mcp` requires full `using` directives + `public class Script { public static object Execute() { ... } }`.
@@ -49,5 +49,5 @@ description: >-
   - `ExilePather`: namespace is `DreamPoeBot.Loki.Bot.Pathfinding`.
   - `TriggerableBlockage`: has `IsDoor`, `IsOpened`, `IsTargetable`, `Name`, `Metadata` (NO `IsLocked`).
   - `InventoryControl_FlasksLife` / `InventoryControl_FlasksMana`: inspect their `InventorySlotUiElement` bounds (`LocationTopLeft`, `Size`) separately even though `Inventory.Cols == 8`.
-  - **Reflecting Bot Static Types**: `McpEval` does not import `ForbiddenRitesSuite`; resolve types via `AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "ForbiddenRitesBot")?.GetType("ForbiddenRitesSuite.Bot.Poe2CampaignSpeedrunRouter")`.
+  - **Reflecting Bot Static Types**: `McpEval` does not import `DPB2BotSuite`; resolve types via `AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "DPB2CoreBot")?.GetType("DPB2BotSuite.Bot.Poe2CampaignSpeedrunRouter")`.
 - **Safety**: Keep read-only monitoring strictly non-mutating. For intentional direct in-game actions while `BotRunning == false`, follow `.agents/skills/poe-in-game-operator/SKILL.md` (guaranteed `ProcessHookManager.ClearAllKeyStates()` + `Disable()` in `finally`). Always stop background observers (`manage_task` `kill`) when finishing an investigation.

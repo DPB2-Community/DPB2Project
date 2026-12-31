@@ -74,9 +74,9 @@ Record-Check "SdkBinaries" ($missingSdk.Count -eq 0) $(if ($missingSdk.Count -eq
 # 2. Extension layout & zero copied host DLLs
 $forbiddenHostDlls = @("DreamPoeBot.dll", "SoftMagic.dll", "RecastManaged.dll", "log4net.dll", "Newtonsoft.Json.dll")
 $extensions = @(
-    @{ Name = "ForbiddenRitesBot"; Interface = "DreamPoeBot.Loki.Bot.IBot"; BinCandidates = @("ForbiddenRitesSuite\ForbiddenRitesBot\bin\Release\ForbiddenRitesBot.dll") },
-    @{ Name = "ForbiddenRitesRoutine"; Interface = "DreamPoeBot.Loki.Bot.IRoutine"; BinCandidates = @("ForbiddenRitesSuite\ForbiddenRitesRoutine\bin\Release\ForbiddenRitesRoutine.dll") },
-    @{ Name = "ForbiddenRitesMover"; Interface = "IPlayerMover"; BinCandidates = @("ForbiddenRitesSuite\ForbiddenRitesMover\bin\Release\ForbiddenRitesMover.dll") },
+    @{ Name = "DPB2CoreBot"; Interface = "DreamPoeBot.Loki.Bot.IBot"; BinCandidates = @("DPB2BotSuite\DPB2CoreBot\bin\Release\DPB2CoreBot.dll") },
+    @{ Name = "LichChaosRoutine"; Interface = "DreamPoeBot.Loki.Bot.IRoutine"; BinCandidates = @("DPB2BotSuite\LichChaosRoutine\bin\Release\LichChaosRoutine.dll") },
+    @{ Name = "DPB2PathMover"; Interface = "IPlayerMover"; BinCandidates = @("DPB2BotSuite\DPB2PathMover\bin\Release\DPB2PathMover.dll") },
     @{ Name = "McpEval"; Interface = "DreamPoeBot.Loki.Bot.IPlugin"; BinCandidates = @("DPBMcpEval\bin\Release\McpEval.dll", "DPBMcpEval\bin\Release\net10.0-windows\McpEval.dll") }
 )
 
@@ -131,13 +131,13 @@ foreach ($ext in $extensions) {
 
 if (-not $NoDeploy) {
     $requiredDeployedData = @(
-        (Join-Path $dpbRoot "Plugins\ForbiddenRitesBot\poe2_1_0_campaign_hooks.json"),
-        (Join-Path $dpbRoot "Plugins\ForbiddenRitesBot\CustomLandmarks.json"),
-        (Join-Path $dpbRoot "Plugins\ForbiddenRitesRoutine\LichDecayRoutineConfig.json")
+        (Join-Path $dpbRoot "Plugins\DPB2CoreBot\poe2_1_0_campaign_hooks.json"),
+        (Join-Path $dpbRoot "Plugins\DPB2CoreBot\CustomLandmarks.json"),
+        (Join-Path $dpbRoot "Plugins\LichChaosRoutine\LichDecayRoutineConfig.json")
     )
     $missingData = $requiredDeployedData | Where-Object { -not (Test-Path $_ -PathType Leaf) }
     $srcProfiles = @(Get-ChildItem -Path (Join-Path $RepoRoot "BuildProfiles") -Filter "*.json" -File -ErrorAction SilentlyContinue)
-    $dstProfilesDir = Join-Path $dpbRoot "Plugins\ForbiddenRitesBot\BuildProfiles"
+    $dstProfilesDir = Join-Path $dpbRoot "Plugins\DPB2CoreBot\BuildProfiles"
     $dstProfiles = @(Get-ChildItem -Path $dstProfilesDir -Filter "*.json" -File -ErrorAction SilentlyContinue)
     $profilesOk = ($srcProfiles.Count -gt 0 -and $dstProfiles.Count -ge $srcProfiles.Count)
     Record-Check "DeployedDataFiles" ($missingData.Count -eq 0 -and $profilesOk) $(
@@ -187,9 +187,9 @@ if (args.Length < 5)
 string dpbRoot = args[0];
 var targets = new (string Label, string DllPath, string InterfaceName)[]
 {
-    ("ForbiddenRitesBot", args[1], "DreamPoeBot.Loki.Bot.IBot"),
-    ("ForbiddenRitesRoutine", args[2], "DreamPoeBot.Loki.Bot.IRoutine"),
-    ("ForbiddenRitesMover", args[3], "IPlayerMover"),
+    ("DPB2CoreBot", args[1], "DreamPoeBot.Loki.Bot.IBot"),
+    ("LichChaosRoutine", args[2], "DreamPoeBot.Loki.Bot.IRoutine"),
+    ("DPB2PathMover", args[3], "IPlayerMover"),
     ("McpEval", args[4], "DreamPoeBot.Loki.Bot.IPlugin")
 };
 
@@ -290,9 +290,9 @@ return failures == 0 ? 0 : 1;
             $ErrorActionPreference = "Continue"
             $probeRaw = & dotnet run --project $probeCsproj -c Release -- `
                 $dpbRoot `
-                $resolvedExtensionDlls["ForbiddenRitesBot"] `
-                $resolvedExtensionDlls["ForbiddenRitesRoutine"] `
-                $resolvedExtensionDlls["ForbiddenRitesMover"] `
+                $resolvedExtensionDlls["DPB2CoreBot"] `
+                $resolvedExtensionDlls["LichChaosRoutine"] `
+                $resolvedExtensionDlls["DPB2PathMover"] `
                 $resolvedExtensionDlls["McpEval"] 2>&1
             $probeExit = $LASTEXITCODE
             $probeLines = @($probeRaw | ForEach-Object {
@@ -316,10 +316,10 @@ return failures == 0 ? 0 : 1;
 # 4. JSON configuration & ItemFilter integrity check
 $jsonChecks = @(
     @{ Path = "Dpb2Supervisor\Dpb2Supervisor.App\appsettings.example.json"; Validator = { param($j) $j.Supervisor -and $j.Supervisor.SupervisorPort -ge 1024 -and $j.Supervisor.SupervisorPort -le 65535 -and $j.Supervisor.PollIntervalSeconds -gt 0 -and $j.Supervisor.StuckThresholdSeconds -ge 10 } },
-    @{ Path = "ForbiddenRitesSuite\ForbiddenRitesRoutine\LichDecayRoutineConfig.json"; Validator = { param($j) $j.SoulExtractionMinCharLevel -ge 41 -and $j.BeamHazardAuras.Count -ge 1 } },
-    @{ Path = "ForbiddenRitesSuite\ForbiddenRitesBot\poe2_1_0_campaign_hooks.json"; Validator = { param($j) -not [string]::IsNullOrWhiteSpace($j.SchemaVersion) -and $j.TransitionKeywordsAfterG4.Count -ge 1 } },
-    @{ Path = "ForbiddenRitesSuite\ForbiddenRitesBot\CustomLandmarks.json"; Validator = { param($j) ($j.PSObject.Properties | Measure-Object).Count -ge 1 } },
-    @{ Path = "ForbiddenRitesMarketApp\Data\CurrencyExchangeGoldFees.json"; Validator = { param($j) ($j.PSObject.Properties | Measure-Object).Count -ge 100 } }
+    @{ Path = "DPB2BotSuite\LichChaosRoutine\LichDecayRoutineConfig.json"; Validator = { param($j) $j.SoulExtractionMinCharLevel -ge 41 -and $j.BeamHazardAuras.Count -ge 1 } },
+    @{ Path = "DPB2BotSuite\DPB2CoreBot\poe2_1_0_campaign_hooks.json"; Validator = { param($j) -not [string]::IsNullOrWhiteSpace($j.SchemaVersion) -and $j.TransitionKeywordsAfterG4.Count -ge 1 } },
+    @{ Path = "DPB2BotSuite\DPB2CoreBot\CustomLandmarks.json"; Validator = { param($j) ($j.PSObject.Properties | Measure-Object).Count -ge 1 } },
+    @{ Path = "DPB2MarketApp\Data\CurrencyExchangeGoldFees.json"; Validator = { param($j) ($j.PSObject.Properties | Measure-Object).Count -ge 100 } }
 )
 
 foreach ($jc in $jsonChecks) {
@@ -414,7 +414,7 @@ if (-not $supExe) {
             Poe2ProcessName = "PathOfExile_SmokeUnused"
             Dpb2Dir = $dpbRoot
             Dpb2ExeName = "DreamPoeBot_SmokeUnused.exe"
-            Dpb2CliArguments = "--autostart --bot:ForbiddenRitesBot --routine:ForbiddenRitesRoutine --mover:ForbiddenRitesMover"
+            Dpb2CliArguments = "--autostart --bot:DPB2CoreBot --routine:LichChaosRoutine --mover:DPB2PathMover"
             McpEvalBaseUrl = "http://127.0.0.1:59999"
             SupervisorPort = $ephemeralPort
             ReportsDir = $smokeReportsDir

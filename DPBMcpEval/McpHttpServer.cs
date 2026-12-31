@@ -1014,7 +1014,7 @@ namespace McpEval
                     {
                         foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
                         {
-                            atlasSvc = asm.GetType("ForbiddenRitesSuite.Bot.AtlasProgressionService", false);
+                            atlasSvc = asm.GetType("DPB2BotSuite.Bot.AtlasProgressionService", false);
                             if (atlasSvc != null)
                             {
                                 _cachedAtlasServiceType = atlasSvc;

@@ -112,7 +112,7 @@ public sealed class MultiSlotOrchestratorPhase2Tests
             SlotId = "slot-1",
             Poe2ExePath = @"C:\PoE2\PathOfExile.exe",
             SlotWorkspaceDir = @"C:\Slots\slot-1",
-            Dpb2CliArguments = "--autostart --nocompile --bot:ForbiddenRitesBot"
+            Dpb2CliArguments = "--autostart --nocompile --bot:DPB2CoreBot"
         };
 
         using var ctx = new SlotRuntimeContext(slot, mcp, backend);

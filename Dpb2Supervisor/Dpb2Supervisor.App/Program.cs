@@ -212,7 +212,7 @@ app.MapGet("/api/learner", async (HttpRequest req, IHttpClientFactory httpFactor
 {
     var rawSlot = req.Query["slot"].ToString().Trim().ToLowerInvariant();
     var slot = rawSlot == "mule" ? "mule" : "main";
-    var learnerDir = Path.Combine(AppContext.BaseDirectory, "slots", slot, "dpb", "Plugins", "ForbiddenRitesBot", "Learner");
+    var learnerDir = Path.Combine(AppContext.BaseDirectory, "slots", slot, "dpb", "Plugins", "DPB2CoreBot", "Learner");
     var waystonePath = Path.Combine(learnerDir, "WaystoneLearnerState.json");
     var marketPath = Path.Combine(learnerDir, "MarketLearnerState.json");
 
@@ -650,7 +650,7 @@ app.MapGet("/api/market-summary", async (IHttpClientFactory httpFactory, Supervi
     var ratiosNode = await ratiosTask;
     var ordersNode = await ordersTask;
     var ledgerNode = await ledgerTask;
-    bool appRunning = Process.GetProcessesByName("ForbiddenRitesMarketApp").Length > 0;
+    bool appRunning = Process.GetProcessesByName("DPB2MarketApp").Length > 0;
 
     if (ratiosNode is null && ordersNode is null && ledgerNode is null)
     {

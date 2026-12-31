@@ -9,7 +9,7 @@ while ($sw.Elapsed.TotalSeconds -lt $MaxWaitSeconds) {
     if ($latestLog) {
         $recentLines = Get-Content -Path $latestLog.FullName -Tail 25 -ErrorAction SilentlyContinue
         foreach ($line in $recentLines) {
-            if ($line -match "BotManager - \[Start\]" -or $line -match "ForbiddenRitesBot.*Starting" -or $line -match "\[AutoBindSkillBarTask\]") {
+            if ($line -match "BotManager - \[Start\]" -or $line -match "DPB2CoreBot.*Starting" -or $line -match "\[AutoBindSkillBarTask\]") {
                 $timeMatch = [regex]::Match($line, "^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}")
                 if ($timeMatch.Success) {
                     $logTime = [DateTime]::ParseExact($timeMatch.Value, "yyyy-MM-dd HH:mm:ss", [System.Globalization.CultureInfo]::InvariantCulture)

@@ -5,7 +5,7 @@ description: Dedicated PoE2 Crafting Agent routing & engine safety guardrails. T
 
 # Dedicated PoE2 Crafting Agent & Engine Safety Guardrails
 
-Whenever the user asks how to craft or improve a Path of Exile 2 item, audits stash bases/near-miss rares, imports a PoEconomics/`EconTrade` craft plan, or modifies C# crafting tasks in `ForbiddenRitesSuite`:
+Whenever the user asks how to craft or improve a Path of Exile 2 item, audits stash bases/near-miss rares, imports a PoEconomics/`EconTrade` craft plan, or modifies C# crafting tasks in `DPB2BotSuite`:
 
 1. **Read & Follow `.agents/skills/poe2-crafting-agent/SKILL.md`** (and use `.agents/skills/poe2-crafting-agent/workflows/stash_craft_audit_workflow.py` for multi-slot stash/character crafting audits).
 2. **Never Co-Run `EconCrafter.exe` With `DreamPoeBot.exe`**: `EconCrafter.Automation.Win32InputDriver` hijacks physical Win32 `SendInput` mouse/keyboard and `OpenClipboard` (`Ctrl+C`), colliding with `SoftMagic.dll` / `ProcessHookManager`. Consume `EconTrade` `crafter-trade.craft-plan` JSON exports and `.agents/skills/poe2-crafting-agent/data/poe2_mod_weights_82.json` natively inside DPB2 C# instead.

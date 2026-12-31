@@ -73,7 +73,7 @@ If no structured tool exists yet for the requested action (or if the running `Dr
 
 Whenever the user asks `@poe` to perform an action without an existing structured tool:
 1. **Inspect live state first**: `get_health`, `list_open_uis`, `get_inventory`, or `get_stash_info`.
-2. **Search proven stack code**: search `ForbiddenRitesSuite/` or use `dpb2-sdk-navigator` before inventing API calls.
+2. **Search proven stack code**: search `DPB2BotSuite/` or use `dpb2-sdk-navigator` before inventing API calls.
 3. **Reflect live if uncertain**: use `scripts/Invoke-McpEval.ps1 -CodeFile` to inspect `GetMethods()` / `GetProperties()` on the exact DPB2 wrapper type.
 4. **Dry-run before mutating**: call `actually*: false` or read-only checks first whenever supported.
 5. **Execute safely & verify**: wrap input calls with `enabledByUs` + `ProcessHookManager.Enable()` / `finally { ClearAllKeyStates(); if (enabledByUs) Disable(); }`, check `CursorItemOverlay.IsOpened == false`, and report before/after counts.
@@ -118,6 +118,11 @@ Whenever the user asks `@poe` to perform an action without an existing structure
   - Opens filtered to the last-selected skill tab — engraving outside that filter returns `CaNotEngraveUpgrade`. Always call `cat.Select()` on the target skill category (or `"All Gems"`) and check `entry.IsVisible && entry.CanEngraveOrUpgrade`.
   - Engraving from a **specific skill category tab** (e.g., `"Blasphemy"`, `"Withering Presence"`) **auto-sockets** the cut support directly into that skill's empty socket.
   - Verify a free `1x1` inventory cell exists before calling `EngraveOrUpgrade()`.
+- **`Alchemist's Boon` Dex Scaling & `SpiritGemcuttingUi` Check:** `Alchemist's Boon` is Dex-gated (`Lv 4=21`, `Lv 5=28`, `Lv 6=35`, `Lv 7=41`; `Lv 16` fails `CanEngraveOrUpgrade` at `66` Dex, whereas **`Lv 10`** succeeds). Always check `target.CanEngraveOrUpgrade` before engraving.
+- **`SkillBarHud.SetSlot(slot, skill)` Direct Binding:** Close `SkillGemPanelUi` and `InventoryUi` first, then call `LokiPoe.InGameState.SkillBarHud.SetSlot(slot, skill)` (returns `None` on success) to bind newly socketed skills without manual UI dragging.
+- **CurrencyTab `Jeweller's Orb` Overload:** Use **`FastMove(true, true, true)`** (3-bool overload avoids `CS0121` ambiguity with `FastMove(bool, bool, bool, bool)`) and read stack counts via `.CustomTabItem?.StackCount`.
+- **`Gem` Tab Virtual Grid vs. `McpEval` 30s Timeout:** `StashUi.AllItems` reads all items inside the custom `Gem` tab (`get_stash_info` returns `itemCount: 0` because `StashUi.InventoryControl` is `null`), and async bot helpers using `Coroutine.Sleep(...)` (e.g., `TryFastMoveFromStashOrGemTabAsync`) return `false` when called outside a DPB2 coroutine via `.GetAwaiter().GetResult()`. Never run multi-scroll hover loops inside `Invoke-McpEval.ps1` (exceeds 30s timeout).
+- **Post-Timeout `ProcessHookManager` Cleanup:** A timed-out `Invoke-McpEval.ps1` script skips its `finally` block and leaves `ProcessHookManager.IsEnabled == true`. Always check `Hook` state and run `ClearAllKeyStates(); Disable();` immediately after any `McpEval` timeout.
 - **Mandatory Spirit Aura Audit**: Adding supports with reservation multipliers (e.g., `Clarity II`, `Heightened Curse` on `Blasphemy`) silently disables persistent auras when `Reserved > Total`. Always check `g.IsActive == true` for every `g.CanToggle` entry and `LokiPoe.Me.Spirit` (`Available / Total / Reserved`) right after support edits.
 - **`Sock` Tab & `SkillsUi` Limits (`0.4.6.16`)**:
   - `Sock` items live on `LokiPoe.InGameState.StashUi.SocketableTab` (`Runes`, `GetByName(...)`), not `StashUi.InventoryControl`. (`Gem` has no typed static wrapper in `0.4.6.16`.)

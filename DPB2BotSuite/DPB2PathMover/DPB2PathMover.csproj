@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>DPB2PathMover</AssemblyName>
+    <RootNamespace>DPB2BotSuite.Mover</RootNamespace>
+  </PropertyGroup>
+</Project>

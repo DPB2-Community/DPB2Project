@@ -27,10 +27,10 @@ public class LogLoopTrackerTests
 
         string[] benignBossLines =
         {
-            "2026-12-03 20:50:00,100 [11] INFO  Logger - [ForbiddenRitesRoutine] Orbiting Unique Boss 'Zalmarath' at dist=35.0",
-            "2026-12-03 20:50:00,200 [11] INFO  Logger - [ForbiddenRitesRoutine] Proactive Boss Kiting -> {915, 1620}",
-            "2026-12-03 20:50:00,300 [11] INFO  Logger - [ForbiddenRitesRoutine] Triggered Convalescence on ES drop",
-            "2026-12-03 20:50:00,400 [11] INFO  Logger - [ForbiddenRitesRoutine] Cursed 'Zalmarath' with Despair",
+            "2026-12-03 20:50:00,100 [11] INFO  Logger - [LichChaosRoutine] Orbiting Unique Boss 'Zalmarath' at dist=35.0",
+            "2026-12-03 20:50:00,200 [11] INFO  Logger - [LichChaosRoutine] Proactive Boss Kiting -> {915, 1620}",
+            "2026-12-03 20:50:00,300 [11] INFO  Logger - [LichChaosRoutine] Triggered Convalescence on ES drop",
+            "2026-12-03 20:50:00,400 [11] INFO  Logger - [LichChaosRoutine] Cursed 'Zalmarath' with Despair",
             "2026-12-03 20:50:00,500 [11] INFO  Logger - [FlaskAndDefenseTask] Used Life Flask (slot=1)",
             "2026-12-03 20:50:00,600 [11] INFO  Logger - [FlaskAndDefenseTask] Used Mana Flask (slot=2)",
             "2026-12-03 20:50:00,700 [11] INFO  Logger - [FlaskAndDefenseTask] Activated Convalescence"

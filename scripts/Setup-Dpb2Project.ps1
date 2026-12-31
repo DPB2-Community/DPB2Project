@@ -5,17 +5,17 @@
     Guides new users through:
       1. Checking .NET 10 SDK
       2. Locating PathOfExile.exe and DreamPoeBot2 (DPB2_Live)
-      3. Selecting local TimeZoneId & Routine (ForbiddenRitesRoutine / SquirechairRoutine)
+      3. Selecting local TimeZoneId & Routine (LichChaosRoutine / SquirechairRoutine)
       4. Writing Dpb2Supervisor/Dpb2Supervisor.App/appsettings.json from appsettings.example.json
-      5. Building Dpb2Supervisor.App + ForbiddenRitesSuite.sln and syncing ItemFilters
+      5. Building Dpb2Supervisor.App + DPB2BotSuite.sln and syncing ItemFilters
 #>
 [CmdletBinding()]
 param(
     [string]$Poe2ExePath = "",
     [string]$Dpb2Dir = "",
     [string]$TimeZoneId = "",
-    [ValidateSet("ForbiddenRitesRoutine", "SquirechairRoutine")]
-    [string]$Routine = "ForbiddenRitesRoutine",
+    [ValidateSet("LichChaosRoutine", "SquirechairRoutine")]
+    [string]$Routine = "LichChaosRoutine",
     [switch]$NonInteractive,
     [switch]$DryRun,
     [switch]$Launch
@@ -68,7 +68,7 @@ if ([string]::IsNullOrWhiteSpace($Dpb2Dir)) {
 }
 
 if (-not (Test-Path (Join-Path $Dpb2Dir "DreamPoeBot.dll"))) {
-    Write-Warning "DreamPoeBot.dll not found in '$Dpb2Dir'. Copy your licensed DPB2 files there before building ForbiddenRitesSuite."
+    Write-Warning "DreamPoeBot.dll not found in '$Dpb2Dir'. Copy your licensed DPB2 files there before building DPB2BotSuite."
 } else {
     Write-Host "[OK] Found DreamPoeBot.dll in $Dpb2Dir" -ForegroundColor Green
 }
@@ -85,11 +85,11 @@ if ([string]::IsNullOrWhiteSpace($TimeZoneId)) {
 }
 
 if (-not $NonInteractive) {
-    $rAns = Read-Host "4) Starting Routine? [1=ForbiddenRitesRoutine (Witch, default), 2=SquirechairRoutine (Duelist)]"
+    $rAns = Read-Host "4) Starting Routine? [1=LichChaosRoutine (Witch, default), 2=SquirechairRoutine (Duelist)]"
     if ($rAns.Trim() -eq "2") { $Routine = "SquirechairRoutine" }
 }
 
-$cliArgs = "--autostart --bot:ForbiddenRitesBot --routine:$Routine --mover:ForbiddenRitesMover"
+$cliArgs = "--autostart --bot:DPB2CoreBot --routine:$Routine --mover:DPB2PathMover"
 $reportsDir = Join-Path $RepoRoot "Incidents"
 
 if ($DryRun) {
@@ -114,15 +114,15 @@ if ($cfg.Supervisor.PlaySchedule) {
 $cfg | ConvertTo-Json -Depth 8 | Set-Content -Path $TargetJson -Encoding UTF8
 Write-Host "[OK] Wrote $TargetJson" -ForegroundColor Green
 
-# 6. Build Supervisor & ForbiddenRitesSuite
+# 6. Build Supervisor & DPB2BotSuite
 Write-Host "`nBuilding Dpb2Supervisor.App (Release)..." -ForegroundColor Cyan
 & dotnet build (Join-Path $AppDir "Dpb2Supervisor.App.csproj") -c Release
 if ($LASTEXITCODE -ne 0) { throw "Dpb2Supervisor.App build failed." }
 
 if (Test-Path (Join-Path $Dpb2Dir "DreamPoeBot.dll")) {
-    Write-Host "`nBuilding ForbiddenRitesSuite.sln (Release)..." -ForegroundColor Cyan
-    & dotnet build (Join-Path $RepoRoot "ForbiddenRitesSuite\ForbiddenRitesSuite.sln") -c Release -p:DpbDirectory="$Dpb2Dir"
-    if ($LASTEXITCODE -ne 0) { throw "ForbiddenRitesSuite build failed." }
+    Write-Host "`nBuilding DPB2BotSuite.sln (Release)..." -ForegroundColor Cyan
+    & dotnet build (Join-Path $RepoRoot "DPB2BotSuite\DPB2BotSuite.sln") -c Release -p:DpbDirectory="$Dpb2Dir"
+    if ($LASTEXITCODE -ne 0) { throw "DPB2BotSuite build failed." }
 }
 
 # 7. Sync ItemFilters

@@ -1,7 +1,7 @@
 param(
     [string]$TradeMuleDpbAppDir = $env:MULTIABF_DPB_APP_DIR,
     [string]$SourcePluginsDir = (Join-Path (Split-Path -Parent $PSScriptRoot) "DPB2_Live\Plugins"),
-    [string[]]$Extensions = @("ForbiddenRitesBot", "ForbiddenRitesMover", "ForbiddenRitesRoutine", "SquirechairRoutine")
+    [string[]]$Extensions = @("DPB2CoreBot", "DPB2PathMover", "LichChaosRoutine", "SquirechairRoutine")
 )
 
 $ErrorActionPreference = "Stop"

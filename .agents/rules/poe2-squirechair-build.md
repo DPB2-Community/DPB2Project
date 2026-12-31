@@ -5,7 +5,7 @@ description: Ruetoo PoE2 1.0 Squirechair Autobomber (Summon Squire / Whirling As
 
 # PoE2 1.0 Squirechair Autobomber Reference
 
-- **Profile & Routine:** `Squirechair_Autobomber_1_0.json` (mirrored in `BuildProfiles/` and `DPB2_Live/Plugins/ForbiddenRitesBot/BuildProfiles/`) + `SquirechairRoutine.cs` (completely separate from `ForbiddenRitesRoutine`).
+- **Profile & Routine:** `Squirechair_Autobomber_1_0.json` (mirrored in `BuildProfiles/` and `DPB2_Live/Plugins/DPB2CoreBot/BuildProfiles/`) + `SquirechairRoutine.cs` (completely separate from `LichChaosRoutine`).
 - **Critical Bugs & Patch Clarifications (`12/2026`):**
   - **`Ancestral Call` + Squire Crash (Unfixed in `1.0.1 Hotfix 5`):** Reported on `Whirling Assault` / `Shattering Palm` (Squire reports low life despite full HP, then crashes instance). Fallback: **Stoicism II**.
   - **Patch `1.0.1` / `Hotfix 3` (`12/23–24/2026`) Verified Fixes:** `Hotfix 3` fixed Squire's weapons unequipping on area change; `1.0.1` fixed Squire checking the *player's* attributes instead of its own, fixed `Alpha's Howl` disabling Squire skills, improved Squire AI (less default-attack/parry fallback), buffed Runemastered `Irongrasp` Ward by `+40%`, and added a Verisium Upgrade for `Greentusk`.

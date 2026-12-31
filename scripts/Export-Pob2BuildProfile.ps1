@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Decodes a Path of Building 2 (PoB2) share code or XML file into a ForbiddenRitesBot BuildProfile JSON.
+    Decodes a Path of Building 2 (PoB2) share code or XML file into a DPB2CoreBot BuildProfile JSON.
 .DESCRIPTION
     Supports:
       - Raw PoB2 Base64+zlib share codes (-PobCode)

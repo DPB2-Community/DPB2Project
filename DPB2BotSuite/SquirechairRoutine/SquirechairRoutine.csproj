@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>SquirechairRoutine</AssemblyName>
+    <RootNamespace>DPB2BotSuite.SquirechairRoutine</RootNamespace>
+  </PropertyGroup>
+</Project>

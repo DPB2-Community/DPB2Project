@@ -19,13 +19,13 @@
 | **`Withering Disintegration` Hard Ban** | New Keystone north-east of Witch/Sorceress start grants *"You deal no Damage over Time"*. Allocating it zeroes `Essence Drain`, `Contagion`, and `Decay`, starving `Soul Extraction`. **NEVER** allocate it. | `Task.AutoAllocatePassives.cs` (`IsExcludedPassiveNode` by name + `"deal no Damage over Time"`) |
 | **`Atziri's Disdain` + `Eternal Life` Gate** | `Atziri's Disdain` (`Gold Circlet`) causes `10–25%` of damage to bypass Energy Shield. On `Chaos Inoculation` (`1 HP`), equipping it without `Eternal Life` causes instant `1 HP` deaths. **NEVER** equip or buy for use unless `Eternal Life` is allocated. | `Task.AutoIdentifyAndEquip.cs`, `Poe2LootTriageEngine.cs`, `Task.NpcDialog.cs`, `Poe2MarketAndMerchantEngine.cs`, `UpgradeEvaluator.cs` |
 | **`Convalescence` Tab Routing** | Removed from the Witch Spirit gemcutting page in 1.0.0. Must be cut via the **Sorceress / All Gems** tab on any Uncut Spirit Gem (`Char Lv 41+`). | `Task.EngraveUncutGem.cs` (`SpiritGemcuttingUi`) |
-| **`Dark Effigy` Boss-Beeline Guard** | Do **not** spam `Dark Effigy` on `Rarity.Normal` packs while `ZoneExplorerTask` / boss-rush sprint is beelining to a distant Unique boss. | `ForbiddenRitesRoutine.cs` (`BossBeelineSuppressNormalEffigy`) |
+| **`Dark Effigy` Boss-Beeline Guard** | Do **not** spam `Dark Effigy` on `Rarity.Normal` packs while `ZoneExplorerTask` / boss-rush sprint is beelining to a distant Unique boss. | `LichChaosRoutine.cs` (`BossBeelineSuppressNormalEffigy`) |
 | **`Forgemaster's Bench` Rename** | `Reforging Bench` was renamed to **`Forgemaster's Bench`** in 1.0.0. All bench object/NPC exclusion/UI probes must match both `"Forgemaster"` and `"Reforging"`. | `Poe2CampaignSpeedrunRouter.cs`, `Task.TownVendorAndStash.cs`, `Poe2CraftingAndTownLogistics.cs` |
 | **`6` Charm Slots + `Rune of Liberation`** | Max Charm slots increased from `3` to **`6`**; Belt implicits roll `+1–2` Charm slots; `Rune of Acrobatics` renamed to **`Rune of Liberation`** (`+1` Charm Slot in Weapon). | `Task.AutoIdentifyAndEquip.cs`, `ItemFilters/*.filter` |
 | **`Doryani's Head of the Snake` No-Revive** | Pinnacle Boss encounters allow **zero revives** (*"Players may not Revive during Pinnacle Boss Encounters"*). Never rely on `Task.Resurrection.cs` checkpoint loops during Pinnacle fights. | `Task.Resurrection.cs`, `MapPortalSafetyGuard.cs` |
 | **Trial of the Sekhemas `Ward` Rule** | Damage dealt to `Ward` now causes **Honour loss** in Trial of the Sekhemas. Never treat `Ward` as Honour-safe mitigation. | `Task.SekhemasTrial.cs` |
-| **`DreamPoeBot 31668` Survival Thresholds** | 1) Trigger `Convalescence` / defensive escape at **`ES <= 55%`** (Blink/Dodge at `ES <= 40%` or `<= 55%` with `>= 4` close hostiles).<br>2) Never skip ground hazards due to `healthy` when `LokiPoe.Me.Auras` contains `twilightsorceror_fire_beam_damage`, `searing_bond_in_beam`, `seawitch_lightning_beam`, or `ES < 80%`.<br>3) Clamp `proximal_intangibility_visuals` engagement to **`10f–14f`**. | `ForbiddenRitesRoutine.cs`, `Task.FlaskAndDefense.cs`, `LichDecayRoutineConfig.json` |
-| **Trade2 Auto-Buy Safety Default** | `ForbiddenRitesMarketApp` live upgrade polling auto-**stages** `securable` upgrades within Exalt/Divine budget & swap-safety caps; unattended auto-buy (`ChkAutoBuyUpgrades` / `EnableAutonomousTrade2HttpBuyer`) **defaults to `false`**. | `ForbiddenRitesMarketApp`, `DPB2_Live/Settings/Default/ForbiddenRitesBot.json` |
+| **`DreamPoeBot 31668` Survival Thresholds** | 1) Trigger `Convalescence` / defensive escape at **`ES <= 55%`** (Blink/Dodge at `ES <= 40%` or `<= 55%` with `>= 4` close hostiles).<br>2) Never skip ground hazards due to `healthy` when `LokiPoe.Me.Auras` contains `twilightsorceror_fire_beam_damage`, `searing_bond_in_beam`, `seawitch_lightning_beam`, or `ES < 80%`.<br>3) Clamp `proximal_intangibility_visuals` engagement to **`10f–14f`**. | `LichChaosRoutine.cs`, `Task.FlaskAndDefense.cs`, `LichDecayRoutineConfig.json` |
+| **Trade2 Auto-Buy Safety Default** | `DPB2MarketApp` live upgrade polling auto-**stages** `securable` upgrades within Exalt/Divine budget & swap-safety caps; unattended auto-buy (`ChkAutoBuyUpgrades` / `EnableAutonomousTrade2HttpBuyer`) **defaults to `false`**. | `DPB2MarketApp`, `DPB2_Live/Settings/Default/DPB2CoreBot.json` |
 | **Zero Fabricated 1.0.0 IDs / No Background Launch** | Never invent Acts 5–6 `AreaId`s, zone hashes, `.tdt` paths, `QuestStates` keys, or `Soul Extraction` internal IDs. Never launch `DreamPoeBot.exe` or `Dpb2Supervisor.App.exe` from a background shell (`SoftMagic.dll` `InjectionFailed (10)`). | `poe2_1_0_campaign_hooks.json`, `LichDecayRoutineConfig.json` |
 
 ---
@@ -132,18 +132,18 @@
    ```
    Verifies byte-for-byte SHA-256 sync of `Witch_ED_Lich_1_0_Campaign.filter`, `Witch_ED_Lich_1_0_Transition.filter`, and `Witch_ED_Lich_1_0_Endgame_CI.filter` into `%USERPROFILE%\Documents\My Games\Path of Exile 2\` while preserving existing user filters.
 2. **Release Build & Deploy (`DPB2_Live\Plugins\`):**
-   - `ForbiddenRitesSuite/Directory.Build.props` only deploys to `DPB2_Live\Plugins\` on **`Release`** builds and copies `BuildProfiles\*.json` into `DPB2_Live\Plugins\ForbiddenRitesBot\BuildProfiles\`.
+   - `DPB2BotSuite/Directory.Build.props` only deploys to `DPB2_Live\Plugins\` on **`Release`** builds and copies `BuildProfiles\*.json` into `DPB2_Live\Plugins\DPB2CoreBot\BuildProfiles\`.
    - Build & sync via:
      ```powershell
-     .\.agents\skills\dpb2-extension-dev\scripts\Compile-Dpb2Extension.ps1 -SolutionRoot "ForbiddenRitesSuite" -Configuration Release
+     .\.agents\skills\dpb2-extension-dev\scripts\Compile-Dpb2Extension.ps1 -SolutionRoot "DPB2BotSuite" -Configuration Release
      ```
-3. **Default Settings Verification (`DPB2_Live\Settings\Default\ForbiddenRitesBot.json`):**
+3. **Default Settings Verification (`DPB2_Live\Settings\Default\DPB2CoreBot.json`):**
    - `"ActiveBuildProfileName": "Witch_ED_Contagion_Lich_1_0"`
    - `"ActiveTrade2League": "Conquerors of Wraeclast"`
    - `"EnergyShieldSkillPercent": 55`
    - `"EnableAutonomousTrade2HttpBuyer": false`
    - `"TradeSellerMode": 1` (`DryRunLogOnly` unless explicitly enabled for live Whisper-Trade)
-4. **`ForbiddenRitesMarketApp` Pre-Flight:**
+4. **`DPB2MarketApp` Pre-Flight:**
    - Select League **`Conquerors of Wraeclast`** in `CmbLeague`.
    - Set **Max Exalt Budget** / **Max Divine Budget** and verify **Unattended Auto-Buy (`ChkAutoBuyUpgrades` / `ChkAutoBuy`) remains UNCHECKED (`false`)** until manually opted in.
    - Live polling stages `securable` upgrades passing `SlotMinGates`, `Eternal Life` (`Atziri's Disdain` guard), `75%` combat-zone ele res, Str/Dex/Int, Spirit, and Gold reserve floor.
@@ -181,7 +181,7 @@ Execute via:
 .\scripts\Invoke-McpEval.ps1 -CodeFile "$env:TEMP\mcp_probe_step1.cs"
 ```
 - Also open **`plg_ObjectExplorer`** in DPB2 if inspecting nested UI/entity components interactively.
-- Populate **`ForbiddenRitesSuite/ForbiddenRitesBot/poe2_1_0_campaign_hooks.json`** (and re-run Release build/deploy or copy to `DPB2_Live\Plugins\ForbiddenRitesBot\poe2_1_0_campaign_hooks.json`):
+- Populate **`DPB2BotSuite/DPB2CoreBot/poe2_1_0_campaign_hooks.json`** (and re-run Release build/deploy or copy to `DPB2_Live\Plugins\DPB2CoreBot\poe2_1_0_campaign_hooks.json`):
   - `Acts5And6TownAreaIds`: exact town `WorldArea.Id` strings (e.g., Act 5/6 hubs).
   - `Acts5And6Nodes`: ordered route entries (`AreaId`, `ParentWaypointAreaId`, `PrimaryLandmark`, `TransitionKeywords`, `QuestKeywords`).
   - `Acts5And6QuestOverrides`: verified quest `Id`/state keys (`Finding the Forge` Renly state + Acts 5–6 permanent reward quests).
@@ -210,7 +210,7 @@ Execute via:
 .\scripts\Invoke-McpEval.ps1 -CodeFile "$env:TEMP\mcp_probe_step2.cs"
 ```
 2. Cast `Contagion` / `Essence Drain` / `Profane Ritual` on a Rare monster and dump active target auras (`m.Auras`) via `-CodeFile` to confirm the exact `Decay` debuff aura string(s).
-3. Update **`ForbiddenRitesSuite/ForbiddenRitesRoutine/LichDecayRoutineConfig.json`**:
+3. Update **`DPB2BotSuite/LichChaosRoutine/LichDecayRoutineConfig.json`**:
    - `SoulExtractionAliases`: add verified `InternalName` / `ActiveSkill.InternalName` alongside `"Soul Extraction"`.
    - `SoulExtractionMinCharLevel`: set to verified character level requirement.
    - `DecayAuraSubstrings`: add verified `Decay` debuff aura string(s).
@@ -251,7 +251,7 @@ Execute via:
 
 ### Step 4 — Hot-Reload & Verify After Updating Dec-11 Configs
 ```powershell
-.\.agents\skills\dpb2-extension-dev\scripts\Compile-Dpb2Extension.ps1 -SolutionRoot "ForbiddenRitesSuite" -Configuration Release
+.\.agents\skills\dpb2-extension-dev\scripts\Compile-Dpb2Extension.ps1 -SolutionRoot "DPB2BotSuite" -Configuration Release
 .\scripts\Sync-ItemFilters.ps1
 Invoke-RestMethod -Uri "http://localhost:5150/api/control/restart-dpb2" -Method Post
 Start-Sleep -Seconds 5

@@ -28,8 +28,8 @@ I want to set this up on my Windows PC for Path of Exile 2 + DreamPoeBot2.
 
 Please walk me through setup step by step:
 1. Ask me for my local PathOfExile.exe path, my DreamPoeBot2 directory, and which PoE2 league/build I am playing.
-2. Update Dpb2Supervisor/Dpb2Supervisor.App/appsettings.json (from appsettings.example.json) and verify ForbiddenRitesSuite/Directory.Build.props points to my DreamPoeBot.dll.
-3. Build ForbiddenRitesSuite (dotnet build ForbiddenRitesSuite\ForbiddenRitesSuite.sln -c Release) and Dpb2Supervisor (dotnet test Dpb2Supervisor\Dpb2Supervisor.Tests\Dpb2Supervisor.Tests.csproj -c Release).
+2. Update Dpb2Supervisor/Dpb2Supervisor.App/appsettings.json (from appsettings.example.json) and verify DPB2BotSuite/Directory.Build.props points to my DreamPoeBot.dll.
+3. Build DPB2BotSuite (dotnet build DPB2BotSuite\DPB2BotSuite.sln -c Release) and Dpb2Supervisor (dotnet test Dpb2Supervisor\Dpb2Supervisor.Tests\Dpb2Supervisor.Tests.csproj -c Release).
 4. Show me how to select or customize a BuildProfile in BuildProfiles/ for my character, and how to deploy the compiled plugins into my DPB2 Plugins\ folder.
 ```
 
@@ -42,9 +42,9 @@ Please walk me through setup step by step:
 - **Create a New Build Profile**:
   > *"Read `BuildProfiles/Witch_Minion_Varashta.json` and `.agents/skills/poe2-pob-redux/SKILL.md`. Help me create a new stage-aware `BuildProfile` JSON for my `<Ascendancy> <MainSkill>` build."*
 - **Add or Modify a Bot Task / Combat Skill**:
-  > *"Read `AGENTS.md`, `ForbiddenRitesSuite/ForbiddenRitesBot/ForbiddenRitesBot.cs`, and `.agents/skills/dpb2-extension-dev/SKILL.md`. Help me add a new `ITask` or customize `ForbiddenRitesRoutine`."*
+  > *"Read `AGENTS.md`, `DPB2BotSuite/DPB2CoreBot/DPB2CoreBot.cs`, and `.agents/skills/dpb2-extension-dev/SKILL.md`. Help me add a new `ITask` or customize `LichChaosRoutine`."*
 - **Update for a New PoE2 / DPB2 Patch**:
-  > *"Read `.agents/skills/dpb2-patch-differ/SKILL.md` and `knowledgebase/dpb2-0.4.5.103-whats-new-and-ecosystem.md`. Help me diff my new `DreamPoeBot.dll` and check if any APIs changed in `ForbiddenRitesSuite`."*
+  > *"Read `.agents/skills/dpb2-patch-differ/SKILL.md` and `knowledgebase/dpb2-0.4.5.103-whats-new-and-ecosystem.md`. Help me diff my new `DreamPoeBot.dll` and check if any APIs changed in `DPB2BotSuite`."*
 - **Create a Minimal Custom Plugin**:
   > *"Read `dpb2-academy-starter/README.md` and `AGENTS.md`. Scaffold a new DPB2 `IPlugin` using `ITickEvents` and `JsonSettings`."*
 - **Direct In-Game Operator (`@poe`)**:

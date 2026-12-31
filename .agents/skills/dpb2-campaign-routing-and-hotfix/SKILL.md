@@ -37,8 +37,8 @@ sb.AppendLine("--- MINIMAP ICONS ---");
 foreach (var mi in LokiPoe.InstanceInfo.MinimapIcons)
     sb.AppendLine($"  Icon={mi.MinimapIcon?.Name} id={mi.ObjectId} pos={mi.LastSeenPosition} dist={me.Position.Distance(mi.LastSeenPosition):F0}");
 
-var asm = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "ForbiddenRitesBot");
-var rt = asm?.GetType("ForbiddenRitesSuite.Bot.Poe2CampaignSpeedrunRouter");
+var asm = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "DPB2CoreBot");
+var rt = asm?.GetType("DPB2BotSuite.Bot.Poe2CampaignSpeedrunRouter");
 if (rt != null)
 {
     var target = rt.GetMethod("GetCurrentSpeedrunTarget")?.Invoke(null, null);
@@ -64,16 +64,16 @@ Before editing `Poe2CampaignSpeedrunRouter.cs`, `poe2_1_0_campaign_hooks.json`, 
 ## 3. Canonical Build, Dual-Test & Multi-Folder Sync Gate
 1. **Compile & Auto-Sync Extensions** (`0 Warning(s), 0 Error(s)`):
    ```powershell
-   powershell -ExecutionPolicy Bypass -File ".agents\skills\dpb2-extension-dev\scripts\Compile-Dpb2Extension.ps1" -SolutionRoot "ForbiddenRitesSuite"
+   powershell -ExecutionPolicy Bypass -File ".agents\skills\dpb2-extension-dev\scripts\Compile-Dpb2Extension.ps1" -SolutionRoot "DPB2BotSuite"
    ```
    Confirms sync of `.dll`, `.cs`, and `.json` to `DPB2_Live\Plugins\*`, `extracted\DPB2_0.4.5.107\Plugins\*`, and `extracted\DPB2_0.4.5.104\Plugins\*`.
-2. **Sync Extra Hook JSONs**: If `poe2_1_0_campaign_hooks.json` changed and `extracted\DPB2_0.4.5.106\Plugins\ForbiddenRitesBot\` exists, copy it there too.
+2. **Sync Extra Hook JSONs**: If `poe2_1_0_campaign_hooks.json` changed and `extracted\DPB2_0.4.5.106\Plugins\DPB2CoreBot\` exists, copy it there too.
 3. **Run Both Test Suites** (note `EmpiricalTests` is `<OutputType>Exe</OutputType>`, NOT xUnit):
    ```powershell
-   & "C:\Program Files\dotnet\dotnet.exe" test "tests\ForbiddenRitesSuite.Tests\ForbiddenRitesSuite.Tests.csproj" --no-restore
+   & "C:\Program Files\dotnet\dotnet.exe" test "tests\DPB2BotSuite.Tests\DPB2BotSuite.Tests.csproj" --no-restore
    & "C:\Program Files\dotnet\dotnet.exe" run --project "tests\EmpiricalTests\EmpiricalTests.csproj" --no-restore
    ```
-4. Never copy `DreamPoeBot.dll`, `log4net.dll`, or `Newtonsoft.Json.dll` into `Plugins\ForbiddenRitesBot\`.
+4. Never copy `DreamPoeBot.dll`, `log4net.dll`, or `Newtonsoft.Json.dll` into `Plugins\DPB2CoreBot\`.
 
 ## 4. Safe Live Hot-Reload Gate
 - **ONLY** call `Invoke-RestMethod -Method Post -Uri "http://localhost:5150/api/control/restart-dpb2"` when:

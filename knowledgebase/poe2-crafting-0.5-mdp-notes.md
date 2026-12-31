@@ -1,6 +1,6 @@
 # PoE2 0.5.0 Crafting Mechanics & MDP Optimization Notes
 
-Distilled from public PoE2 0.5.0 crafting-pool research (including `Dboire9/POE2_HTC` documentation) as a reference for `dpb2-crafting-and-economy` and `ForbiddenRitesMarketApp`.
+Distilled from public PoE2 0.5.0 crafting-pool research (including `Dboire9/POE2_HTC` documentation) as a reference for `dpb2-crafting-and-economy` and `DPB2MarketApp`.
 
 ---
 

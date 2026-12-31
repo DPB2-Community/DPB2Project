@@ -44,9 +44,9 @@ Unlike PoE1—where most builds scale a single 6-linked skill with aura-stacking
 
 ---
 
-## 3. Bot-Friendliness Rubric (`ForbiddenRitesSuite`)
+## 3. Bot-Friendliness Rubric (`DPB2BotSuite`)
 
-Not every S-tier human build makes a good bot build. When evaluating a build for `ForbiddenRitesBot` / `ForbiddenRitesRoutine`, score it across five automation criteria:
+Not every S-tier human build makes a good bot build. When evaluating a build for `DPB2CoreBot` / `LichChaosRoutine`, score it across five automation criteria:
 
 | Criterion | Bot-Friendly (Ideal) | Bot-Hostile (Avoid or Requires Custom Routine) |
 | :--- | :--- | :--- |

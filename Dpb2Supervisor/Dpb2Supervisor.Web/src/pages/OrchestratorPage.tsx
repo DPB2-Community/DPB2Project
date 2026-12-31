@@ -69,9 +69,9 @@ interface SlotStatus {
 
 const TOKEN_STORAGE_KEY = "dpb2.orchestrator.apiToken";
 
-const KNOWN_BOTS = ["ForbiddenRitesBot"];
-const KNOWN_ROUTINES = ["ForbiddenRitesRoutine", "SquirechairRoutine"];
-const KNOWN_MOVERS = ["ForbiddenRitesMover"];
+const KNOWN_BOTS = ["DPB2CoreBot"];
+const KNOWN_ROUTINES = ["LichChaosRoutine", "SquirechairRoutine"];
+const KNOWN_MOVERS = ["DPB2PathMover"];
 
 function parseCliFlag(args: string | undefined, flag: string): string {
   if (!args) return "";

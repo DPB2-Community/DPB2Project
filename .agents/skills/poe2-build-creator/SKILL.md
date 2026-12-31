@@ -24,13 +24,13 @@ Ask up to **4 quick questions** (one at a time or in a compact prompt):
 1. **Playstyle / Class**: Caster, Minion, Melee / Autobomber, or Bow / Crossbow
 2. **Primary Goal**: League Start (Campaign → Maps), Bossing, Juiced Mapping, or Party / Support
 3. **Budget**: Starter / SSF, Mid, or High / CI
-4. **Bot-Readiness**: Proven dedicated routine (`ForbiddenRitesRoutine` / `SquirechairRoutine`) vs. experimental class profile
+4. **Bot-Readiness**: Proven dedicated routine (`LichChaosRoutine` / `SquirechairRoutine`) vs. experimental class profile
 
 Match against [`BuildProfiles/`](../../../BuildProfiles/README.md):
-- **Caster (Starter → Endgame)**: `Witch_ED_Contagion_Lich_1_0.json` (`ForbiddenRitesRoutine`)
-- **Minion (Starter → CI)**: `Witch_Minion_Varashta.json` (`ForbiddenRitesRoutine`)
+- **Caster (Starter → Endgame)**: `Witch_ED_Contagion_Lich_1_0.json` (`LichChaosRoutine`)
+- **Minion (Starter → CI)**: `Witch_Minion_Varashta.json` (`LichChaosRoutine`)
 - **Melee / Autobomber / Party**: `Squirechair_Autobomber_1_0.json` (`SquirechairRoutine`)
-- **Caster (High Budget CI)**: `Sorceress_Spark_CoC_Stormweaver.json` (`ForbiddenRitesRoutine`)
+- **Caster (High Budget CI)**: `Sorceress_Spark_CoC_Stormweaver.json` (`LichChaosRoutine`)
 - **Experimental Profiles**: `Ranger_LightningArrow_Deadeye.json`, `Mercenary_Crossbow_Witchhunter.json`, `Monk_TempestFlurry_Invoker.json`, `Warrior_Sunder_Titan.json`
 
 ## 3. Link / Code Import Flow
@@ -43,6 +43,6 @@ Match against [`BuildProfiles/`](../../../BuildProfiles/README.md):
 ## 4. Required Output Bundle
 
 Every run should leave the user with:
-1. **`BuildProfiles/<Name>.json`** — Stage-aware profile for `ForbiddenRitesBot` + `ForbiddenRitesMarketApp`.
+1. **`BuildProfiles/<Name>.json`** — Stage-aware profile for `DPB2CoreBot` + `DPB2MarketApp`.
 2. **`docs/builds/<Name>.md`** — Human-readable Build Guide (gems, keystones, target uniques, weapon classes, and tuning notes).
-3. **Stack Setup Snippet** — Recommended `IRoutine` (`ForbiddenRitesRoutine` or `SquirechairRoutine`), `ItemFilters/*.filter`, and `Dpb2CliArguments`.
+3. **Stack Setup Snippet** — Recommended `IRoutine` (`LichChaosRoutine` or `SquirechairRoutine`), `ItemFilters/*.filter`, and `Dpb2CliArguments`.

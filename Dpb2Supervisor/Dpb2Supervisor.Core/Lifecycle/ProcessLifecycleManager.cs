@@ -42,7 +42,7 @@ public sealed class ProcessLifecycleManager
     {
         string procName = !string.IsNullOrWhiteSpace(_config.MarketAppExePath)
             ? Path.GetFileNameWithoutExtension(_config.MarketAppExePath)
-            : "ForbiddenRitesMarketApp";
+            : "DPB2MarketApp";
         return _processes.IsRunning(procName, _config.MarketAppExePath);
     }
 
@@ -154,8 +154,8 @@ public sealed class ProcessLifecycleManager
 
         int slotMcpPort = normalizedSlot == "mule" ? 5100 : 5106;
         string defaultArgs = normalizedSlot == "mule"
-            ? "--autostart --global_override:mule.json --bot:ForbiddenRitesBot --mover:ForbiddenRitesMover --routine:SquirechairRoutine"
-            : "--autostart --global_override:main.json --bot:ForbiddenRitesBot --mover:ForbiddenRitesMover --routine:ForbiddenRitesRoutine";
+            ? "--autostart --global_override:mule.json --bot:DPB2CoreBot --mover:DPB2PathMover --routine:SquirechairRoutine"
+            : "--autostart --global_override:main.json --bot:DPB2CoreBot --mover:DPB2PathMover --routine:LichChaosRoutine";
 
         // Attempt graceful MCP stop on that slot's port before terminating
         if (_processes.IsRunning(dpbProcName, dpbExePath))

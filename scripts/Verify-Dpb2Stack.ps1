@@ -5,10 +5,10 @@
 .DESCRIPTION
     Executes all R1-R5 verification gates sequentially and fails fast on any non-zero exit:
       1. R1 official SDK & exclusion boundary scan (scripts\Test-R1Boundary.ps1)
-      2. Release builds for Dpb2Supervisor, ForbiddenRitesSuite, ForbiddenRitesMarketApp, DPBMcpEval
+      2. Release builds for Dpb2Supervisor, DPB2BotSuite, DPB2MarketApp, DPBMcpEval
       3. Dual-SDK compile verification against extracted\DPB2_0.4.5.104 (when present)
       4. Dpb2Supervisor.Tests (xUnit, Release)
-      5. ForbiddenRitesSuite.Tests (xUnit, Release)
+      5. DPB2BotSuite.Tests (xUnit, Release)
       6. EmpiricalTests simulation/harness suite (Release)
       7. Watch-Dpb2Session.ps1 synthetic & AST suite
       8. Test-DeploymentSmoke.ps1 (layout, .NET 10 reflection, JSON/filter check, ephemeral Supervisor HTTP)
@@ -171,14 +171,14 @@ if ($NoDeploy) {
         & dotnet build $testsProj -c Release "-p:OutDir=$testsOut"
     }
 
-    Invoke-Gate "Build ForbiddenRitesSuite.sln (Release, SkipDeploy)" {
-        $sln = Join-Path $RepoRoot "ForbiddenRitesSuite\ForbiddenRitesSuite.sln"
+    Invoke-Gate "Build DPB2BotSuite.sln (Release, SkipDeploy)" {
+        $sln = Join-Path $RepoRoot "DPB2BotSuite\DPB2BotSuite.sln"
         & dotnet build $sln -c Release "-p:DpbDirectory=$dpbRoot" $skipDeployArg
     }
 
-    Invoke-Gate "Build ForbiddenRitesMarketApp.csproj (Release, isolated OutDir)" {
-        $proj = Join-Path $RepoRoot "ForbiddenRitesMarketApp\ForbiddenRitesMarketApp.csproj"
-        $marketOut = Join-Path $noDeployStageRoot "ForbiddenRitesMarketApp\"
+    Invoke-Gate "Build DPB2MarketApp.csproj (Release, isolated OutDir)" {
+        $proj = Join-Path $RepoRoot "DPB2MarketApp\DPB2MarketApp.csproj"
+        $marketOut = Join-Path $noDeployStageRoot "DPB2MarketApp\"
         & dotnet build $proj -c Release "-p:OutDir=$marketOut"
     }
 
@@ -192,13 +192,13 @@ if ($NoDeploy) {
         & dotnet build $sln -c Release
     }
 
-    Invoke-Gate "Build ForbiddenRitesSuite.sln (Release)" {
-        $sln = Join-Path $RepoRoot "ForbiddenRitesSuite\ForbiddenRitesSuite.sln"
+    Invoke-Gate "Build DPB2BotSuite.sln (Release)" {
+        $sln = Join-Path $RepoRoot "DPB2BotSuite\DPB2BotSuite.sln"
         & dotnet build $sln -c Release "-p:DpbDirectory=$dpbRoot" $skipDeployArg
     }
 
-    Invoke-Gate "Build ForbiddenRitesMarketApp.csproj (Release)" {
-        $proj = Join-Path $RepoRoot "ForbiddenRitesMarketApp\ForbiddenRitesMarketApp.csproj"
+    Invoke-Gate "Build DPB2MarketApp.csproj (Release)" {
+        $proj = Join-Path $RepoRoot "DPB2MarketApp\DPB2MarketApp.csproj"
         & dotnet build $proj -c Release
     }
 
@@ -225,9 +225,9 @@ if ($liveSdkVer -and $liveSdkVer -ge [version]"0.4.6.15") {
         DurationSeconds = 0
     })
 } else {
-    Invoke-Gate "Dual-SDK Build ForbiddenRitesSuite vs extracted\DPB2_0.4.5.104" {
+    Invoke-Gate "Dual-SDK Build DPB2BotSuite vs extracted\DPB2_0.4.5.104" {
         $ext104 = Join-Path $RepoRoot "extracted\DPB2_0.4.5.104"
-        $sln = Join-Path $RepoRoot "ForbiddenRitesSuite\ForbiddenRitesSuite.sln"
+        $sln = Join-Path $RepoRoot "DPB2BotSuite\DPB2BotSuite.sln"
         & dotnet build $sln -c Release "-p:DpbDirectory=$ext104" "-p:SkipDeploy=true"
     }
 }
@@ -243,9 +243,9 @@ Invoke-Gate "Test Dpb2Supervisor.Tests (xUnit Release)" {
     }
 }
 
-# Gate 5: ForbiddenRitesSuite.Tests
-Invoke-Gate "Test ForbiddenRitesSuite.Tests (xUnit Release)" {
-    $testProj = Join-Path $RepoRoot "tests\ForbiddenRitesSuite.Tests\ForbiddenRitesSuite.Tests.csproj"
+# Gate 5: DPB2BotSuite.Tests
+Invoke-Gate "Test DPB2BotSuite.Tests (xUnit Release)" {
+    $testProj = Join-Path $RepoRoot "tests\DPB2BotSuite.Tests\DPB2BotSuite.Tests.csproj"
     if (-not (Test-Path $testProj -PathType Leaf)) {
         throw "Missing xUnit test project: $testProj"
     }
@@ -256,15 +256,15 @@ Invoke-Gate "Test ForbiddenRitesSuite.Tests (xUnit Release)" {
     & dotnet @testArgs
 }
 
-# Gate 5b: ForbiddenRitesMarketApp.Tests
-Invoke-Gate "Test ForbiddenRitesMarketApp.Tests (xUnit Release)" {
-    $mktTestProj = Join-Path $RepoRoot "tests\ForbiddenRitesMarketApp.Tests\ForbiddenRitesMarketApp.Tests.csproj"
+# Gate 5b: DPB2MarketApp.Tests
+Invoke-Gate "Test DPB2MarketApp.Tests (xUnit Release)" {
+    $mktTestProj = Join-Path $RepoRoot "tests\DPB2MarketApp.Tests\DPB2MarketApp.Tests.csproj"
     if (-not (Test-Path $mktTestProj -PathType Leaf)) {
         throw "Missing xUnit test project: $mktTestProj"
     }
     $mktArgs = @("test", $mktTestProj, "-c", "Release")
     if ($NoDeploy -and -not [string]::IsNullOrWhiteSpace($noDeployStageRoot)) {
-        $mktOutDir = Join-Path $noDeployStageRoot "ForbiddenRitesMarketApp.Tests\"
+        $mktOutDir = Join-Path $noDeployStageRoot "DPB2MarketApp.Tests\"
         $mktArgs += "-p:OutDir=$mktOutDir"
     }
     & dotnet @mktArgs

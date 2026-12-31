@@ -62,9 +62,9 @@ Whenever a new PoE2 game patch releases (or before a run to verify the stack is 
    # Optional: also pull PoB passive tree archive (~92 MB)
    powershell -ExecutionPolicy Bypass -File "<WORKSPACE_ROOT>\scripts\Sync-ExileData.ps1" -IncludePobTree
    ```
-3. **Sync runtime catalogs into `DPB2_Live` (prevent shadowing)**: `Poe2LootTriageEngine` checks `Plugins\ForbiddenRitesBot\` before `evidence\`. Always copy updated `poe2-stat-scales.json` and `poe2-unique-renderart-catalog.json` into `DPB2_Live\Plugins\ForbiddenRitesBot\` (and `extracted\DPB2_0.4.5.104\Plugins\ForbiddenRitesBot\` if present):
+3. **Sync runtime catalogs into `DPB2_Live` (prevent shadowing)**: `Poe2LootTriageEngine` checks `Plugins\DPB2CoreBot\` before `evidence\`. Always copy updated `poe2-stat-scales.json` and `poe2-unique-renderart-catalog.json` into `DPB2_Live\Plugins\DPB2CoreBot\` (and `extracted\DPB2_0.4.5.104\Plugins\DPB2CoreBot\` if present):
    ```powershell
-   Copy-Item "evidence\poe2-stat-scales.json", "evidence\poe2-unique-renderart-catalog.json" -Destination "DPB2_Live\Plugins\ForbiddenRitesBot\" -Force
+   Copy-Item "evidence\poe2-stat-scales.json", "evidence\poe2-unique-renderart-catalog.json" -Destination "DPB2_Live\Plugins\DPB2CoreBot\" -Force
    ```
 4. **Client integrity vs. raw GGPK inspection**: To verify/repair installed PoE2 client files, use `PackCheck.exe` (standalone) or Steam's *Verify integrity of game files*. To inspect raw `Content.ggpk` / `.datc64` tables directly, use `exiledb`, `poe2-datconverter`, `poe-dat-viewer`, or `poe2-toolkit`.
 

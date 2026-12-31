@@ -50,13 +50,13 @@ powershell -ExecutionPolicy Bypass -File "<WORKSPACE_ROOT>\.agents\skills\dpb2-e
 - **Interactive Hook Constraint (`InjectionFailed (10)`)**: `SoftMagic.dll` requires an interactive desktop session token to inject into `PathOfExile.exe`; never launch `DreamPoeBot.exe` from a headless background shell. If `DreamPoeBot.exe` crashes abruptly while attached, `PathOfExile.exe` must be restarted before re-attaching.
 - **Live Economy, Currency Exchange & Trade Rate-Limit Integrations**:
   - **`poe.ninja` PoE2 Exchange API**: `GET https://poe.ninja/poe2/api/economy/exchange/current/overview?league={League}&type={Type}` across 15 active categories (`Currency`, `Fragments`, `Runes`, `SoulCores`, `Idols`, `UncutGems`, `LineageSupportGems`, `Essences`, `Ritual`, `Delirium`, `Breach`, `Expedition`, `Abyss`, `Verisium`, `Forgemarks`), with `poe2db.tw/us/Economy_*` HTML fallback when rate-limited/blocked.
-  - **Official GGG *Conquerors of Wraeclast* Live Castle API**: `GET https://web.poecdn.com/api/endgame-castles/Conquerors%20of%20Wraeclast` (GGG News `#13210`, unauthenticated JSON; wrapped in `ForbiddenRitesMarketApp/Services/ConquerorsCastlesService.cs`).
+  - **Official GGG *Conquerors of Wraeclast* Live Castle API**: `GET https://web.poecdn.com/api/endgame-castles/Conquerors%20of%20Wraeclast` (GGG News `#13210`, unauthenticated JSON; wrapped in `DPB2MarketApp/Services/ConquerorsCastlesService.cs`).
   - **`PathOfTrading` Public R2 Currency Matrix**: `GET https://data.aurecueil.uk/index.json` and `GET https://data.aurecueil.uk/poe2/current.json` (hourly 10-tuple `[have, want, via, tsIdx, buyH, buyW, sellH, sellW, volH, volW]` providing bid/ask spreads and volume for `CurrencyExchangeUi`).
   - **GGG `/api/trade2` 5-Window Rate Limiter**: Enforce `Account (8:5s)` and `IP (12:4s, 16:12s, 50:300s, 1000:21600s)` sliding token buckets with phantom-hit detection (`Aurecueil/PathOfTrading` `limiter.rs`) on all automated trade queries.
 
 ## 4. `Dpb2Supervisor.App` (`http://localhost:5150`) Interactive Restart & Telemetry
 
-When `Dpb2Supervisor.App` is running in the user's interactive Desktop session, use its REST API to inspect state and restart `DreamPoeBot.exe` cleanly after compiling new `ForbiddenRitesSuite` DLLs (preserving the interactive `SoftMagic.dll` session token):
+When `Dpb2Supervisor.App` is running in the user's interactive Desktop session, use its REST API to inspect state and restart `DreamPoeBot.exe` cleanly after compiling new `DPB2BotSuite` DLLs (preserving the interactive `SoftMagic.dll` session token):
 
 ```powershell
 # Check supervisor, PoE2, DPB2, active log file, and live bot snapshot
@@ -70,14 +70,14 @@ Invoke-RestMethod -Method Post -Uri "http://localhost:5150/api/control/restart-d
 
 - **Session Tracker Endpoints**: `Dpb2Supervisor.App` aggregates `/health` (`DPBMcpEval`) and `http://127.0.0.1:17889/api/session-stats` (`MarketBridgeService`) into `SessionTracker` (XP/h, Farming/Market/Combined Profit/h, Gold/h, Zones/h, Recent Drops). Reset via `POST http://localhost:5150/api/session/reset`.
 - **Live Build Lock & `wwwroot` Cache-Busting**: While `Dpb2Supervisor.App.exe` is running, `-c Release` fails with `MSB3027` (`Dpb2Supervisor.Core.dll` locked). Verify edits with `-c Debug`, and ask the user to exit the tray app before `-c Release` (preserving the interactive desktop session token). When editing `wwwroot/app.js` or `styles.css`, always bump `?v=...` in `wwwroot/index.html` and copy `wwwroot/` to `bin\Release\net10.0-windows\wwwroot\` for immediate browser refresh.
-- **Live `ForbiddenRitesMarketApp.exe` Build Lock & `#nullable`**: When editing `ForbiddenRitesMarketApp` while the stack is running, omit nullable reference annotations (`T?`, which emit `CS8632`) and verify edits with `dotnet build ... -c Debug --no-restore`; run `-c Release` only after the user closes the stack (otherwise `MSB3027` locks `apphost.exe`).
+- **Live `DPB2MarketApp.exe` Build Lock & `#nullable`**: When editing `DPB2MarketApp` while the stack is running, omit nullable reference annotations (`T?`, which emit `CS8632`) and verify edits with `dotnet build ... -c Debug --no-restore`; run `-c Release` only after the user closes the stack (otherwise `MSB3027` locks `apphost.exe`).
 
 ## 5. Anti-Loop Watchdog, Fast Rebuild-Restart & Spacebar Sprint
 
 - **In-Bot Circuit Breaker (`LoopWatchdog.cs`)**: Auto-stops `BotManager` on `ZONE_PINGPONG` (`>=4` transitions in `45s`), `ACTION_SPAM` (`>=4–5` repeats in `15–18s`), `EXPLORE_STUCK` (`>=6` timeouts), or `STATIONARY_STALL` (`>=28s` with no hostile within `120f`).
 - **Zero-Token Sentinel (`scripts/Watch-Dpb2Session.ps1`)**: Wakes immediately on `[LOOP_BREAKER]`, `FailedUiOp` repeats, `>=4` explore timeouts, `18s` position stall, death, or area change.
-- **One-Command Rebuild & Restart (`scripts/Invoke-Dpb2RebuildRestart.ps1`)**: Compiles `ForbiddenRitesSuite` (`0` errors), calls `POST http://127.0.0.1:5150/api/control/restart-dpb2`, and waits for `processHookEnabled && botRunning`.
-- **PoE2 Spacebar Sprint (`ForbiddenRitesMover.cs`)**: Must send **both** `ProcessHookManager.SetKeyState(Keys.Space, -32768)` and `LokiPoe.Input.SimulateKeyEvent(Keys.Space, true, false, false)` (`WM_KEYDOWN`), gated by `_currentCmd.End` distance (`25f..55f` hysteresis), and release with `SetKeyState(0)` + `SimulateKeyEvent(..., false, false, true)`.
+- **One-Command Rebuild & Restart (`scripts/Invoke-Dpb2RebuildRestart.ps1`)**: Compiles `DPB2BotSuite` (`0` errors), calls `POST http://127.0.0.1:5150/api/control/restart-dpb2`, and waits for `processHookEnabled && botRunning`.
+- **PoE2 Spacebar Sprint (`DPB2PathMover.cs`)**: Must send **both** `ProcessHookManager.SetKeyState(Keys.Space, -32768)` and `LokiPoe.Input.SimulateKeyEvent(Keys.Space, true, false, false)` (`WM_KEYDOWN`), gated by `_currentCmd.End` distance (`25f..55f` hysteresis), and release with `SetKeyState(0)` + `SimulateKeyEvent(..., false, false, true)`.
 
 ## 6. PoE2 Radar Visibility Boundaries & `GameHelper2 v2.9.0` / `POE2GPS` Reference
 

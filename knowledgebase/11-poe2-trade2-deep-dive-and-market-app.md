@@ -1,4 +1,4 @@
-# Path of Exile 2 Trade2 Deep Dive & `ForbiddenRitesMarketApp` Architecture
+# Path of Exile 2 Trade2 Deep Dive & `DPB2MarketApp` Architecture
 
 ## 1. How `https://www.pathofexile.com/trade2` Works Under the Hood
 
@@ -36,14 +36,14 @@ GGG enforces multi-window sliding token buckets via `X-Rate-Limit-Policy`, `X-Ra
 
 ---
 
-## 3. `ForbiddenRitesMarketApp` <-> `ForbiddenRitesBot` Bridge Architecture
+## 3. `DPB2MarketApp` <-> `DPB2CoreBot` Bridge Architecture
 
-1. **In-Bot Bridge ([`MarketBridgeService.cs`](../ForbiddenRitesSuite/ForbiddenRitesBot/MarketBridgeService.cs))**:
-   - Exposes `http://127.0.0.1:17889/` (`GET /api/snapshot`, `GET /api/orders`, `POST /api/queue-buy`, `POST /api/orders/clear`, `POST /api/queue-arbitrage`, `GET /api/arbitrage-orders`, `POST /api/arbitrage-orders/clear`, `GET /api/profit-ledger`) plus durable JSON fallbacks in `DPB2_Live/Plugins/ForbiddenRitesBot/` (`LastKnownBankroll.json`, `PendingMarketBuyQueue.json`, `PendingArbitrageQueue.json`, `PendingFlipRelistItems.json`, `ProfitLedger.json`).
-   - Wired into [`ForbiddenRitesBot.cs`](../ForbiddenRitesSuite/ForbiddenRitesBot/ForbiddenRitesBot.cs) (`Start`, `Tick`, `Stop`, and `TownVendorAndStashTask`).
-   - Dispatches `POST /api/trade2/whisper` in **Town or Hideout**, verifies `DoesCostMatchOrder` (`GetItemCost` anti-landmine check) in [`HandleSellerHideoutInstantBuyoutAsync`](../ForbiddenRitesSuite/ForbiddenRitesBot/Poe2MarketAndMerchantEngine.cs), auto-relists `IsFlipOrder` items in Ange's `MerchantUI` (`DisplayNoteUi`), and executes Maker-side `CurrencyExchangeUi` orders via `HandleFaustusArbitrageAsync`.
-2. **Standalone Desktop App ([`ForbiddenRitesMarketApp`](../ForbiddenRitesMarketApp/ForbiddenRitesMarketApp.csproj))**:
+1. **In-Bot Bridge ([`MarketBridgeService.cs`](../DPB2BotSuite/DPB2CoreBot/MarketBridgeService.cs))**:
+   - Exposes `http://127.0.0.1:17889/` (`GET /api/snapshot`, `GET /api/orders`, `POST /api/queue-buy`, `POST /api/orders/clear`, `POST /api/queue-arbitrage`, `GET /api/arbitrage-orders`, `POST /api/arbitrage-orders/clear`, `GET /api/profit-ledger`) plus durable JSON fallbacks in `DPB2_Live/Plugins/DPB2CoreBot/` (`LastKnownBankroll.json`, `PendingMarketBuyQueue.json`, `PendingArbitrageQueue.json`, `PendingFlipRelistItems.json`, `ProfitLedger.json`).
+   - Wired into [`DPB2CoreBot.cs`](../DPB2BotSuite/DPB2CoreBot/DPB2CoreBot.cs) (`Start`, `Tick`, `Stop`, and `TownVendorAndStashTask`).
+   - Dispatches `POST /api/trade2/whisper` in **Town or Hideout**, verifies `DoesCostMatchOrder` (`GetItemCost` anti-landmine check) in [`HandleSellerHideoutInstantBuyoutAsync`](../DPB2BotSuite/DPB2CoreBot/Poe2MarketAndMerchantEngine.cs), auto-relists `IsFlipOrder` items in Ange's `MerchantUI` (`DisplayNoteUi`), and executes Maker-side `CurrencyExchangeUi` orders via `HandleFaustusArbitrageAsync`.
+2. **Standalone Desktop App ([`DPB2MarketApp`](../DPB2MarketApp/DPB2MarketApp.csproj))**:
    - **WebView2 Browser Tab**: Log into `https://www.pathofexile.com/trade2` once; `CoreWebView2.CookieManager` automatically syncs `POESESSID` and `cf_clearance`.
-   - **Dual-Mode Trade2 Search ([`Trade2Client.cs`](../ForbiddenRitesMarketApp/Services/Trade2Client.cs))**: Uses server-side `weight` queries when `POESESSID` is present, with automatic lean 2-filter `and` fallback on `HTTP 400` / unauthenticated calls.
-   - **Constraint-Aware ROI Ranker ([`UpgradeEvaluator.cs`](../ForbiddenRitesMarketApp/Services/UpgradeEvaluator.cs))**: Ranks `securable` listings by `ROI = ΔScore / NormalizedPriceEx` with deficit-aware dynamic resistance weights.
-   - **Flipping & Maker-Side Arbitrage ([`FlipScannerService.cs`](../ForbiddenRitesMarketApp/Services/FlipScannerService.cs) & [`Trade2LiveSniper.cs`](../ForbiddenRitesMarketApp/Services/Trade2LiveSniper.cs))**: Live `WSS` sniping, `2nd/3rd`-floor anti-bait validation, Maker-side `CurrencyExchangeUi` spread scanner (`>= 30%` margin, `>= 2` Exalt profit, `<= 25%` bankroll cap, `>= 30k` Gold reserve, `<= 5k` Gold/Ex ROI), and Profit Ledger. See `reports/poe2-flipping-market-research.md`.
+   - **Dual-Mode Trade2 Search ([`Trade2Client.cs`](../DPB2MarketApp/Services/Trade2Client.cs))**: Uses server-side `weight` queries when `POESESSID` is present, with automatic lean 2-filter `and` fallback on `HTTP 400` / unauthenticated calls.
+   - **Constraint-Aware ROI Ranker ([`UpgradeEvaluator.cs`](../DPB2MarketApp/Services/UpgradeEvaluator.cs))**: Ranks `securable` listings by `ROI = ΔScore / NormalizedPriceEx` with deficit-aware dynamic resistance weights.
+   - **Flipping & Maker-Side Arbitrage ([`FlipScannerService.cs`](../DPB2MarketApp/Services/FlipScannerService.cs) & [`Trade2LiveSniper.cs`](../DPB2MarketApp/Services/Trade2LiveSniper.cs))**: Live `WSS` sniping, `2nd/3rd`-floor anti-bait validation, Maker-side `CurrencyExchangeUi` spread scanner (`>= 30%` margin, `>= 2` Exalt profit, `<= 25%` bankroll cap, `>= 30k` Gold reserve, `<= 5k` Gold/Ex ROI), and Profit Ledger. See `reports/poe2-flipping-market-research.md`.

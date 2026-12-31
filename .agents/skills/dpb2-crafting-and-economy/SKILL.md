@@ -61,7 +61,7 @@ When `LokiPoe.InGameState.ReforgingBenchUi.IsOpened` is `true`, batch-upgrade st
 - **`63` `Aldur's Legacy` Recipes**: `1x Aldur's Legacy` + `1x <Target Unique>` -> **`Legacy of <Target Unique>`**.
 
 ### 2.3 Reforge Family EV, Salvage, Extraction & Treasury Rules (`EODdb` BYO-Membership)
-Backed by [`knowledgebase/21-eoddb-economy-arbitrage-and-crafting.md`](../../../knowledgebase/21-eoddb-economy-arbitrage-and-crafting.md) and implemented in [`FlipScannerService.cs`](../../../ForbiddenRitesMarketApp/Services/FlipScannerService.cs):
+Backed by [`knowledgebase/21-eoddb-economy-arbitrage-and-crafting.md`](../../../knowledgebase/21-eoddb-economy-arbitrage-and-crafting.md) and implemented in [`FlipScannerService.cs`](../../../DPB2MarketApp/Services/FlipScannerService.cs):
 - **Weighted Reforge Family Arbitrage:** Feed `3 × cheapest liquid item` in **Catalysts**, **Refined Catalysts**, or **Soul Cores** (`ScanEmpiricalWeightedReforgeArbitrage`). Defaults to uniform family weights; users with their own EODdb membership can place their local model in `evidence/eoddb-arbitrage-model.json` (gitignored). Always price spreads via `Alt` on `CurrencyExchangeUi` (`Available Trades` top = buy cost, `Competing Trades` top = sell price).
 - **Quality-Ring Salvage Formula:** `CatalystsReturned = round(QualityPct / 5)` across trade bands `3–7%` (1), `8–12%` (2), `13–17%` (3), `18–20%` (4).
 - **Rune Extraction Arbitrage:** `N`-socketed base (`1–6`) + `N × Greater Iron Rune` + `N × Masterwork Rune` + `1 × Orb of Extraction` -> `N × Perfect Iron Rune`.

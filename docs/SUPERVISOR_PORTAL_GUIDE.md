@@ -10,8 +10,8 @@ When **`Dpb2Supervisor.App`** is running, open **`http://localhost:5150/`** in a
 
 At the top right of every page, the global action bar lets you control the primary slot without switching tabs:
 
-- **Start Bot / Stop**: Starts or stops `ForbiddenRitesBot` inside DPB2 via `DPBMcpEval`.
-- **Restart DPB2**: Hot-reloads `DreamPoeBot.exe` (useful after rebuilding `ForbiddenRitesSuite` plugins).
+- **Start Bot / Stop**: Starts or stops `DPB2CoreBot` inside DPB2 via `DPBMcpEval`.
+- **Restart DPB2**: Hot-reloads `DreamPoeBot.exe` (useful after rebuilding `DPB2BotSuite` plugins).
 - **Restart All**: Cleanly restarts both `PathOfExile.exe` and `DreamPoeBot.exe`.
 - **Resume Heal**: Clears a dynamic loop-breaker pause if `Dpb2Supervisor` paused auto-recovery after repeated crashes or deaths.
 
@@ -30,7 +30,7 @@ At the top right of every page, the global action bar lets you control the prima
 ![Orchestrator](images/portal/02-orchestrator.png)
 
 - **Unified Multi-Client Orchestrator**: Manages up to `7` isolated slots (`Mule`, `Main`, `Follower 1–5`) with live `Physical RAM` and `Commit Charge` host meters.
-- **Per-Slot Cards**: Shows each slot's assigned `MCP` & `MarketBridge` ports, CPU affinity mask (`EcoQoS`), active routine (`ForbiddenRitesRoutine` or `SquirechairRoutine`), and current location.
+- **Per-Slot Cards**: Shows each slot's assigned `MCP` & `MarketBridge` ports, CPU affinity mask (`EcoQoS`), active routine (`LichChaosRoutine` or `SquirechairRoutine`), and current location.
 - **Controls**: Configure slot credentials/settings (gear icon), `Start PoE2`, `Start DPB2`, `Start/Stop Bot`, `Log In`, `Hot-Reload DPB2`, `Provision 6+1`, and `Active First` sorting.
 
 ### 3. Live Radar
@@ -70,7 +70,7 @@ At the top right of every page, the global action bar lets you control the prima
 ### 8. Market & Build
 ![Market & Build](images/portal/08-market-build.png)
 
-- **MarketApp Bridge**: Shows `Realized Profit`, `Expected Profit`, `Active Arbitrage Orders`, and `Tracked Exchange Pairs` from `ForbiddenRitesMarketApp`.
+- **MarketApp Bridge**: Shows `Realized Profit`, `Expected Profit`, `Active Arbitrage Orders`, and `Tracked Exchange Pairs` from `DPB2MarketApp`.
 - **Live Character State & Links**: Displays current level, XP%, and Gold alongside quick links to `poe.ninja`, `poe2db.tw`, `poe2wiki.net`, and `pathofexile.com/trade2`, plus live arbitrage order & currency ratio tables.
 
 ### 9. Learning

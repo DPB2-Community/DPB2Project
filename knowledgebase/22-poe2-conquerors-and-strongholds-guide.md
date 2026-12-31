@@ -67,7 +67,7 @@ Choose **1 of 3 factions** (switchable later for a fee, resetting visual style, 
 
 ## 6. Local Data & DPB2 `0.4.6.10` SDK Contracts (`BattlefieldUi`, `MissionsUi`, `ItemContainerUi`)
 
-> **SDK Gap Resolution (`0.4.6.1` -> `0.4.6.10`)**: Earlier DPB2 builds (`0.4.6.1`) exposed Conquerors enums without UI wrappers. **`DPB2 0.4.6.10`** (`DPB2_Live\DreamPoeBot.dll` + `DreamPoeBot.xml`) ships first-class `BattlefieldUi`, `MissionsUi`, and `ItemContainerUi` wrappers, plus `AtlasNode.IsAccessRequirementMet`, `AtlasNode.MinWaystoneExplicitModsRequired`, `StashTabAffinitiesEnum.Relics`, and `IsReturnToTownButtonShowing` / `ReturnToTown()`. Because `extracted\DPB2_0.4.5.104` does **not** contain these types, all C# consumers in `ForbiddenRitesSuite` and `DPBMcpEval` **must** invoke them via dual-SDK reflection (retaining the visual `IngameUi` drag fallback for `0.4.5.104`).
+> **SDK Gap Resolution (`0.4.6.1` -> `0.4.6.10`)**: Earlier DPB2 builds (`0.4.6.1`) exposed Conquerors enums without UI wrappers. **`DPB2 0.4.6.10`** (`DPB2_Live\DreamPoeBot.dll` + `DreamPoeBot.xml`) ships first-class `BattlefieldUi`, `MissionsUi`, and `ItemContainerUi` wrappers, plus `AtlasNode.IsAccessRequirementMet`, `AtlasNode.MinWaystoneExplicitModsRequired`, `StashTabAffinitiesEnum.Relics`, and `IsReturnToTownButtonShowing` / `ReturnToTown()`. Because `extracted\DPB2_0.4.5.104` does **not** contain these types, all C# consumers in `DPB2BotSuite` and `DPBMcpEval` **must** invoke them via dual-SDK reflection (retaining the visual `IngameUi` drag fallback for `0.4.5.104`).
 
 ### 6.1 Exact `DPB2 0.4.6.10` Wrappers & Mandatory Runtime Safety Invariants
 

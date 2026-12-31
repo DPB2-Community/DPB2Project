@@ -3,8 +3,8 @@ name: poe2-trade2-flipping
 description: >-
   Search Path of Exile 2 (PoE2) Trade2 Instant Buyout (securable) listings,
   compute PoB Redux / deficit-aware character upgrades, scan item flips, and
-  execute Maker-side Faustus Currency Exchange arbitrage via ForbiddenRitesMarketApp
-  and ForbiddenRitesBot.
+  execute Maker-side Faustus Currency Exchange arbitrage via DPB2MarketApp
+  and DPB2CoreBot.
 ---
 
 # PoE2 Trade2 Searching, Flipping & Arbitrage Skill (`poe2-trade2-flipping`)
@@ -28,7 +28,7 @@ python ".agents/skills/poe2-trade2-flipping/scripts/Search-Poe2Trade2.py" `
 ```
 
 - **Supported Flags**: `--rarity` (default `rare`), `--min-es`, `--min-spirit`, `--min-sockets` (`rune_sockets`), `--gem-sockets`, `--gem-level`, `--no-corrupted`, `--collapse` (API-only; `browser_url` omits it locally), `--weight` (uses `type: "weight"` + `sort: {"statgroup.0": "desc"}` when `127.0.0.1:17890` proxy or `POE_SESSID` is active, with `HTTP 400` fallback), `--sim-pob2` (simulates each fetched listing in local PoB Redux `127.0.0.1:7315` via `checkpoint` → `equip_item_raw` → `build_summary` → `rollback` and attaches `pob_delta`), and `--pob-slot` (optional override).
-- **Authenticated Proxy (`127.0.0.1:17890`)**: When `ForbiddenRitesMarketApp` is running, `Search-Poe2Trade2.py` automatically routes through `http://127.0.0.1:17890/api/trade2/query-and-fetch` using WebView2's `POESESSID` + `cf_clearance` + `Trade2RateLimiter`.
+- **Authenticated Proxy (`127.0.0.1:17890`)**: When `DPB2MarketApp` is running, `Search-Poe2Trade2.py` automatically routes through `http://127.0.0.1:17890/api/trade2/query-and-fetch` using WebView2's `POESESSID` + `cf_clearance` + `Trade2RateLimiter`.
 - **Untapped Categories**: Supports `flask.charm`, `gem.activegem`, `jewel`, `armour.focus`, `map.waystone`, `map.tablet`, `sanctum.relic`, etc.
 - **Pseudo + Weighted Hunting**: Prefer `pseudo.pseudo_total_life`, `pseudo.pseudo_total_elemental_resistance`, `pseudo.pseudo_total_chaos_resistance`, and `pseudo.pseudo_total_energy_shield` over single-element `explicit.*` filters so implicits, Strength (`+2 Life/Str`), and multi-res items rank properly. On `accessory.ring`, include `+1 Spell Skills` (`explicit.stat_124131830`, unlocks iLvl 45), `Cast Speed` (`explicit.stat_2891184298`), `Chaos Dmg` (`explicit.stat_736967255`), and `Spell Dmg` (`explicit.stat_2974417149`) when using `--weight`.
 - **Rate Limits**: Keep searches `>= 1.5s` apart (`trade-search-request-limit`: `5:10s`, `15:60s`, `30:300s`).
@@ -39,7 +39,7 @@ python ".agents/skills/poe2-trade2-flipping/scripts/Search-Poe2Trade2.py" `
 ## 2. Live Character Upgrade Workflow (`DPBMcpEval` + `pob-redux` + Trade2)
 
 1. **Read Live Character & Stash**:
-   - Use `scripts/Invoke-McpEval.ps1 -CodeFile <scratch.cs>` to read `LokiPoe.Me.Level`, `PlayerComponent` (`Strength`/`Dexterity`/`Intelligence`), `Spirit`, `GetStat(StatTypeGGG.*ResistancePct)`, `PlayerGolds`, and `StashUi.CurrencyTab` (or `DPB2_Live/Plugins/ForbiddenRitesBot/LastKnownBankroll.json` when stash is closed).
+   - Use `scripts/Invoke-McpEval.ps1 -CodeFile <scratch.cs>` to read `LokiPoe.Me.Level`, `PlayerComponent` (`Strength`/`Dexterity`/`Intelligence`), `Spirit`, `GetStat(StatTypeGGG.*ResistancePct)`, `PlayerGolds`, and `StashUi.CurrencyTab` (or `DPB2_Live/Plugins/DPB2CoreBot/LastKnownBankroll.json` when stash is closed).
 2. **Deep-Dive via `pob-redux` MCP** (`http://127.0.0.1:7315/mcp`):
    - Call `build_summary` and verify `mainSkill` is the actual multi-link DPS skill (not a `0`-support minion/granted skill—call `set_main_skill` if needed) before `optimise_gear` (`aim: "balanced"`, `apply: false`, `item_level: <Level>`).
    - Use `weighted_trade_link` for zero-API-call PoB2-weighted browser queries before spending `/api/trade2` rate-limit tokens.
@@ -52,9 +52,9 @@ python ".agents/skills/poe2-trade2-flipping/scripts/Search-Poe2Trade2.py" `
 
 ---
 
-## 3. Flipping & Faustus Arbitrage (`ForbiddenRitesMarketApp` + `ForbiddenRitesBot`)
+## 3. Flipping & Faustus Arbitrage (`DPB2MarketApp` + `DPB2CoreBot`)
 
-- **Desktop App**: `ForbiddenRitesMarketApp/bin/Release/net10.0-windows/ForbiddenRitesMarketApp.exe`
+- **Desktop App**: `DPB2MarketApp/bin/Release/net10.0-windows/DPB2MarketApp.exe`
   - Sign in once in WebView2 to capture `POESESSID` + `cf_clearance` (unlocks `hideout_token`, `WSS` live sniping via `Trade2LiveSniper`, and full `type: "weight"` queries).
   - **`5. Flip & Arbitrage` Tab** (`FlipScannerService.cs`):
     - **Trade2 Flips**: Compares `securable` listings against `2nd/3rd`-floor and `poe2scout`/`poe.ninja` medians (`>= 30%` net margin, `>= 2 Ex` min profit, `<= 25%` bankroll cap, `>= 30k` Gold reserve, `<= 5k` Gold/Ex ROI).

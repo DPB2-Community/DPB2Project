@@ -3,7 +3,7 @@ name: poe2-forum-intel
 description: >-
   Monitor, scrape, and triage official Path of Exile 2 (PoE2) community channels
   (pathofexile2.com/community/{patch-notes/new,announcement,feedback,post/11087,post/1758})
-  and map findings to DPB2 offsets, loot filters, GGPK sync, and ForbiddenRitesSuite impacts.
+  and map findings to DPB2 offsets, loot filters, GGPK sync, and DPB2BotSuite impacts.
   Use whenever checking for upcoming PoE2 updates, patch notes, hotfixes,
   item filter changes, or confirmed game bugs.
 ---
@@ -47,7 +47,7 @@ Whenever a new announcement, patch, or hotfix is found, map it to the affected w
 | :--- | :--- |
 | **New `Item Filter Information` classes/bases** | Update loot filters, verify `RenderArt` entries in `evidence/poe2-unique-renderart-catalog.json`, and run `scripts/Sync-ExileData.ps1` once live. |
 | **Engine / CPU / Memory / Major Patch (`1.0`, `0.x.y`)** | Expect PoE2 C++ struct/offset shifts. Run `dpb2-patch-differ` (`Sync-Dpb2WebPortal.ps1`, `Extract-Dpb2Release.ps1`, `Compare-Poe2Offsets.ps1`). |
-| **New Classes, Ascendancies, Skills, or UI (`Active Pause`, `Death Recap`, `Reforging`)** | Audit `ForbiddenRitesSuite` (`ForbiddenRitesBot`, `ForbiddenRitesRoutine`, `ForbiddenRitesMover`) for new UI wrappers, skill/gem rules, or quest states. |
+| **New Classes, Ascendancies, Skills, or UI (`Active Pause`, `Death Recap`, `Reforging`)** | Audit `DPB2BotSuite` (`DPB2CoreBot`, `LichChaosRoutine`, `DPB2PathMover`) for new UI wrappers, skill/gem rules, or quest states. |
 | **Confirmed GGG Bug (`3594260` / `2214`)** | Add defensive workarounds or avoid false-positive bot-bug diagnoses during live `Watch-Dpb2Session.ps1` monitoring. |
 
 ---

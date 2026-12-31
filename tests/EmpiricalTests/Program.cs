@@ -14,12 +14,12 @@ using DreamPoeBot.Loki.Game.GameData;
 using DreamPoeBot.Loki.Game.NativeWrappers;
 using DreamPoeBot.Loki.Game.Objects;
 using DreamPoeBot.Loki.Game.Utilities;
-using ForbiddenRitesSuite.Bot;
-using ForbiddenRitesSuite.Mover;
-using ForbiddenRitesSuite.Routine;
+using DPB2BotSuite.Bot;
+using DPB2BotSuite.Mover;
+using DPB2BotSuite.Routine;
 using Newtonsoft.Json.Linq;
-using MarketModels = ForbiddenRitesMarketApp.Models;
-using MarketServices = ForbiddenRitesMarketApp.Services;
+using MarketModels = DPB2MarketApp.Models;
+using MarketServices = DPB2MarketApp.Services;
 
 namespace EmpiricalTests
 {
@@ -339,9 +339,9 @@ namespace EmpiricalTests
                 s_total++;
                 MockRarity = r;
                 MockHealth = hpPass;
-                bool p = ForbiddenRitesRoutine.IsInCullRange(monster);
+                bool p = LichChaosRoutine.IsInCullRange(monster);
                 MockHealth = hpFail;
-                bool f = ForbiddenRitesRoutine.IsInCullRange(monster);
+                bool f = LichChaosRoutine.IsInCullRange(monster);
                 bool pass = (p == true && f == false);
                 if (pass) s_passed++;
                 Console.WriteLine($"[{(pass ? "PASS" : "FAIL")}] {name}: {hpPass}%={p} (Exp:True), {hpFail}%={f} (Exp:False)");
@@ -353,7 +353,7 @@ namespace EmpiricalTests
             AssertCull(Rarity.Unique, 5.0f, 6.0f, "Unique Monster (Threshold = 5%)");
 
             s_total++;
-            bool nullCull = ForbiddenRitesRoutine.IsInCullRange(null);
+            bool nullCull = LichChaosRoutine.IsInCullRange(null);
             bool nullPass = (nullCull == false);
             if (nullPass) s_passed++;
             Console.WriteLine($"[{(nullPass ? "PASS" : "FAIL")}] Null Monster: IsInCullRange(null)={nullCull} (Exp:False)");
@@ -416,7 +416,7 @@ namespace EmpiricalTests
         static void TestClassifyBackpackItem()
         {
             Console.WriteLine("\n--- TEST SUITE 3: ClassifyBackpackItem (6x Gold Multiplier Preservation) ---");
-            var settings = (ForbiddenRitesSettings)RuntimeHelpers.GetUninitializedObject(typeof(ForbiddenRitesSettings));
+            var settings = (DPB2CoreSettings)RuntimeHelpers.GetUninitializedObject(typeof(DPB2CoreSettings));
             MockStr = 14;
             MockDex = 14;
             MockInt = 50;
@@ -690,7 +690,7 @@ namespace EmpiricalTests
         {
             Console.WriteLine("\n--- TEST SUITE 5: Concurrency, Thread Safety & Anti-Loop Scan ---");
 
-            string suiteDir = Path.Combine(ResolveWorkspaceRoot(), "ForbiddenRitesSuite");
+            string suiteDir = Path.Combine(ResolveWorkspaceRoot(), "DPB2BotSuite");
             var csFiles = Directory.GetFiles(suiteDir, "*.cs", SearchOption.AllDirectories);
 
             int threadSleepCount = 0;
@@ -717,7 +717,7 @@ namespace EmpiricalTests
             Console.WriteLine($"[{(passRun ? "PASS" : "FAIL")}] Task.Run calls across suite: {taskRunCount} (Expected: 0)");
 
             // Verify _failedEquipItemIds presence and usage in Task.AutoIdentifyAndEquip.cs
-            string equipTaskFile = Path.Combine(suiteDir, @"ForbiddenRitesBot\Task.AutoIdentifyAndEquip.cs");
+            string equipTaskFile = Path.Combine(suiteDir, @"DPB2CoreBot\Task.AutoIdentifyAndEquip.cs");
             string equipTaskText = File.ReadAllText(equipTaskFile);
 
             s_total++;
@@ -802,8 +802,8 @@ namespace EmpiricalTests
             Console.WriteLine($"[{(passRecipeOrder ? "PASS" : "FAIL")}] Runeshape Recipe Scoring Hierarchy: Divine({scoreDivine}) > Exalt({scoreExalt}) > SpiritGem({scoreSpiritGem}) > SkillGem({scoreSkillGem}) > Regal({scoreRegal}) > Gold({scoreGold})");
 
             // 5. Routine Combat Immunity & 22-Pattern JunkFilter Verification
-            string routineFile = Path.Combine(ResolveWorkspaceRoot(), "ForbiddenRitesSuite", "ForbiddenRitesRoutine", "ForbiddenRitesRoutine.cs");
-            string routineText = ReadPartialSources(Path.GetDirectoryName(routineFile), "ForbiddenRitesRoutine");
+            string routineFile = Path.Combine(ResolveWorkspaceRoot(), "DPB2BotSuite", "LichChaosRoutine", "LichChaosRoutine.cs");
+            string routineText = ReadPartialSources(Path.GetDirectoryName(routineFile), "LichChaosRoutine");
             s_total++;
             bool hasImmunityAndJunk = routineText.Contains("IsDamageImmune(Monster m)") &&
                                       routineText.Contains("essencemoddaemons") &&
@@ -820,9 +820,9 @@ namespace EmpiricalTests
 
             // 1. Priority Target Archetypes (River Hag +45, Necromancer/RaiseUndead +35, Normal 0)
             s_total++;
-            double riverHagBonus = ForbiddenRitesRoutine.GetPriorityTargetBonus("Foul River Hag", "Metadata/Monsters/WaterHag/RiverHag1");
-            double necroBonus = ForbiddenRitesRoutine.GetPriorityTargetBonus("Bone Cultist", "Metadata/Monsters/Skeletons/SkeletonRaiseUndead1");
-            double normalBonus = ForbiddenRitesRoutine.GetPriorityTargetBonus("Prowling Shade", "Metadata/Monsters/Ghost/Ghost1");
+            double riverHagBonus = LichChaosRoutine.GetPriorityTargetBonus("Foul River Hag", "Metadata/Monsters/WaterHag/RiverHag1");
+            double necroBonus = LichChaosRoutine.GetPriorityTargetBonus("Bone Cultist", "Metadata/Monsters/Skeletons/SkeletonRaiseUndead1");
+            double normalBonus = LichChaosRoutine.GetPriorityTargetBonus("Prowling Shade", "Metadata/Monsters/Ghost/Ghost1");
             bool passTargetBonus = (riverHagBonus == 45.0 && necroBonus == 35.0 && normalBonus == 0.0);
             if (passTargetBonus) s_passed++;
             Console.WriteLine($"[{(passTargetBonus ? "PASS" : "FAIL")}] Priority Target Archetypes: RiverHag=+{riverHagBonus}, Necromancer/RaiseUndead=+{necroBonus}, Normal=+{normalBonus}");
@@ -860,8 +860,8 @@ namespace EmpiricalTests
             Console.WriteLine($"[{(passInteractive ? "PASS" : "FAIL")}] v0.11.0b Interactive World Objects: AtlasPointDoodad={matchAtlasDoodad}, ReactorLift={matchReactorLift}, SummonDoryani={matchDoryani}, CryptSwitch={matchCryptSwitch}");
 
             // 5. Routine Adaptive Positioning, Boss Circling & Invincible Entity Verification
-            string routineFile = Path.Combine(ResolveWorkspaceRoot(), "ForbiddenRitesSuite", "ForbiddenRitesRoutine", "ForbiddenRitesRoutine.cs");
-            string routineText = ReadPartialSources(Path.GetDirectoryName(routineFile), "ForbiddenRitesRoutine");
+            string routineFile = Path.Combine(ResolveWorkspaceRoot(), "DPB2BotSuite", "LichChaosRoutine", "LichChaosRoutine.cs");
+            string routineText = ReadPartialSources(Path.GetDirectoryName(routineFile), "LichChaosRoutine");
             s_total++;
             bool hasAdaptiveAndCircling = routineText.Contains("TryGetBossCirclingPosition") &&
                                           routineText.Contains("TryGetWigglePosition") &&
@@ -876,7 +876,7 @@ namespace EmpiricalTests
         static void TestDiscordAndPickitGeneratorInsights()
         {
             Console.WriteLine("\n--- TEST SUITE 8: Discord (#eb2-general / #eb2-pickit / #eb2-bug-report) & c4Luffy Pickit v4.57.3 Insights ---");
-            var settings = (ForbiddenRitesSettings)RuntimeHelpers.GetUninitializedObject(typeof(ForbiddenRitesSettings));
+            var settings = (DPB2CoreSettings)RuntimeHelpers.GetUninitializedObject(typeof(DPB2CoreSettings));
 
             // 1. Unidentified-Premium Unique Jewel Protection (Voices / Megalomaniac / From Nothing / Sapphire Jewel)
             s_total++;
@@ -972,7 +972,7 @@ namespace EmpiricalTests
             Console.WriteLine($"[{(passSpecialDrops ? "PASS" : "FAIL")}] Special Pinnacle Keys, Wombgifts & Emergent Runes: RavensReflection={matchRavensReflection}, Wombgift={matchWombgift}, ReliquaryKey={matchReliquary}, EmergentRune={matchEmergentRune}");
 
             // 4. Runeshape Click-Loop Guard & Checkpoint UI Interlock Verification
-            string expRuneshapeFile = Path.Combine(ResolveWorkspaceRoot(), "ForbiddenRitesSuite", "ForbiddenRitesBot", "Task.ExpeditionRuneshape.cs");
+            string expRuneshapeFile = Path.Combine(ResolveWorkspaceRoot(), "DPB2BotSuite", "DPB2CoreBot", "Task.ExpeditionRuneshape.cs");
             string expRuneshapeText = File.ReadAllText(expRuneshapeFile);
             s_total++;
             bool hasRuneshapeLoopGuard = expRuneshapeText.Contains("IsRemnantCompletedOrBlacklisted") &&
@@ -988,12 +988,12 @@ namespace EmpiricalTests
 
             // 1. Boss Tactical Profiles (Close-Hug 13f, Lateral-Only 15f, Wide-Orbit 29f, Standard 24f)
             s_total++;
-            var profQueen = ForbiddenRitesRoutine.GetBossTacticalProfile("The Queen of Filth", "Metadata/Monsters/Bosses/QueenOfFilth");
-            var profZalmarath = ForbiddenRitesRoutine.GetBossTacticalProfile("Zalmarath, the Colossus", "Metadata/Monsters/Bosses/ColossusBoss");
-            var profSilverfist = ForbiddenRitesRoutine.GetBossTacticalProfile("Mighty Silverfist", "Metadata/Monsters/Bosses/Silverfist");
-            var profBeira = ForbiddenRitesRoutine.GetBossTacticalProfile("Beira of the Rotten Pack", "Metadata/Monsters/Bosses/HagWitch");
-            var profArbiter = ForbiddenRitesRoutine.GetBossTacticalProfile("The Arbiter of Ash", "Metadata/Monsters/Bosses/ArbiterOfAsh");
-            var profDoryani = ForbiddenRitesRoutine.GetBossTacticalProfile("Doryani, Royal Thaumaturge", "Metadata/Monsters/Bosses/Doryani");
+            var profQueen = LichChaosRoutine.GetBossTacticalProfile("The Queen of Filth", "Metadata/Monsters/Bosses/QueenOfFilth");
+            var profZalmarath = LichChaosRoutine.GetBossTacticalProfile("Zalmarath, the Colossus", "Metadata/Monsters/Bosses/ColossusBoss");
+            var profSilverfist = LichChaosRoutine.GetBossTacticalProfile("Mighty Silverfist", "Metadata/Monsters/Bosses/Silverfist");
+            var profBeira = LichChaosRoutine.GetBossTacticalProfile("Beira of the Rotten Pack", "Metadata/Monsters/Bosses/HagWitch");
+            var profArbiter = LichChaosRoutine.GetBossTacticalProfile("The Arbiter of Ash", "Metadata/Monsters/Bosses/ArbiterOfAsh");
+            var profDoryani = LichChaosRoutine.GetBossTacticalProfile("Doryani, Royal Thaumaturge", "Metadata/Monsters/Bosses/Doryani");
 
             bool passProfiles = profQueen.PreferredOrbitRadius == 13 && profQueen.DisableCloseBackKite && !profQueen.LateralDodgeOnly &&
                                 profZalmarath.PreferredOrbitRadius == 35 && profZalmarath.LateralDodgeOnly && !profZalmarath.DisableCloseBackKite &&
@@ -1006,20 +1006,20 @@ namespace EmpiricalTests
 
             // 2. Priority Sub-Target Hierarchy (ChimeraPillar +80 > Lythara/Mektul +65 > KaruiTotem +60 > RiverHag +45 > Iktab/Isolde +40 > Necromancer +35 > Larva +25)
             s_total++;
-            double pillarBonus = ForbiddenRitesRoutine.GetPriorityTargetBonus("Stone Pillar", "Metadata/Monsters/Chimera/ChimeraPillar");
-            double lytharaBonus = ForbiddenRitesRoutine.GetPriorityTargetBonus("Lythara, the Wayward Spear", "Metadata/Monsters/Bosses/WaywardSpear");
-            double totemBonus = ForbiddenRitesRoutine.GetPriorityTargetBonus("Karui Totem", "Metadata/Monsters/Totems/CageTotem");
-            double iktabBonus = ForbiddenRitesRoutine.GetPriorityTargetBonus("Iktab, the Deathlord", "Metadata/Monsters/Bosses/Deathlord");
-            double larvaBonus = ForbiddenRitesRoutine.GetPriorityTargetBonus("Flesh Larva", "Metadata/Monsters/MudBurrow/FleshLarva");
+            double pillarBonus = LichChaosRoutine.GetPriorityTargetBonus("Stone Pillar", "Metadata/Monsters/Chimera/ChimeraPillar");
+            double lytharaBonus = LichChaosRoutine.GetPriorityTargetBonus("Lythara, the Wayward Spear", "Metadata/Monsters/Bosses/WaywardSpear");
+            double totemBonus = LichChaosRoutine.GetPriorityTargetBonus("Karui Totem", "Metadata/Monsters/Totems/CageTotem");
+            double iktabBonus = LichChaosRoutine.GetPriorityTargetBonus("Iktab, the Deathlord", "Metadata/Monsters/Bosses/Deathlord");
+            double larvaBonus = LichChaosRoutine.GetPriorityTargetBonus("Flesh Larva", "Metadata/Monsters/MudBurrow/FleshLarva");
             bool passSubTargets = pillarBonus == 80.0 && lytharaBonus == 65.0 && totemBonus == 60.0 && iktabBonus == 40.0 && larvaBonus == 25.0;
             if (passSubTargets) s_passed++;
             Console.WriteLine($"[{(passSubTargets ? "PASS" : "FAIL")}] Boss Priority Sub-Targets: ChimeraPillar=+{pillarBonus}, Lythara=+{lytharaBonus}, KaruiTotem=+{totemBonus}, Iktab=+{iktabBonus}, FleshLarva=+{larvaBonus}");
 
             // 3. Ritual Curse Directive Solver (King in the Mists / Queen in the Mists Red vs. Purple Curse)
             s_total++;
-            bool hasRed = ForbiddenRitesRoutine.TryGetRitualCurseDirective(new[] { "grace_period", "ritual_meditation_debuff" }, out bool redStop, out bool redMove);
-            bool hasPurple = ForbiddenRitesRoutine.TryGetRitualCurseDirective(new[] { "purple_ritual_curse" }, out bool purpStop, out bool purpMove);
-            bool hasNone = ForbiddenRitesRoutine.TryGetRitualCurseDirective(new[] { "infusion", "chilled" }, out bool noneStop, out bool noneMove);
+            bool hasRed = LichChaosRoutine.TryGetRitualCurseDirective(new[] { "grace_period", "ritual_meditation_debuff" }, out bool redStop, out bool redMove);
+            bool hasPurple = LichChaosRoutine.TryGetRitualCurseDirective(new[] { "purple_ritual_curse" }, out bool purpStop, out bool purpMove);
+            bool hasNone = LichChaosRoutine.TryGetRitualCurseDirective(new[] { "infusion", "chilled" }, out bool noneStop, out bool noneMove);
             bool passRitual = hasRed && redStop && !redMove &&
                               hasPurple && !purpStop && purpMove &&
                               !hasNone && !noneStop && !noneMove;
@@ -1028,10 +1028,10 @@ namespace EmpiricalTests
 
             // 4. ThreatSense Boss Telegraph Markers, Arena Ballistas & Boss Ailment Triggers
             s_total++;
-            bool hasSharkTelegraph = ForbiddenRitesRoutine.ThreatSenseExplosionSubstrings.Contains("EAASharkBossBurrowedFinSinkTelegraph");
-            bool hasColossusSlam = ForbiddenRitesRoutine.ThreatSenseExplosionSubstrings.Contains("GAVaalColossusBossMarkerSlam");
-            bool hasTangmazuStorm = ForbiddenRitesRoutine.ThreatSenseExplosionSubstrings.Contains("SOTangmazuStormCallMarker");
-            bool hasArbiterFlame = ForbiddenRitesRoutine.ThreatSenseExplosionSubstrings.Contains("flame_lane_warning");
+            bool hasSharkTelegraph = LichChaosRoutine.ThreatSenseExplosionSubstrings.Contains("EAASharkBossBurrowedFinSinkTelegraph");
+            bool hasColossusSlam = LichChaosRoutine.ThreatSenseExplosionSubstrings.Contains("GAVaalColossusBossMarkerSlam");
+            bool hasTangmazuStorm = LichChaosRoutine.ThreatSenseExplosionSubstrings.Contains("SOTangmazuStormCallMarker");
+            bool hasArbiterFlame = LichChaosRoutine.ThreatSenseExplosionSubstrings.Contains("flame_lane_warning");
             bool matchArenaBallista = LootAndInteractTask.IsPriorityInteractiveMetadataOrName("Mounted Ballista", "Metadata/Terrain/Prison/Objects/MountedBallista");
             bool hasTaintedViscera = FlaskAndDefenseTask.LethalAilmentAndDegenBuffIds.Contains("tainted_viscera");
             bool hasGammaRay = FlaskAndDefenseTask.LethalAilmentAndDegenBuffIds.Contains("gamma_ray");
@@ -1098,10 +1098,10 @@ namespace EmpiricalTests
 
             // 4. Priority 3B: Azmeri Wisp Escorting & Spirit-Possessed Rare Scoring (ParogDev/WhatsAnAzmeriWisp)
             s_total++;
-            double possessedBonus = ForbiddenRitesRoutine.GetAzmeriSpiritBonusFromModsAndBuffs(
+            double possessedBonus = LichChaosRoutine.GetAzmeriSpiritBonusFromModsAndBuffs(
                 new[] { "SpiritPossessedBear", "MonsterModRare" },
                 new[] { "tormented_spirit_power", "tormented_spirit_power" });
-            double touchedBonus = ForbiddenRitesRoutine.GetAzmeriSpiritBonusFromModsAndBuffs(
+            double touchedBonus = LichChaosRoutine.GetAzmeriSpiritBonusFromModsAndBuffs(
                 new[] { "SpiritTouchedStag" },
                 Array.Empty<string>());
             bool isRoamingWisp = ZoneExplorerTask.IsRoamingAzmeriWispMetadata("Metadata/Monsters/TormentedSpirits/TormentedSpiritoftheBear", "Azmeri Spirit");
@@ -1128,18 +1128,18 @@ namespace EmpiricalTests
         {
             Console.WriteLine("\n--- TEST SUITE 11: Milestone 2 Core Bot Architecture, Thread Safety & Movement ---");
 
-            string suiteDir = Path.Combine(ResolveWorkspaceRoot(), "ForbiddenRitesSuite");
-            string botFile = Path.Combine(suiteDir, @"ForbiddenRitesBot\ForbiddenRitesBot.cs");
-            string routineFile = Path.Combine(suiteDir, @"ForbiddenRitesRoutine\ForbiddenRitesRoutine.cs");
-            string moverFile = Path.Combine(suiteDir, @"ForbiddenRitesMover\ForbiddenRitesMover.cs");
+            string suiteDir = Path.Combine(ResolveWorkspaceRoot(), "DPB2BotSuite");
+            string botFile = Path.Combine(suiteDir, @"DPB2CoreBot\DPB2CoreBot.cs");
+            string routineFile = Path.Combine(suiteDir, @"LichChaosRoutine\LichChaosRoutine.cs");
+            string moverFile = Path.Combine(suiteDir, @"DPB2PathMover\DPB2PathMover.cs");
 
             string botText = File.ReadAllText(botFile);
-            string routineText = ReadPartialSources(Path.GetDirectoryName(routineFile), "ForbiddenRitesRoutine");
+            string routineText = ReadPartialSources(Path.GetDirectoryName(routineFile), "LichChaosRoutine");
             string moverText = File.ReadAllText(moverFile);
 
             // Feature 7: [ThreadStatic] private static bool _isHandlingMessage
             s_total++;
-            var field = typeof(ForbiddenRitesSuite.Bot.ForbiddenRitesBot).GetField("_isHandlingMessage", BindingFlags.Static | BindingFlags.NonPublic);
+            var field = typeof(DPB2BotSuite.Bot.DPB2CoreBot).GetField("_isHandlingMessage", BindingFlags.Static | BindingFlags.NonPublic);
             bool passF7 = field != null && field.IsStatic && field.GetCustomAttribute<ThreadStaticAttribute>() != null;
             if (passF7) s_passed++;
             Console.WriteLine($"[{(passF7 ? "PASS" : "FAIL")}] Feature 7: [ThreadStatic] recursion guard on _isHandlingMessage: {passF7}");
@@ -1149,7 +1149,7 @@ namespace EmpiricalTests
             bool passF8 = botText.Contains("LokiPoe.Input.ResetKeysState()") &&
                           botText.Contains("LokiPoe.Input.ReleaseAllKeys");
             if (passF8) s_passed++;
-            Console.WriteLine($"[{(passF8 ? "PASS" : "FAIL")}] Feature 8: LokiPoe.Input key release in ForbiddenRitesBot.Stop(): {passF8}");
+            Console.WriteLine($"[{(passF8 ? "PASS" : "FAIL")}] Feature 8: LokiPoe.Input key release in DPB2CoreBot.Stop(): {passF8}");
 
             // Feature 9: ThreatSense explosion hazard dodge roll threshold expanded to <= 16f
             s_total++;
@@ -1159,21 +1159,21 @@ namespace EmpiricalTests
             if (passF9) s_passed++;
             Console.WriteLine($"[{(passF9 ? "PASS" : "FAIL")}] Feature 9: ThreatSense explosion dodge radius threshold <= 16f: {passF9}");
 
-            // Feature 10: Daemon ignore filter across non-combat tasks (10+ integrations across ForbiddenRitesBot/*.cs)
+            // Feature 10: Daemon ignore filter across non-combat tasks (10+ integrations across DPB2CoreBot/*.cs)
             s_total++;
-            string botDir = Path.Combine(suiteDir, "ForbiddenRitesBot");
+            string botDir = Path.Combine(suiteDir, "DPB2CoreBot");
             string allBotFilesText = string.Join("\n", Directory.GetFiles(botDir, "*.cs").Select(File.ReadAllText));
             string lootTaskText11 = File.ReadAllText(Path.Combine(botDir, "Task.LootAndInteract.cs"));
             string engraveTaskText11 = File.ReadAllText(Path.Combine(botDir, "Task.EngraveUncutGem.cs"));
             string explorerTaskText11 = ReadPartialSources(botDir, "Task.ZoneExplorer");
 
-            int daemonFilterOccurrences = Regex.Matches(allBotFilesText, @"!(?:ForbiddenRitesSuite\.Routine\.)?ForbiddenRitesRoutine\.IsIgnoredDaemonEntity\(m\)").Count;
+            int daemonFilterOccurrences = Regex.Matches(allBotFilesText, @"!(?:DPB2BotSuite\.Routine\.)?LichChaosRoutine\.IsIgnoredDaemonEntity\(m\)").Count;
             bool hasRitualAltarFilter = lootTaskText11.Contains("m.Position.Distance(ritualAltar.Position) <= 55f") &&
-                                       lootTaskText11.Contains("!ForbiddenRitesRoutine.IsIgnoredDaemonEntity(m)");
+                                       lootTaskText11.Contains("!LichChaosRoutine.IsIgnoredDaemonEntity(m)");
             bool hasGemcuttingFilter = engraveTaskText11.Contains("!area.IsTown && !area.IsHideoutArea") &&
                                        engraveTaskText11.Contains("area.IsTown || area.IsHideoutArea");
-            bool hasEssenceFilter = lootTaskText11.Contains("m.Distance <= 35f && !ForbiddenRitesRoutine.IsIgnoredDaemonEntity(m)");
-            bool hasRedValeFilter = explorerTaskText11.Contains("m.Distance < 30f && !ForbiddenRitesRoutine.IsIgnoredDaemonEntity(m)");
+            bool hasEssenceFilter = lootTaskText11.Contains("m.Distance <= 35f && !LichChaosRoutine.IsIgnoredDaemonEntity(m)");
+            bool hasRedValeFilter = explorerTaskText11.Contains("m.Distance < 30f && !LichChaosRoutine.IsIgnoredDaemonEntity(m)");
             bool passF10 = daemonFilterOccurrences >= 10 && hasRitualAltarFilter && hasGemcuttingFilter && hasEssenceFilter && hasRedValeFilter;
             if (passF10) s_passed++;
             Console.WriteLine($"[{(passF10 ? "PASS" : "FAIL")}] Feature 10: Cross-cutting daemon filter integrated in non-combat tasks ({daemonFilterOccurrences} occurrences, RitualAltar={hasRitualAltarFilter}, Gemcut={hasGemcuttingFilter}, Essence={hasEssenceFilter}, RedVale={hasRedValeFilter}): {passF10}");
@@ -1184,7 +1184,7 @@ namespace EmpiricalTests
             bool hasSmoothCondition = moverText.Contains("(LokiPoe.Me.HasCurrentMoveAction || (LokiPoe.Me.HasCurrentAction && LokiPoe.Me.CurrentAction?.Skill != null) || _isMoving)");
             bool passF11 = moverText.Contains("_isMoving") && moverText.Contains("isActivelyMoving") &&
                            hasMoveActionSdk && hasSmoothCondition &&
-                           moverText.Contains("MouseManager.SetMousePos(\"ForbiddenRitesMover.MoveTowards\", point, false);");
+                           moverText.Contains("MouseManager.SetMousePos(\"DPB2PathMover.MoveTowards\", point, false);");
             if (passF11) s_passed++;
             Console.WriteLine($"[{(passF11 ? "PASS" : "FAIL")}] Feature 11: Movement state tracking with HasCurrentMoveAction (HasCurrentMoveAction={hasMoveActionSdk}, SmoothCond={hasSmoothCondition}): {passF11}");
 
@@ -1301,7 +1301,7 @@ namespace EmpiricalTests
 
             // Feature 21: Ange Merchant 3-Tier Currency Ladder & Repricing Decay
             s_total++;
-            string merchantCode = File.ReadAllText(Path.Combine(ResolveWorkspaceRoot(), "ForbiddenRitesSuite", "ForbiddenRitesBot", "Poe2MarketAndMerchantEngine.cs"));
+            string merchantCode = File.ReadAllText(Path.Combine(ResolveWorkspaceRoot(), "DPB2BotSuite", "DPB2CoreBot", "Poe2MarketAndMerchantEngine.cs"));
             bool hasDivineTier = merchantCode.Contains("PriceCurrencyEnum.DivineOrb") && merchantCode.Contains("exaltsPerDivine");
             bool hasExaltTier = merchantCode.Contains("PriceCurrencyEnum.ExaltedOrb");
             bool hasChaosTier = merchantCode.Contains("PriceCurrencyEnum.ChaosOrb");
@@ -1331,7 +1331,7 @@ namespace EmpiricalTests
             var recipes = recipeField?.GetValue(null) as System.Collections.IList;
             int recipeCount = recipes?.Count ?? 0;
 
-            string craftCode = File.ReadAllText(Path.Combine(ResolveWorkspaceRoot(), "ForbiddenRitesSuite", "ForbiddenRitesBot", "Poe2CraftingAndTownLogistics.cs"));
+            string craftCode = File.ReadAllText(Path.Combine(ResolveWorkspaceRoot(), "DPB2BotSuite", "DPB2CoreBot", "Poe2CraftingAndTownLogistics.cs"));
             bool hasStackSum = craftCode.Contains("Math.Max(1, it.StackCount)");
             bool hasReforgeCast = craftCode.Contains("ReforgingBenchUi.ReforgeSlotType)slotIdx");
             bool hasCanReforge = craftCode.Contains("ReforgingBenchUi.CanReforge()");
@@ -1349,7 +1349,7 @@ namespace EmpiricalTests
             var posAct3 = Poe2CampaignSpeedrunRouter.GetTownVendorDefaultPosition("G3_town");
             var posAct4 = Poe2CampaignSpeedrunRouter.GetTownVendorDefaultPosition("G4_town");
 
-            string routerCode = File.ReadAllText(Path.Combine(ResolveWorkspaceRoot(), "ForbiddenRitesSuite", "ForbiddenRitesBot", "Poe2CampaignSpeedrunRouter.cs"));
+            string routerCode = File.ReadAllText(Path.Combine(ResolveWorkspaceRoot(), "DPB2BotSuite", "DPB2CoreBot", "Poe2CampaignSpeedrunRouter.cs"));
             bool hasNullNameGuard = routerCode.Contains("!string.IsNullOrEmpty(o.Name)");
             bool hasHoldCtrlFalse = routerCode.Contains("Coroutines.InteractWith(transition, false)");
             bool hasZigguratUpperCoord = routerCode.Contains("new Vector2i(509, 949)");
@@ -1686,8 +1686,8 @@ namespace EmpiricalTests
             double scBasic = NpcDialogTask.ScoreMadoxOrRewardUnique(madoxBasic);
             double scNull = NpcDialogTask.ScoreMadoxOrRewardUnique(null);
 
-            string lootTaskCode = File.ReadAllText(Path.Combine(ResolveWorkspaceRoot(), "ForbiddenRitesSuite", "ForbiddenRitesBot", "Task.LootAndInteract.cs"));
-            string explorerCode = ReadPartialSources(Path.Combine(ResolveWorkspaceRoot(), "ForbiddenRitesSuite", "ForbiddenRitesBot"), "Task.ZoneExplorer");
+            string lootTaskCode = File.ReadAllText(Path.Combine(ResolveWorkspaceRoot(), "DPB2BotSuite", "DPB2CoreBot", "Task.LootAndInteract.cs"));
+            string explorerCode = ReadPartialSources(Path.Combine(ResolveWorkspaceRoot(), "DPB2BotSuite", "DPB2CoreBot"), "Task.ZoneExplorer");
             int backtrackHeaderCount = Regex.Matches(
                 lootTaskCode,
                 @"var\s+eligibleBacktrackPois\s*=\s*_pendingBacktrackPois[\s\S]*?var\s+nextPoi\s*=\s*eligibleBacktrackPois\.FirstOrDefault\(\);",
@@ -1766,8 +1766,8 @@ namespace EmpiricalTests
             var protectedList = TownVendorAndStashTask.GetProtectedReforgeIngredients(new[] { t1RunA, t1RunB, t1RunC });
             AtlasProgressionService.ResetDeathTierStepDown();
 
-            string stashTaskCode = ReadPartialSources(Path.Combine(ResolveWorkspaceRoot(), "ForbiddenRitesSuite", "ForbiddenRitesBot"), "Task.TownVendorAndStash");
-            string passiveTaskCode = File.ReadAllText(Path.Combine(ResolveWorkspaceRoot(), "ForbiddenRitesSuite", "ForbiddenRitesBot", "Task.AutoAllocatePassives.cs"));
+            string stashTaskCode = ReadPartialSources(Path.Combine(ResolveWorkspaceRoot(), "DPB2BotSuite", "DPB2CoreBot"), "Task.TownVendorAndStash");
+            string passiveTaskCode = File.ReadAllText(Path.Combine(ResolveWorkspaceRoot(), "DPB2BotSuite", "DPB2CoreBot", "Task.AutoAllocatePassives.cs"));
             bool choresAwaitAllPhases = stashTaskCode.Contains("if (_identifiedAtHoodedOneThisVisit && _stashedThisVisit && _reforgedEndgameThisVisit && _vendoredThisVisit)");
             bool madoxRestoresTab = lootTaskCode.Contains("tabCtrl.SwitchToTabMouse(bestTabIdx)");
             bool pasDictWired = passiveTaskCode.Contains("AtlasSkillPanel?.PasDict");
@@ -1785,8 +1785,8 @@ namespace EmpiricalTests
         static void TestExpeditionRuneshapeProximityGate()
         {
             Console.WriteLine("\n--- TEST SUITE 15: Expedition -> Runeshape Proximity Gate (250f) ---");
-            string lootTaskCode = File.ReadAllText(Path.Combine(ResolveWorkspaceRoot(), "ForbiddenRitesSuite", "ForbiddenRitesBot", "Task.LootAndInteract.cs"));
-            string explorerCode = ReadPartialSources(Path.Combine(ResolveWorkspaceRoot(), "ForbiddenRitesSuite", "ForbiddenRitesBot"), "Task.ZoneExplorer");
+            string lootTaskCode = File.ReadAllText(Path.Combine(ResolveWorkspaceRoot(), "DPB2BotSuite", "DPB2CoreBot", "Task.LootAndInteract.cs"));
+            string explorerCode = ReadPartialSources(Path.Combine(ResolveWorkspaceRoot(), "DPB2BotSuite", "DPB2CoreBot"), "Task.ZoneExplorer");
 
             // 9. Expedition -> Runeshape Proximity Gate (250f), Detonator Navigation Target, Wave Clear & Failure Safety
             s_total++;
@@ -1938,7 +1938,7 @@ namespace EmpiricalTests
             bool runeshapeCompletedFlagCompletes = LootAndInteractTask.ShouldMarkMechanicArrivalCompleted(
                 kind: "Runeshape", hasValidLiveObj: true, isDeliriumInteracted: false, isTargetable: false, isMechanicCompleted: true);
 
-            string expTaskCode = File.ReadAllText(Path.Combine(ResolveWorkspaceRoot(), "ForbiddenRitesSuite", "ForbiddenRitesBot", "Task.ExpeditionRuneshape.cs"));
+            string expTaskCode = File.ReadAllText(Path.Combine(ResolveWorkspaceRoot(), "DPB2BotSuite", "DPB2CoreBot", "Task.ExpeditionRuneshape.cs"));
             bool sharedGateEnforced = expTaskCode.Contains("IsRuneshapeBlockedByExpedition(") &&
                                       lootTaskCode.Contains("ExpeditionRuneshapeTask.IsRuneshapeBlockedByExpedition(") &&
                                       lootTaskCode.Contains("ExpeditionRuneshapeTask.IsClassicPostDetonationWaveActive(") &&
@@ -1963,12 +1963,12 @@ namespace EmpiricalTests
         {
             Console.WriteLine("\n--- TEST SUITE 16: Exploration Efficiency Fixes (Checkpoint Cooldown, Anti-PingPong, Sprint Hysteresis, TownQuest/MapDevice Priority) ---");
 
-            string explorerCode = ReadPartialSources(Path.Combine(ResolveWorkspaceRoot(), "ForbiddenRitesSuite", "ForbiddenRitesBot"), "Task.ZoneExplorer");
-            string lootCode = File.ReadAllText(Path.Combine(ResolveWorkspaceRoot(), "ForbiddenRitesSuite", "ForbiddenRitesBot", "Task.LootAndInteract.cs"));
-            string moverCode = File.ReadAllText(Path.Combine(ResolveWorkspaceRoot(), "ForbiddenRitesSuite", "ForbiddenRitesMover", "ForbiddenRitesMover.cs"));
-            string townQuestCode = ReadPartialSources(Path.Combine(ResolveWorkspaceRoot(), "ForbiddenRitesSuite", "ForbiddenRitesBot"), "Task.TownQuest");
-            string npcDialogCode = File.ReadAllText(Path.Combine(ResolveWorkspaceRoot(), "ForbiddenRitesSuite", "ForbiddenRitesBot", "Task.NpcDialog.cs"));
-            string mapDeviceCode = File.ReadAllText(Path.Combine(ResolveWorkspaceRoot(), "ForbiddenRitesSuite", "ForbiddenRitesBot", "MapDeviceTask.cs"));
+            string explorerCode = ReadPartialSources(Path.Combine(ResolveWorkspaceRoot(), "DPB2BotSuite", "DPB2CoreBot"), "Task.ZoneExplorer");
+            string lootCode = File.ReadAllText(Path.Combine(ResolveWorkspaceRoot(), "DPB2BotSuite", "DPB2CoreBot", "Task.LootAndInteract.cs"));
+            string moverCode = File.ReadAllText(Path.Combine(ResolveWorkspaceRoot(), "DPB2BotSuite", "DPB2PathMover", "DPB2PathMover.cs"));
+            string townQuestCode = ReadPartialSources(Path.Combine(ResolveWorkspaceRoot(), "DPB2BotSuite", "DPB2CoreBot"), "Task.TownQuest");
+            string npcDialogCode = File.ReadAllText(Path.Combine(ResolveWorkspaceRoot(), "DPB2BotSuite", "DPB2CoreBot", "Task.NpcDialog.cs"));
+            string mapDeviceCode = File.ReadAllText(Path.Combine(ResolveWorkspaceRoot(), "DPB2BotSuite", "DPB2CoreBot", "MapDeviceTask.cs"));
 
             // 1. CheckPointUi No-Warp Per-Checkpoint Cooldown
             s_total++;
@@ -2159,9 +2159,9 @@ namespace EmpiricalTests
             if (passExplorer) s_passed++;
             Console.WriteLine($"[{(passExplorer ? "PASS" : "FAIL")}] E2 ZoneExplorer Frontier Sweep & Hysteresis: EastFirst={sweepsEastBranchFirst}, PruneMicro={prunesCollinearMicroHops}, KeepProt={keepsProtectedLandmark}, WallSafe={respectsWallRaycast}, Commit={committedIdx == 0}, ForwardReselect={reselectForwardIdx == 1}, DistantIncumbent={distantIncumbentIdx == 0}, PrunePreserve={preservesIndexOnEarlierPrune}/{reselectsForwardOnIncumbentPrune}, RemoveReselect={midRemoveReselectsForward}/{tailRemoveReselectsForward}, SavannahFix={savannahCheckpointFixed}");
 
-            // 3. ForbiddenRitesMover Sprint Sharp-Turn Smoothing & Minimum Hold Hysteresis
+            // 3. DPB2PathMover Sprint Sharp-Turn Smoothing & Minimum Hold Hysteresis
             s_total++;
-            bool lookaheadOk = ForbiddenRitesMover.TryComputeLookaheadTangent(
+            bool lookaheadOk = DPB2PathMover.TryComputeLookaheadTangent(
                 new Vector2i(1000, 1000),
                 new[] { new Vector2i(1008, 1004), new Vector2i(1045, 1000), new Vector2i(1090, 1000) },
                 new Vector2i(1008, 1004),
@@ -2170,13 +2170,13 @@ namespace EmpiricalTests
                 out float ly) && lx > 0.99f && Math.Abs(ly) < 0.05f;
 
             // 1-tick 90 deg spike does NOT drop Sprint
-            var spikeTick1 = ForbiddenRitesMover.EvaluateSprintTurnAndHysteresis(
+            var spikeTick1 = DPB2PathMover.EvaluateSprintTurnAndHysteresis(
                 isSprinting: true, sprintHeldMs: 850L, inSharpTurnPivotWindow: false,
                 hasFwdDir: true, fwdX: 0f, fwdY: 1f,
                 hasPrevAnchorDir: true, prevAnchorX: 1f, prevAnchorY: 0f, prevConsecutiveSharpTicks: 0,
                 destDist: 200f, steerDist: 80f, nearFinalNode: false,
                 stopForFinalSingleClick: false, hasBlockingHostile: false, inTownOrHideout: false);
-            var spikeRecoverTick2 = ForbiddenRitesMover.EvaluateSprintTurnAndHysteresis(
+            var spikeRecoverTick2 = DPB2PathMover.EvaluateSprintTurnAndHysteresis(
                 isSprinting: true, sprintHeldMs: 900L, inSharpTurnPivotWindow: false,
                 hasFwdDir: true, fwdX: 1f, fwdY: 0f,
                 hasPrevAnchorDir: spikeTick1.NextHasSmoothedDir, prevAnchorX: spikeTick1.NextSmoothedDirX, prevAnchorY: spikeTick1.NextSmoothedDirY,
@@ -2190,30 +2190,30 @@ namespace EmpiricalTests
             // Gentle 68 deg bend (cos=0.37) keeps Sprint active across consecutive ticks
             float cos68 = 0.37f;
             float sin68 = (float)Math.Sqrt(1.0 - cos68 * cos68);
-            var bend68T1 = ForbiddenRitesMover.EvaluateSprintTurnAndHysteresis(
+            var bend68T1 = DPB2PathMover.EvaluateSprintTurnAndHysteresis(
                 true, 900L, false, true, cos68, sin68, true, 1f, 0f, 0,
                 200f, 80f, false, false, false, false);
-            var bend68T2 = ForbiddenRitesMover.EvaluateSprintTurnAndHysteresis(
+            var bend68T2 = DPB2PathMover.EvaluateSprintTurnAndHysteresis(
                 true, 950L, false, true, cos68, sin68, bend68T1.NextHasSmoothedDir, bend68T1.NextSmoothedDirX, bend68T1.NextSmoothedDirY, bend68T1.NextConsecutiveSharpTurnTicks,
                 200f, 80f, false, false, false, false);
             bool immuneTo68DegBend = !bend68T1.TriggerSharpTurnPivot && bend68T1.SafeToSprint &&
                                      !bend68T2.TriggerSharpTurnPivot && bend68T2.SafeToSprint;
 
             // Sustained 90 deg turn (2 consecutive ticks) triggers clean pivot release
-            var turn90T1 = ForbiddenRitesMover.EvaluateSprintTurnAndHysteresis(
+            var turn90T1 = DPB2PathMover.EvaluateSprintTurnAndHysteresis(
                 true, 800L, false, true, 0f, 1f, true, 1f, 0f, 0,
                 200f, 80f, false, false, false, false);
-            var turn90T2 = ForbiddenRitesMover.EvaluateSprintTurnAndHysteresis(
+            var turn90T2 = DPB2PathMover.EvaluateSprintTurnAndHysteresis(
                 true, 850L, false, true, 0f, 1f, turn90T1.NextHasSmoothedDir, turn90T1.NextSmoothedDirX, turn90T1.NextSmoothedDirY, turn90T1.NextConsecutiveSharpTurnTicks,
                 200f, 80f, false, false, false, false);
             bool sustained90TriggersPivot = !turn90T1.TriggerSharpTurnPivot && turn90T2.TriggerSharpTurnPivot && !turn90T2.SafeToSprint;
 
             // Minimum sprint hold (300ms < 700ms) resists soft dist dip, while hostile/singleClick drops immediately
-            var minHoldKeep = ForbiddenRitesMover.EvaluateSprintTurnAndHysteresis(
+            var minHoldKeep = DPB2PathMover.EvaluateSprintTurnAndHysteresis(
                 true, 300L, false, true, 1f, 0f, true, 1f, 0f, 0,
                 destDist: 30f, steerDist: 25f, nearFinalNode: false,
                 stopForFinalSingleClick: false, hasBlockingHostile: false, inTownOrHideout: false);
-            var hostileImmediateDrop = ForbiddenRitesMover.EvaluateSprintTurnAndHysteresis(
+            var hostileImmediateDrop = DPB2PathMover.EvaluateSprintTurnAndHysteresis(
                 true, 300L, false, true, 1f, 0f, true, 1f, 0f, 0,
                 destDist: 200f, steerDist: 80f, nearFinalNode: false,
                 stopForFinalSingleClick: false, hasBlockingHostile: true, inTownOrHideout: false);
@@ -2225,7 +2225,7 @@ namespace EmpiricalTests
                              sustained90TriggersPivot && minHoldKeep.SafeToSprint &&
                              !hostileImmediateDrop.SafeToSprint && moverWiring;
             if (passMover) s_passed++;
-            Console.WriteLine($"[{(passMover ? "PASS" : "FAIL")}] E3 ForbiddenRitesMover Sprint Hysteresis: Lookahead={lookaheadOk}, Spike1Tick={immuneTo1TickSpike}, Bend68={immuneTo68DegBend}, Sustained90={sustained90TriggersPivot}, MinHold={minHoldKeep.SafeToSprint}, HostileDrop={!hostileImmediateDrop.SafeToSprint}, Wiring={moverWiring}");
+            Console.WriteLine($"[{(passMover ? "PASS" : "FAIL")}] E3 DPB2PathMover Sprint Hysteresis: Lookahead={lookaheadOk}, Spike1Tick={immuneTo1TickSpike}, Bend68={immuneTo68DegBend}, Sustained90={sustained90TriggersPivot}, MinHold={minHoldKeep.SafeToSprint}, HostileDrop={!hostileImmediateDrop.SafeToSprint}, Wiring={moverWiring}");
 
             // 4. TownQuestTask vs MapDeviceTask Re-entry Priority & Dannig Cooldown
             s_total++;
@@ -2383,8 +2383,8 @@ namespace EmpiricalTests
 
             // 5. Source wiring checks across Task.TownVendorAndStash.cs & Task.EngraveUncutGem.cs
             s_total++;
-            string townStashCode = ReadPartialSources(Path.Combine(ResolveWorkspaceRoot(), "ForbiddenRitesSuite", "ForbiddenRitesBot"), "Task.TownVendorAndStash");
-            string engraveGemCode = File.ReadAllText(Path.Combine(ResolveWorkspaceRoot(), "ForbiddenRitesSuite", "ForbiddenRitesBot", "Task.EngraveUncutGem.cs"));
+            string townStashCode = ReadPartialSources(Path.Combine(ResolveWorkspaceRoot(), "DPB2BotSuite", "DPB2CoreBot"), "Task.TownVendorAndStash");
+            string engraveGemCode = File.ReadAllText(Path.Combine(ResolveWorkspaceRoot(), "DPB2BotSuite", "DPB2CoreBot", "Task.EngraveUncutGem.cs"));
 
             bool stashGuardWired = townStashCode.Contains("CloseBlockingTownUisAsync(TownInteractionContext.Stash, \"TownVendorAndStashTask.StashPreInteract\")") &&
                                    (townStashCode.Contains("TownInteractionContext.Stash,\r\n                                    \"TownVendorAndStashTask.PostStashInteractFail\"") ||
@@ -2488,7 +2488,7 @@ namespace EmpiricalTests
             s_total++;
             int savedMockLvl = MockLevel;
             MockLevel = 78;
-            ForbiddenRitesSettings.Instance.EnableAutoCrafting = true;
+            DPB2CoreSettings.Instance.EnableAutoCrafting = true;
             var chaseWand = CreateMockItem(new MockItemDef
             {
                 Address = 0x9901,
@@ -2511,18 +2511,18 @@ namespace EmpiricalTests
                 ItemLevel = 75,
                 IsValid = true
             });
-            bool chaseDetected = Poe2AutoCraftingEngine.IsHighIlvlChaseCraftingBase(chaseWand, ForbiddenRitesSettings.Instance) &&
-                                 Poe2AutoCraftingEngine.IsHighIlvlChaseCraftingBase(basicJewel, ForbiddenRitesSettings.Instance);
+            bool chaseDetected = Poe2AutoCraftingEngine.IsHighIlvlChaseCraftingBase(chaseWand, DPB2CoreSettings.Instance) &&
+                                 Poe2AutoCraftingEngine.IsHighIlvlChaseCraftingBase(basicJewel, DPB2CoreSettings.Instance);
             bool chaseProtectedFromVendor = !TownVendorAndStashTask.ShouldVendorItem(chaseWand) &&
                                             !TownVendorAndStashTask.ShouldVendorItem(basicJewel) &&
                                             TownVendorAndStashTask.ShouldStashItem(chaseWand);
 
             var richBankroll = new StashBankrollSnapshot { ExaltedOrbs = 100, Gold = 80000, StashScanned = true };
             var poorBankroll = new StashBankrollSnapshot { ExaltedOrbs = 30, Gold = 80000, StashScanned = true };
-            bool tier2PassWhenEvGood = Poe2AutoCraftingEngine.CanSpendTier2Currency(ForbiddenRitesSettings.Instance, richBankroll, 15.0, 25.0);
-            bool tier2BlockOver20Pct = !Poe2AutoCraftingEngine.CanSpendTier2Currency(ForbiddenRitesSettings.Instance, richBankroll, 25.0, 60.0);
-            bool tier2BlockBadEv = !Poe2AutoCraftingEngine.CanSpendTier2Currency(ForbiddenRitesSettings.Instance, richBankroll, 18.0, 20.0);
-            bool tier2BlockLowReserve = !Poe2AutoCraftingEngine.CanSpendTier2Currency(ForbiddenRitesSettings.Instance, poorBankroll, 5.0, 20.0);
+            bool tier2PassWhenEvGood = Poe2AutoCraftingEngine.CanSpendTier2Currency(DPB2CoreSettings.Instance, richBankroll, 15.0, 25.0);
+            bool tier2BlockOver20Pct = !Poe2AutoCraftingEngine.CanSpendTier2Currency(DPB2CoreSettings.Instance, richBankroll, 25.0, 60.0);
+            bool tier2BlockBadEv = !Poe2AutoCraftingEngine.CanSpendTier2Currency(DPB2CoreSettings.Instance, richBankroll, 18.0, 20.0);
+            bool tier2BlockLowReserve = !Poe2AutoCraftingEngine.CanSpendTier2Currency(DPB2CoreSettings.Instance, poorBankroll, 5.0, 20.0);
             MockLevel = savedMockLvl;
 
             bool passTriageAndBankroll = chaseDetected && chaseProtectedFromVendor &&
@@ -2584,9 +2584,9 @@ namespace EmpiricalTests
             // 2. Source wiring checks across Poe2MarketAndMerchantEngine, MarketBridgeService & FlipScannerService
             s_total++;
             string rootDir = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", ".."));
-            string enginePath = Path.Combine(rootDir, "ForbiddenRitesSuite", "ForbiddenRitesBot", "Poe2MarketAndMerchantEngine.cs");
-            string bridgePath = Path.Combine(rootDir, "ForbiddenRitesSuite", "ForbiddenRitesBot", "MarketBridgeService.cs");
-            string scannerPath = Path.Combine(rootDir, "ForbiddenRitesMarketApp", "Services", "FlipScannerService.cs");
+            string enginePath = Path.Combine(rootDir, "DPB2BotSuite", "DPB2CoreBot", "Poe2MarketAndMerchantEngine.cs");
+            string bridgePath = Path.Combine(rootDir, "DPB2BotSuite", "DPB2CoreBot", "MarketBridgeService.cs");
+            string scannerPath = Path.Combine(rootDir, "DPB2MarketApp", "Services", "FlipScannerService.cs");
 
             string engineCode = File.Exists(enginePath) ? File.ReadAllText(enginePath) : string.Empty;
             string bridgeCode = File.Exists(bridgePath) ? File.ReadAllText(bridgePath) : string.Empty;
@@ -2613,7 +2613,7 @@ namespace EmpiricalTests
 
             // 1. Dynamic Min-Keep Thresholds & Gold Reserve
             s_total++;
-            var settings = ForbiddenRitesSettings.Instance;
+            var settings = DPB2CoreSettings.Instance;
             int savedMinFloor = settings.MinGoldReserveFloor;
             int savedMinUniqueEx = settings.MinUniqueExaltValue;
             int savedMinRareScore = settings.MinKeepRareScore;
@@ -2761,12 +2761,12 @@ namespace EmpiricalTests
             // 5. Cross-Component Source Wiring Checks (Bot + MarketApp)
             s_total++;
             string rootDir = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", ".."));
-            string autoIdCode = File.ReadAllText(Path.Combine(rootDir, "ForbiddenRitesSuite", "ForbiddenRitesBot", "Task.AutoIdentifyAndEquip.cs"));
-            string townStashCode = ReadPartialSources(Path.Combine(rootDir, "ForbiddenRitesSuite", "ForbiddenRitesBot"), "Task.TownVendorAndStash");
-            string marketEngCode = File.ReadAllText(Path.Combine(rootDir, "ForbiddenRitesSuite", "ForbiddenRitesBot", "Poe2MarketAndMerchantEngine.cs"));
-            string rateLimiterCode = File.ReadAllText(Path.Combine(rootDir, "ForbiddenRitesMarketApp", "Services", "Trade2RateLimiter.cs"));
-            string trade2ClientCode = File.ReadAllText(Path.Combine(rootDir, "ForbiddenRitesMarketApp", "Services", "Trade2Client.cs"));
-            string proxyServerCode = File.ReadAllText(Path.Combine(rootDir, "ForbiddenRitesMarketApp", "Services", "LocalTradeProxyServer.cs"));
+            string autoIdCode = File.ReadAllText(Path.Combine(rootDir, "DPB2BotSuite", "DPB2CoreBot", "Task.AutoIdentifyAndEquip.cs"));
+            string townStashCode = ReadPartialSources(Path.Combine(rootDir, "DPB2BotSuite", "DPB2CoreBot"), "Task.TownVendorAndStash");
+            string marketEngCode = File.ReadAllText(Path.Combine(rootDir, "DPB2BotSuite", "DPB2CoreBot", "Poe2MarketAndMerchantEngine.cs"));
+            string rateLimiterCode = File.ReadAllText(Path.Combine(rootDir, "DPB2MarketApp", "Services", "Trade2RateLimiter.cs"));
+            string trade2ClientCode = File.ReadAllText(Path.Combine(rootDir, "DPB2MarketApp", "Services", "Trade2Client.cs"));
+            string proxyServerCode = File.ReadAllText(Path.Combine(rootDir, "DPB2MarketApp", "Services", "LocalTradeProxyServer.cs"));
 
             bool botBatchWired = autoIdCode.Contains("IsBackpackNearlyFull") &&
                                  autoIdCode.Contains("NearbyHostiles == 0") &&
@@ -2882,7 +2882,7 @@ namespace EmpiricalTests
 
             // 4. TradeSellerMode defaults & task suppression wiring
             s_total++;
-            var s = ForbiddenRitesSettings.Instance;
+            var s = DPB2CoreSettings.Instance;
             bool defaultsOk = s.TradeSellerMode == TradeSellerMode.DryRunStageVerify &&
                               s.TradeSellerMinValueEx == 100 &&
                               s.MaxSingleItemExaltPercent <= 25 &&
@@ -2890,10 +2890,10 @@ namespace EmpiricalTests
                               s.TradeSellerBuyerTimeoutSeconds == 35 &&
                               s.TradeSellerNaturalReplies;
             string rootDir = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", ".."));
-            string botCode = File.ReadAllText(Path.Combine(rootDir, "ForbiddenRitesSuite", "ForbiddenRitesBot", "ForbiddenRitesBot.cs"));
-            string stashCode = ReadPartialSources(Path.Combine(rootDir, "ForbiddenRitesSuite", "ForbiddenRitesBot"), "Task.TownVendorAndStash");
-            string mapDevCode = File.ReadAllText(Path.Combine(rootDir, "ForbiddenRitesSuite", "ForbiddenRitesBot", "MapDeviceTask.cs"));
-            string sellerCode = File.ReadAllText(Path.Combine(rootDir, "ForbiddenRitesSuite", "ForbiddenRitesBot", "Task.TradeSeller.cs"));
+            string botCode = File.ReadAllText(Path.Combine(rootDir, "DPB2BotSuite", "DPB2CoreBot", "DPB2CoreBot.cs"));
+            string stashCode = ReadPartialSources(Path.Combine(rootDir, "DPB2BotSuite", "DPB2CoreBot"), "Task.TownVendorAndStash");
+            string mapDevCode = File.ReadAllText(Path.Combine(rootDir, "DPB2BotSuite", "DPB2CoreBot", "MapDeviceTask.cs"));
+            string sellerCode = File.ReadAllText(Path.Combine(rootDir, "DPB2BotSuite", "DPB2CoreBot", "Task.TradeSeller.cs"));
 
             int flaskIdx = botCode.IndexOf("new FlaskAndDefenseTask()", StringComparison.Ordinal);
             int sellerIdx = botCode.IndexOf("new TradeSellerTask()", StringComparison.Ordinal);
@@ -3150,7 +3150,7 @@ namespace EmpiricalTests
 
             // 2. Boss Key 1st-completion vs Duplicate policy
             s_total++;
-            bool defaultFarmDupes = ForbiddenRitesSettings.Instance.FarmDuplicateBossKeys;
+            bool defaultFarmDupes = DPB2CoreSettings.Instance.FarmDuplicateBossKeys;
             bool questWithdraw = TownVendorAndStashTask.ShouldWithdrawBossKey("Breachstone", true, false, false);
             bool dupeHold = !TownVendorAndStashTask.ShouldWithdrawBossKey("Breachstone", false, false, false);
             bool farmWithdraw = TownVendorAndStashTask.ShouldWithdrawBossKey("Breachstone", false, true, false);
@@ -3162,9 +3162,9 @@ namespace EmpiricalTests
             // 3. Source & Wiring Invariants (Withered Willow fix, Multi-Goal BFS, EndgameHubUnlockTask, MapDeviceTask, Telemetry)
             s_total++;
             string root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
-            string atlasSrc = File.ReadAllText(Path.Combine(root, "ForbiddenRitesSuite", "ForbiddenRitesBot", "AtlasProgressionService.cs"));
-            string hubSrc = File.ReadAllText(Path.Combine(root, "ForbiddenRitesSuite", "ForbiddenRitesBot", "Task.EndgameHubUnlock.cs"));
-            string mapDevSrc = File.ReadAllText(Path.Combine(root, "ForbiddenRitesSuite", "ForbiddenRitesBot", "MapDeviceTask.cs"));
+            string atlasSrc = File.ReadAllText(Path.Combine(root, "DPB2BotSuite", "DPB2CoreBot", "AtlasProgressionService.cs"));
+            string hubSrc = File.ReadAllText(Path.Combine(root, "DPB2BotSuite", "DPB2CoreBot", "Task.EndgameHubUnlock.cs"));
+            string mapDevSrc = File.ReadAllText(Path.Combine(root, "DPB2BotSuite", "DPB2CoreBot", "MapDeviceTask.cs"));
             string mcpSrc = File.ReadAllText(Path.Combine(root, "DPBMcpEval", "McpHttpServer.cs"));
             string snapSrc = File.ReadAllText(Path.Combine(root, "Dpb2Supervisor", "Dpb2Supervisor.Core", "Models", "HealthSnapshot.cs"));
 
@@ -3187,7 +3187,7 @@ namespace EmpiricalTests
                                   snapSrc.Contains("AtlasPhase") &&
                                   snapSrc.Contains("ActiveEndgameQuests");
 
-            string stashSrc = ReadPartialSources(Path.Combine(root, "ForbiddenRitesSuite", "ForbiddenRitesBot"), "Task.TownVendorAndStash");
+            string stashSrc = ReadPartialSources(Path.Combine(root, "DPB2BotSuite", "DPB2CoreBot"), "Task.TownVendorAndStash");
             bool bossKeyIndependent = stashSrc.Contains("// 2b. Boss/Pinnacle Key 1st-completion withdrawal (independent of tablet count)") &&
                                       stashSrc.Contains("bool anyBossKeyNeeded =");
             bool masterAllocResetFixed = !mapDevSrc.Contains("return true;\r\n            }\r\n\r\n            if (!LokiPoe.InGameState.AtlasUi.IsOpened)\r\n                _hildaAllocAttemptedThisOpen = false;") &&
@@ -3319,7 +3319,7 @@ namespace EmpiricalTests
                 : (Directory.Exists(assetsDir)
                     ? string.Join("\n", Directory.GetFiles(assetsDir, "*.js").Select(File.ReadAllText))
                     : string.Empty);
-            string endgameSrc = File.ReadAllText(Path.Combine(root, "ForbiddenRitesSuite", "ForbiddenRitesBot", "EndgameMapTask.cs"));
+            string endgameSrc = File.ReadAllText(Path.Combine(root, "DPB2BotSuite", "DPB2CoreBot", "EndgameMapTask.cs"));
 
             bool mcpWired = mcpSrc.Contains("[\"MonstersRemaining\"]") &&
                             mcpSrc.Contains("[\"DeliriumActive\"]") &&
@@ -3433,7 +3433,7 @@ namespace EmpiricalTests
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
             while (dir != null)
             {
-                if (Directory.Exists(Path.Combine(dir.FullName, "ForbiddenRitesSuite")) &&
+                if (Directory.Exists(Path.Combine(dir.FullName, "DPB2BotSuite")) &&
                     Directory.Exists(Path.Combine(dir.FullName, "DPB2_Live")))
                 {
                     return dir.FullName;
@@ -3476,8 +3476,8 @@ namespace EmpiricalTests
         {
             Console.WriteLine("\n--- TEST SUITE 26: LichDecayRoutine, Config-Driven Soul Extraction & DreamPoeBot 31668 Survival ---");
             string root = ResolveWorkspaceRoot();
-            string routineDir = Path.Combine(root, "ForbiddenRitesSuite", "ForbiddenRitesRoutine");
-            string botDir = Path.Combine(root, "ForbiddenRitesSuite", "ForbiddenRitesBot");
+            string routineDir = Path.Combine(root, "DPB2BotSuite", "LichChaosRoutine");
+            string botDir = Path.Combine(root, "DPB2BotSuite", "DPB2CoreBot");
 
             // 1. LichDecayRoutineConfig.json & Runtime Config Contract
             s_total++;
@@ -3521,37 +3521,37 @@ namespace EmpiricalTests
 
             // 2. Dark Effigy Boss-Beeline Normal-Pack Suppression (still allows Rare/Unique/non-beeline)
             s_total++;
-            object prevBeeline = AppDomain.CurrentDomain.GetData("ForbiddenRites_BossBeelineActive");
+            object prevBeeline = AppDomain.CurrentDomain.GetData("DPB2Core_BossBeelineActive");
             bool beelineFlagRoundTrip = false;
             try
             {
-                AppDomain.CurrentDomain.SetData("ForbiddenRites_BossBeelineActive", true);
-                bool activeTrue = ForbiddenRitesRoutine.IsBossBeelineFlagActive();
-                AppDomain.CurrentDomain.SetData("ForbiddenRites_BossBeelineActive", false);
-                bool activeFalse = !ForbiddenRitesRoutine.IsBossBeelineFlagActive();
+                AppDomain.CurrentDomain.SetData("DPB2Core_BossBeelineActive", true);
+                bool activeTrue = LichChaosRoutine.IsBossBeelineFlagActive();
+                AppDomain.CurrentDomain.SetData("DPB2Core_BossBeelineActive", false);
+                bool activeFalse = !LichChaosRoutine.IsBossBeelineFlagActive();
                 beelineFlagRoundTrip = activeTrue && activeFalse;
             }
             finally
             {
-                AppDomain.CurrentDomain.SetData("ForbiddenRites_BossBeelineActive", prevBeeline);
+                AppDomain.CurrentDomain.SetData("DPB2Core_BossBeelineActive", prevBeeline);
             }
 
-            bool normalSuppressedOnBeeline = !ForbiddenRitesRoutine.ShouldDeployDarkEffigyForPack(
+            bool normalSuppressedOnBeeline = !LichChaosRoutine.ShouldDeployDarkEffigyForPack(
                 autoDeployEnabled: true, hasRareOrBoss: false, isRitualActive: false,
                 isDeliriumFogSprintActive: false, isBossBeelineActive: true,
                 bossBeelineSuppressNormalEffigy: true, hostileCount: 6, manaPercent: 85f);
-            bool rareAllowedOnBeeline = ForbiddenRitesRoutine.ShouldDeployDarkEffigyForPack(
+            bool rareAllowedOnBeeline = LichChaosRoutine.ShouldDeployDarkEffigyForPack(
                 autoDeployEnabled: true, hasRareOrBoss: true, isRitualActive: false,
                 isDeliriumFogSprintActive: false, isBossBeelineActive: true,
                 bossBeelineSuppressNormalEffigy: true, hostileCount: 1, manaPercent: 85f);
-            bool normalAllowedOffBeeline = ForbiddenRitesRoutine.ShouldDeployDarkEffigyForPack(
+            bool normalAllowedOffBeeline = LichChaosRoutine.ShouldDeployDarkEffigyForPack(
                 autoDeployEnabled: true, hasRareOrBoss: false, isRitualActive: false,
                 isDeliriumFogSprintActive: false, isBossBeelineActive: false,
                 bossBeelineSuppressNormalEffigy: true, hostileCount: 5, manaPercent: 85f);
             string endgameMapSrc = File.ReadAllText(Path.Combine(botDir, "EndgameMapTask.cs"));
             string explorerSrc = ReadPartialSources(botDir, "Task.ZoneExplorer");
-            bool beelineWritersWired = endgameMapSrc.Contains("SetData(\"ForbiddenRites_BossBeelineActive\"") &&
-                                      explorerSrc.Contains("SetData(\"ForbiddenRites_BossBeelineActive\"");
+            bool beelineWritersWired = endgameMapSrc.Contains("SetData(\"DPB2Core_BossBeelineActive\"") &&
+                                      explorerSrc.Contains("SetData(\"DPB2Core_BossBeelineActive\"");
 
             bool passEffigy = beelineFlagRoundTrip && normalSuppressedOnBeeline && rareAllowedOnBeeline && normalAllowedOffBeeline && beelineWritersWired;
             if (passEffigy) s_passed++;
@@ -3559,26 +3559,26 @@ namespace EmpiricalTests
 
             // 3. DreamPoeBot 31668 Survival Fixes (ES <= 55% Convalescence/Blink, twilightsorceror_fire_beam_damage, healthy bypass, Proximal Intangibility 10f-14f)
             s_total++;
-            ForbiddenRitesRoutine.EvaluateEsDefenseTrigger(5000, 55f, 1, loadedCfg, out bool esc55, out bool blk55);
-            ForbiddenRitesRoutine.EvaluateEsDefenseTrigger(5000, 55f, 4, loadedCfg, out bool esc55Swarm, out bool blk55Swarm);
-            ForbiddenRitesRoutine.EvaluateEsDefenseTrigger(5000, 40f, 1, loadedCfg, out bool esc40, out bool blk40);
-            ForbiddenRitesRoutine.EvaluateEsDefenseTrigger(5000, 60f, 4, loadedCfg, out bool esc60, out bool blk60);
+            LichChaosRoutine.EvaluateEsDefenseTrigger(5000, 55f, 1, loadedCfg, out bool esc55, out bool blk55);
+            LichChaosRoutine.EvaluateEsDefenseTrigger(5000, 55f, 4, loadedCfg, out bool esc55Swarm, out bool blk55Swarm);
+            LichChaosRoutine.EvaluateEsDefenseTrigger(5000, 40f, 1, loadedCfg, out bool esc40, out bool blk40);
+            LichChaosRoutine.EvaluateEsDefenseTrigger(5000, 60f, 4, loadedCfg, out bool esc60, out bool blk60);
 
             bool convAt55 = FlaskAndDefenseTask.ShouldTriggerEmergencyConvalescence(false, 55f, true, 100f, loadedCfg) &&
                             !FlaskAndDefenseTask.ShouldTriggerEmergencyConvalescence(false, 56f, true, 100f, loadedCfg);
-            bool hasFireBeamThreat = ForbiddenRitesRoutine.ThreatSenseExplosionSubstrings.Any(s =>
+            bool hasFireBeamThreat = LichChaosRoutine.ThreatSenseExplosionSubstrings.Any(s =>
                 s.Contains("twilightsorceror_fire_beam", StringComparison.OrdinalIgnoreCase));
-            bool detectsFireBeamAura = ForbiddenRitesRoutine.HasBeamOrGroundDegenAura(new[] { "twilightsorceror_fire_beam_damage" }, loadedCfg);
+            bool detectsFireBeamAura = LichChaosRoutine.HasBeamOrGroundDegenAura(new[] { "twilightsorceror_fire_beam_damage" }, loadedCfg);
 
-            bool bypassOnBeamAt100Es = !ForbiddenRitesRoutine.ShouldSuppressGroundHazardEscape(
+            bool bypassOnBeamAt100Es = !LichChaosRoutine.ShouldSuppressGroundHazardEscape(
                 urgentExplosion: false, isCiHazard: true, healthPercent: 100f, energyShieldMax: 8000,
                 energyShieldPercent: 100f, castsSinceLastKite: 2, isExternalPoiInteractionActive: false,
                 hasActiveBeamOrGroundDegen: true);
-            bool bypassBelow80Es = !ForbiddenRitesRoutine.ShouldSuppressGroundHazardEscape(
+            bool bypassBelow80Es = !LichChaosRoutine.ShouldSuppressGroundHazardEscape(
                 urgentExplosion: false, isCiHazard: true, healthPercent: 100f, energyShieldMax: 8000,
                 energyShieldPercent: 79f, castsSinceLastKite: 2, isExternalPoiInteractionActive: false,
                 hasActiveBeamOrGroundDegen: false);
-            bool suppressHealthy85Es = ForbiddenRitesRoutine.ShouldSuppressGroundHazardEscape(
+            bool suppressHealthy85Es = LichChaosRoutine.ShouldSuppressGroundHazardEscape(
                 urgentExplosion: false, isCiHazard: true, healthPercent: 100f, energyShieldMax: 8000,
                 energyShieldPercent: 85f, castsSinceLastKite: 2, isExternalPoiInteractionActive: false,
                 hasActiveBeamOrGroundDegen: false);
@@ -3587,16 +3587,16 @@ namespace EmpiricalTests
                 energyShieldPercent: 95f, healthPercent: 100f, isActivelyInteractingWithPoi: false);
 
             var proxTarget = new Vector2i(125, 100);
-            var proxCloseSpot = ForbiddenRitesRoutine.ComputeProximalIntangibilityPosition(new Vector2i(100, 100), proxTarget, 10f, 14f);
+            var proxCloseSpot = LichChaosRoutine.ComputeProximalIntangibilityPosition(new Vector2i(100, 100), proxTarget, 10f, 14f);
             float proxDist = proxCloseSpot.Distance(proxTarget);
 
-            string routineSrc = ReadPartialSources(routineDir, "ForbiddenRitesRoutine");
+            string routineSrc = ReadPartialSources(routineDir, "LichChaosRoutine");
             int proxCheckIdx = routineSrc.IndexOf("bool bossHasProximal", StringComparison.Ordinal);
             int emergDodgeIdx = routineSrc.IndexOf("Emergency Boss Dodge Roll", StringComparison.Ordinal);
             bool proximalGuardsEmergencyRoll = proxCheckIdx > 0 && emergDodgeIdx > proxCheckIdx &&
                                                routineSrc.Contains("!bossHasProximal");
 
-            bool settingsEs55 = File.ReadAllText(Path.Combine(botDir, "ForbiddenRitesSettings.cs")).Contains("_energyShieldSkillPercent = 55");
+            bool settingsEs55 = File.ReadAllText(Path.Combine(botDir, "DPB2CoreSettings.cs")).Contains("_energyShieldSkillPercent = 55");
             bool pass31668 = settingsEs55 &&
                              esc55 && !blk55 && esc55Swarm && blk55Swarm && esc40 && blk40 && !esc60 && !blk60 &&
                              convAt55 && hasFireBeamThreat && detectsFireBeamAura &&
@@ -3607,11 +3607,11 @@ namespace EmpiricalTests
 
             // 4. Soul Extraction, Profane Ritual, Decay Support & Bounty II Removal
             s_total++;
-            bool seBurstGate = ForbiddenRitesRoutine.ShouldCastSoulExtraction(Rarity.Rare, true, true, 3500) &&
-                               !ForbiddenRitesRoutine.ShouldCastSoulExtraction(Rarity.Normal, true, true, 3500) &&
-                               !ForbiddenRitesRoutine.ShouldCastSoulExtraction(Rarity.Rare, false, true, 3500) &&
-                               !ForbiddenRitesRoutine.ShouldCastSoulExtraction(Rarity.Rare, true, false, 3500) &&
-                               !ForbiddenRitesRoutine.ShouldCastSoulExtraction(Rarity.Rare, true, true, 2000);
+            bool seBurstGate = LichChaosRoutine.ShouldCastSoulExtraction(Rarity.Rare, true, true, 3500) &&
+                               !LichChaosRoutine.ShouldCastSoulExtraction(Rarity.Normal, true, true, 3500) &&
+                               !LichChaosRoutine.ShouldCastSoulExtraction(Rarity.Rare, false, true, 3500) &&
+                               !LichChaosRoutine.ShouldCastSoulExtraction(Rarity.Rare, true, false, 3500) &&
+                               !LichChaosRoutine.ShouldCastSoulExtraction(Rarity.Rare, true, true, 2000);
 
             bool minLevelsOk = EngraveUncutGemTask.GetSkillMinLevel("Soul Extraction") == 41 &&
                                EngraveUncutGemTask.GetSkillMinLevel("Essence Drain") == 6 &&
@@ -3631,7 +3631,7 @@ namespace EmpiricalTests
                                                 (bool)matchAliasMethod.Invoke(null, new object[] { "Decay Support", "Decay" });
             bool engraveCallsFallbackCat = engraveSrc.Contains("ResolveSpiritFallbackCategory(");
 
-            var bindHelperType = typeof(Poe2BuildProfileEngine).Assembly.GetType("ForbiddenRitesSuite.Bot.SkillBarBindHelper");
+            var bindHelperType = typeof(Poe2BuildProfileEngine).Assembly.GetType("DPB2BotSuite.Bot.SkillBarBindHelper");
             var hasSpecMethod = bindHelperType?.GetMethod("HasPrioritySpec", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
             bool bindSpecsOk = hasSpecMethod != null &&
                                (bool)hasSpecMethod.Invoke(null, new object[] { "Soul Extraction" }) &&
@@ -3648,8 +3648,8 @@ namespace EmpiricalTests
         {
             Console.WriteLine("\n--- TEST SUITE 27: PoE2 1.0.0 Guardrails (Withering Disintegration, Atziri's Disdain, Convalescence, SlotMinGates, 6 Charms, Forgemaster) ---");
             string root = ResolveWorkspaceRoot();
-            string botDir = Path.Combine(root, "ForbiddenRitesSuite", "ForbiddenRitesBot");
-            var settings = ForbiddenRitesSettings.Instance;
+            string botDir = Path.Combine(root, "DPB2BotSuite", "DPB2CoreBot");
+            var settings = DPB2CoreSettings.Instance;
             string savedProfileName = settings.ActiveBuildProfileName;
             bool savedAutoLoad = settings.AutoLoadBuildProfile;
 
@@ -3929,7 +3929,7 @@ namespace EmpiricalTests
         {
             Console.WriteLine("\n--- TEST SUITE 28: Acts 5-6 Campaign Hooks, Interlude Suppression, Zero-Revive Pinnacles & Atlas 1.0.0 ---");
             string root = ResolveWorkspaceRoot();
-            string botDir = Path.Combine(root, "ForbiddenRitesSuite", "ForbiddenRitesBot");
+            string botDir = Path.Combine(root, "DPB2BotSuite", "DPB2CoreBot");
 
             // 1. poe2_1_0_campaign_hooks.json Verified Acts 5-6 IDs (Zero Fabricated Placeholders) & Interlude Suppression
             s_total++;
@@ -4308,7 +4308,7 @@ namespace EmpiricalTests
             if (passFilters) s_passed++;
             Console.WriteLine($"[{(passFilters ? "PASS" : "FAIL")}] F1 Staged Item Filters & Sync: Valid={allFiltersValid}, WindowsSynced={allFiltersSynced}, NoBountyII={noBounty2InFilters}, FociClean={fociClassAndNoPantheon}, Script={syncScriptExists}");
 
-            // 2. ForbiddenRitesMarketApp UpgradeEvaluator (Budget Caps, Eternal Life Gate, SlotMinGates)
+            // 2. DPB2MarketApp UpgradeEvaluator (Budget Caps, Eternal Life Gate, SlotMinGates)
             s_total++;
             var evaluator = new MarketServices.UpgradeEvaluator();
             var rates = new MarketServices.EconomyRateService();
@@ -4473,7 +4473,7 @@ namespace EmpiricalTests
 
             // 3. Trade2LiveSniper, MainWindow.xaml Auto-Buy Default False, League & Bot Bridge Continuity
             s_total++;
-            string xamlSrc = File.ReadAllText(Path.Combine(root, "ForbiddenRitesMarketApp", "MainWindow.xaml"));
+            string xamlSrc = File.ReadAllText(Path.Combine(root, "DPB2MarketApp", "MainWindow.xaml"));
             using var sniper = new MarketServices.Trade2LiveSniper(new MarketServices.Trade2Client());
             bool sniperDefaultSafe = !sniper.AutoBuyUpgradesEnabled;
             var staged = sniper.EvaluateAndStageUpgradeListings(
@@ -4530,7 +4530,7 @@ namespace EmpiricalTests
                                         MarketBridgeService.ValidateBuyOrderSafety(botOrderNoEl, botBankroll, 500000, 30000, 100, 1, true, out _) &&
                                         divineZeroCapRejects1Div;
 
-            string mainWinCs = File.ReadAllText(Path.Combine(root, "ForbiddenRitesMarketApp", "MainWindow.xaml.cs"));
+            string mainWinCs = File.ReadAllText(Path.Combine(root, "DPB2MarketApp", "MainWindow.xaml.cs"));
             bool dispatcherWrappedPoller = mainWinCs.Contains("Dispatcher.Invoke(() => ReadUpgradeOptions())") &&
                                            mainWinCs.Contains("Dispatcher.Invoke(GetSelectedLeague)");
             string encodedDefaultUrl = Poe2MarketAndMerchantEngine.EncodeStatelessTrade2Url(string.Empty, "{\"query\":{}}");
@@ -4540,11 +4540,11 @@ namespace EmpiricalTests
             bool xamlHas1_0League = xamlSrc.Contains("Conquerors of Wraeclast") && xamlSrc.Contains("HC Conquerors of Wraeclast");
             bool autoBuyDefaultFalse = !Regex.IsMatch(xamlSrc, @"x:Name=""ChkAutoBuy[^""]*""[^>]*IsChecked=""True""") &&
                                        !Regex.IsMatch(xamlSrc, @"x:Name=""ChkFullAutoFlip""[^>]*IsChecked=""True""");
-            bool settingsDefaultsOk = ForbiddenRitesSettings.Instance.EnableAutonomousTrade2HttpBuyer == false &&
-                                      ForbiddenRitesSettings.Instance.TradeSellerMode == TradeSellerMode.DryRunStageVerify &&
-                                      ForbiddenRitesSettings.Instance.TradeSellerMinValueEx == 100 &&
-                                      ForbiddenRitesSettings.Instance.MaxSingleItemExaltPercent <= 25 &&
-                                      ForbiddenRitesSettings.Instance.MinGoldReserveFloor >= 30000;
+            bool settingsDefaultsOk = DPB2CoreSettings.Instance.EnableAutonomousTrade2HttpBuyer == false &&
+                                      DPB2CoreSettings.Instance.TradeSellerMode == TradeSellerMode.DryRunStageVerify &&
+                                      DPB2CoreSettings.Instance.TradeSellerMinValueEx == 100 &&
+                                      DPB2CoreSettings.Instance.MaxSingleItemExaltPercent <= 25 &&
+                                      DPB2CoreSettings.Instance.MinGoldReserveFloor >= 30000;
             bool hideoutUniqueAtziriGate = Poe2MarketAndMerchantEngine.IsAtzirisDisdainBlockedByEternalLife("Atziri's Disdain", false, false) &&
                                            !Poe2MarketAndMerchantEngine.IsAtzirisDisdainBlockedByEternalLife("Atziri's Disdain", false, true);
 
@@ -4587,11 +4587,11 @@ namespace EmpiricalTests
                             sec6SafeMcp;
             }
 
-            string propsSrc = File.ReadAllText(Path.Combine(root, "ForbiddenRitesSuite", "Directory.Build.props"));
+            string propsSrc = File.ReadAllText(Path.Combine(root, "DPB2BotSuite", "Directory.Build.props"));
             bool propsSyncsProfilesAndReleaseOnly = propsSrc.Contains("BuildProfiles") &&
                                                     propsSrc.Contains("Release");
 
-            string liveSettingsPath = Path.Combine(root, "DPB2_Live", "Settings", "Default", "ForbiddenRitesBot.json");
+            string liveSettingsPath = Path.Combine(root, "DPB2_Live", "Settings", "Default", "DPB2CoreBot.json");
             bool liveSettingsOk = false;
             if (File.Exists(liveSettingsPath))
             {
@@ -4601,11 +4601,11 @@ namespace EmpiricalTests
             }
 
             bool liveFilesSynced =
-                File.Exists(Path.Combine(root, "DPB2_Live", "Plugins", "ForbiddenRitesBot", "ForbiddenRitesBot.dll")) &&
-                File.Exists(Path.Combine(root, "DPB2_Live", "Plugins", "ForbiddenRitesBot", "BuildProfiles", "Witch_ED_Contagion_Lich_1_0.json")) &&
-                File.Exists(Path.Combine(root, "DPB2_Live", "Plugins", "ForbiddenRitesBot", "poe2_1_0_campaign_hooks.json")) &&
-                File.Exists(Path.Combine(root, "DPB2_Live", "Plugins", "ForbiddenRitesRoutine", "ForbiddenRitesRoutine.dll")) &&
-                File.Exists(Path.Combine(root, "DPB2_Live", "Plugins", "ForbiddenRitesRoutine", "LichDecayRoutineConfig.json"));
+                File.Exists(Path.Combine(root, "DPB2_Live", "Plugins", "DPB2CoreBot", "DPB2CoreBot.dll")) &&
+                File.Exists(Path.Combine(root, "DPB2_Live", "Plugins", "DPB2CoreBot", "BuildProfiles", "Witch_ED_Contagion_Lich_1_0.json")) &&
+                File.Exists(Path.Combine(root, "DPB2_Live", "Plugins", "DPB2CoreBot", "poe2_1_0_campaign_hooks.json")) &&
+                File.Exists(Path.Combine(root, "DPB2_Live", "Plugins", "LichChaosRoutine", "LichChaosRoutine.dll")) &&
+                File.Exists(Path.Combine(root, "DPB2_Live", "Plugins", "LichChaosRoutine", "LichDecayRoutineConfig.json"));
 
             bool passRunbookAndSync = runbookOk && propsSyncsProfilesAndReleaseOnly && liveSettingsOk && liveFilesSynced;
             if (passRunbookAndSync) s_passed++;

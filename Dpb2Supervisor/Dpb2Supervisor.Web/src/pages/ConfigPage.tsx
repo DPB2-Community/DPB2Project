@@ -30,7 +30,7 @@ const DEFAULT_CONFIG: SupervisorConfigForm = {
   mcpEvalBaseUrl: "http://localhost:5100",
   supervisorPort: 5150,
   poeLaunchArgs: "",
-  dpbLaunchArgs: "--autostart --bot:ForbiddenRitesBot --routine:ForbiddenRitesRoutine --mover:ForbiddenRitesMover",
+  dpbLaunchArgs: "--autostart --bot:DPB2CoreBot --routine:LichChaosRoutine --mover:DPB2PathMover",
   poe2ExePath: "C:\\Program Files (x86)\\Grinding Gear Games\\Path of Exile 2\\PathOfExile.exe",
   dpb2Dir: "DPB2_Live",
   marketAppExePath: "",
@@ -344,7 +344,7 @@ export function ConfigPage({ onNotify }: { onNotify: (msg: string) => void }) {
                 type="text"
                 value={form.marketAppExePath}
                 onChange={(e) => setForm({ ...form, marketAppExePath: e.target.value })}
-                placeholder="Optional ForbiddenRitesMarketApp.exe path (auto-launched)"
+                placeholder="Optional DPB2MarketApp.exe path (auto-launched)"
                 className="w-full rounded-lg border border-[var(--border-muted)] bg-[var(--bg-tile)] px-3 py-1.5 font-mono text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
               />
             </div>

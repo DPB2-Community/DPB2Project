@@ -19,8 +19,8 @@ Compile any `.csproj` or solution folder directly against `DPB2_Live/DreamPoeBot
 # Compile a single project (e.g., AcademyObserver)
 powershell -ExecutionPolicy Bypass -File "<WORKSPACE_ROOT>\.agents\skills\dpb2-extension-dev\scripts\Compile-Dpb2Extension.ps1" -ProjectPath "<WORKSPACE_ROOT>\dpb2-academy-starter\AcademyObserver"
 
-# Compile all projects in ForbiddenRitesSuite
-powershell -ExecutionPolicy Bypass -File "<WORKSPACE_ROOT>\.agents\skills\dpb2-extension-dev\scripts\Compile-Dpb2Extension.ps1" -SolutionRoot "<WORKSPACE_ROOT>\ForbiddenRitesSuite"
+# Compile all projects in DPB2BotSuite
+powershell -ExecutionPolicy Bypass -File "<WORKSPACE_ROOT>\.agents\skills\dpb2-extension-dev\scripts\Compile-Dpb2Extension.ps1" -SolutionRoot "<WORKSPACE_ROOT>\DPB2BotSuite"
 ```
 
 - Default build target is `DPB2_Live` (`0.4.6.15+` native SDK baseline; legacy `extracted/DPB2_0.4.5.{104,106,107}` deploy targets are retired) and compiled `.dll`, `.cs`, and `.json` files are synced into `DPB2_Live/Plugins/<ExtensionName>/`.
@@ -38,7 +38,7 @@ powershell -ExecutionPolicy Bypass -File "<WORKSPACE_ROOT>\.agents\skills\dpb2-e
   - Use `LokiPoe.Me.EnergyShieldMax` (not `MaxEnergyShield`) and `using DreamPoeBot.Loki.Game.GameData;` for `Rarity`.
   - Use `LokiPoe.InstanceInfo.IsGamePaused` (public static wrapper around `IngameState.PausedGame`) and `LokiPoe.LocalData.WorldArea?.IsMyHideoutArea` (`0.4.5.107`) for pause/personal-hideout checks.
   - Windows PowerShell 5.1 lacks `ZLibStream`; use `System.IO.Compression.DeflateStream` (skipping the 2-byte `0x78` RFC 1950 zlib header) for PoB2 share-code scripts.
-  - **Portable Workspace Paths**: Never hardcode `C:\Users\<user>\...` paths in C# or PowerShell. In `ForbiddenRitesBot`, use `WorkspacePathResolver.CombineWorkspace(...)` (checks `DPB2_WORKSPACE` env var or walks parent directories); in PowerShell scripts, derive paths from `$PSScriptRoot`.
+  - **Portable Workspace Paths**: Never hardcode `C:\Users\<user>\...` paths in C# or PowerShell. In `DPB2CoreBot`, use `WorkspacePathResolver.CombineWorkspace(...)` (checks `DPB2_WORKSPACE` env var or walks parent directories); in PowerShell scripts, derive paths from `$PSScriptRoot`.
 
 ## 2. Core DPB2 Extension Contracts & Templates
 
@@ -65,7 +65,7 @@ Always use PoE2-native UI wrappers under `LokiPoe.InGameState` (never legacy PoE
 - **`StashUi.RelicTab` & `GuildStashUi.RelicTab`**: Personal & guild Relic tabs (always reacquire `InventoryControl` after tab/category/page changes; treat `ItemCount == null` as unavailable).
 - **`TrialOfSeckhemasMapUi`, `RelicAltarUi`, `VaalTempleConsoleUi`, `ReforgingBenchUi`, `DisenchantUi`**: Endgame trial and crafting interfaces.
 - **`RuneshapeConbinationsUi.Recipes`**: Always score enabled recipes (`r.IsEnabled`) by `r.Reward` / `r.RewardInfo?.GenericItem` / `r.RewardInfo?.GemLevel` (`OrderByDescending(ScoreRuneshapeRecipe).FirstOrDefault()`) rather than picking `FirstOrDefault(r => r.IsEnabled)`.
-- **Multi-Archetype Combat & Ultrawide Support**: `ForbiddenRitesRoutine` supports `Melee`, `Bow`, `Crossbow`, `Quarterstaff`, `Caster`, and `Minion` via `GenericBuildRotationPlan` / `SelectGenericRotationAction` (with `BuildProfiles/Ranger_LightningArrow_Deadeye.json`, `Monk_TempestFlurry_Invoker.json`, `Warrior_Sunder_Titan.json`, and `Mercenary_Crossbow_Witchhunter.json`). `ForbiddenRitesMover` / `Humanizer` include `ViewportClickNormalizer` for `21:9`/`32:9` click-offset clamping, and `WaystoneManager` enforces `EnableLethalWaystoneModGuard = true` by default.
+- **Multi-Archetype Combat & Ultrawide Support**: `LichChaosRoutine` supports `Melee`, `Bow`, `Crossbow`, `Quarterstaff`, `Caster`, and `Minion` via `GenericBuildRotationPlan` / `SelectGenericRotationAction` (with `BuildProfiles/Ranger_LightningArrow_Deadeye.json`, `Monk_TempestFlurry_Invoker.json`, `Warrior_Sunder_Titan.json`, and `Mercenary_Crossbow_Witchhunter.json`). `DPB2PathMover` / `Humanizer` include `ViewportClickNormalizer` for `21:9`/`32:9` click-offset clamping, and `WaystoneManager` enforces `EnableLethalWaystoneModGuard = true` by default.
 
 ## 3.1 Spatial & Tactical Awareness (`POE2Radar` Integration Patterns)
 
@@ -74,7 +74,7 @@ Always use PoE2-native UI wrappers under `LokiPoe.InGameState` (never legacy PoE
   - Inspect `entry.TgtName` and `entry.TgtDetail` across `LokiPoe.TerrainData.TdtEntries` and `TgtEntries` once per `AreaHash`, normalize `.tdtx` -> `.tdt` and strip `:x-y:y` suffixes, match against `CustomLandmarks.json` (`evidence/poe2radar/CustomLandmarks.json`), group matching `(tx, ty)` cells with Chebyshev BFS (`gap = 2`), and convert cluster centroids (`avgTx * 23, avgTy * 23`) to walkable `Vector2i` waypoints via `ExilePather.FastWalkablePositionFor`.
 - **Out-of-Bubble `SleepingObjects` POI Tracking**:
   - Query `LokiPoe.ObjectManager.SleepingObjects` for static encounters outside the ~150-unit network bubble (`AbyssCrack`, `AbyssFinalNodeBase`, `StrongBoxes`, `Expedition2Encounter`, `AreaTransition`) and skip completed POIs where `Components.StateMachineComponent.StageStates` has `activated`, `is_activated`, `used`, `completed`, or `opened >= 1`.
-- **Combat Immunity & Daemon Filtering (`ForbiddenRitesRoutine`)**:
+- **Combat Immunity & Daemon Filtering (`LichChaosRoutine`)**:
   - In addition to `m.CannotDie`, `m.IsHidden`, and `m.IsImprisoned`, check `m.GetStat((StatTypeGGG)136) > 0` (`base_cannot_be_damaged`), `m.GetStat((StatTypeGGG)871) > 0`, `m.GetStat((StatTypeGGG)18186) > 0`, and `m.GetStat((StatTypeGGG)18189) > 0` (`cannot_be_damaged`), plus the 22 `POE2Radar` `JunkFilter.cs` metadata substrings (`monstermods`, `essencemoddaemons`, `tormentedspirits`, `/daemon/`, `/clone/`, `playersummoned`, `bossroomminimapicon`, `/runemarked`).
 - **REA `inspect_managed_members` Nested Type Lookup Note**:
   - When inspecting nested types inside `DreamPoeBot.dll` (e.g. `LokiPoe.TerrainDataEntry`, `LokiPoe.InGameState.RuneshapeConbinationsUi.RuneshapeRecipe`), pass the bare nested type name (`"TerrainDataEntry"`, `"RuneshapeRecipe"`, `"RewardDettails"`) in `type_names` rather than `+` or `.` qualified enclosing paths.
@@ -110,10 +110,10 @@ The full source code for the 4 official DPB2 developer tools is maintained in `d
 4. **Compile Verification**: Always run [`scripts/Compile-Dpb2Extension.ps1`](./scripts/Compile-Dpb2Extension.ps1) to prove zero compiler errors against `DreamPoeBot.dll`.
 
 
-## Humanization Helper (`ForbiddenRitesBot.Humanizer`)
-- Use `ForbiddenRitesBot.Humanizer` (`ForbiddenRitesSuite/ForbiddenRitesBot/Humanizer.cs`) instead of fixed `Coroutine.Sleep(...)` constants or instant `MouseManager` center-clicks:
+## Humanization Helper (`DPB2CoreBot.Humanizer`)
+- Use `DPB2CoreBot.Humanizer` (`DPB2BotSuite/DPB2CoreBot/Humanizer.cs`) instead of fixed `Coroutine.Sleep(...)` constants or instant `MouseManager` center-clicks:
   - `GaussianSleepAsync` / `SleepRangeAsync` (cooperative `Coroutine.Sleep`, never `Thread.Sleep`).
   - `HumanClickLmbAsync(x, y, jitterPx)` (4–8 step curved WindMouse/Bezier glide + pixel jitter + post-click hold).
   - `JitterFloat` / `JitterInt` (for flask, `ThreatSense`, and combat distance thresholds).
   - `HideoutMicroBreakTracker` (5–20s hideout micro-breaks every 15–30 minutes).
-- `ForbiddenRitesRoutine` and `ForbiddenRitesMover` do not reference `ForbiddenRitesBot` and use `LokiPoe.Random` + `Stopwatch` directly.
+- `LichChaosRoutine` and `DPB2PathMover` do not reference `DPB2CoreBot` and use `LokiPoe.Random` + `Stopwatch` directly.

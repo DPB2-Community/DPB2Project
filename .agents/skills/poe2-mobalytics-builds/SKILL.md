@@ -38,4 +38,4 @@ Standard `firecrawl_scrape` (`formats: ["markdown"]`) only renders the default f
    - **Variant Notes Hold Traps & Live Swaps:** Always dump full `childrenVariants[].description.value.root` text (not truncated) — crafting steps, trade links, tier-display/catalyst traps, and date-stamped live-character swaps live there.
    - **Script Hygiene:** For complex `rawHtml` JSON parsing on Windows PowerShell 5.1, write a standalone
      `.py` script in `scratch/` instead of inline `python -c` f-strings.
-5. Compare extracted variants against **both** `DPB2_Live/Plugins/ForbiddenRitesBot/BuildProfiles/*.json` and root `BuildProfiles/*.json` (they can drift; mirror updates to both and validate JSON via `ConvertFrom-Json`).
+5. Compare extracted variants against **both** `DPB2_Live/Plugins/DPB2CoreBot/BuildProfiles/*.json` and root `BuildProfiles/*.json` (they can drift; mirror updates to both and validate JSON via `ConvertFrom-Json`).

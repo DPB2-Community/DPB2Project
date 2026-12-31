@@ -9,7 +9,7 @@ public sealed class SupervisorConfig
     public string Poe2ProcessName { get; set; } = "PathOfExile";
     public string Dpb2Dir { get; set; } = Path.Combine(AppContext.BaseDirectory, "DPB2_Live");
     public string Dpb2ExeName { get; set; } = "DreamPoeBot.exe";
-    public string Dpb2CliArguments { get; set; } = "--autostart --bot:ForbiddenRitesBot --routine:ForbiddenRitesRoutine --mover:ForbiddenRitesMover";
+    public string Dpb2CliArguments { get; set; } = "--autostart --bot:DPB2CoreBot --routine:LichChaosRoutine --mover:DPB2PathMover";
     public int Poe2ToDpb2AttachDelaySeconds { get; set; } = 25;
     public string MarketAppExePath { get; set; } = string.Empty;
     public bool AutoLaunchMarketApp { get; set; } = false;

@@ -864,7 +864,7 @@ export function LiveRadarPage({ active }: { active: boolean }) {
                   : "DPB2 is not currently in a zone (or is stopped)."}
               </div>
               <div className="text-xs text-[var(--text-muted)]">
-                Enter an area in PoE2 with ForbiddenRitesBot running to stream live terrain &amp; entities.
+                Enter an area in PoE2 with DPB2CoreBot running to stream live terrain &amp; entities.
               </div>
             </div>
           )}

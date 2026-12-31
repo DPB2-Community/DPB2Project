@@ -45,8 +45,8 @@ Feed `3 × cheapest item` in a family (Catalysts, Refined Catalysts, or Soul Cor
 ---
 
 ## 3. Stack Integration Points & Bring-Your-Own Membership
-- [`FlipScannerService.cs`](../ForbiddenRitesMarketApp/Services/FlipScannerService.cs): `ScanEmpiricalWeightedReforgeArbitrage`, `ScanExtractionArbitrage`, and `EstimateCatalystSalvageCount`.
-- [`Poe2MarketAndMerchantEngine.cs`](../ForbiddenRitesSuite/ForbiddenRitesBot/Poe2MarketAndMerchantEngine.cs): `EvaluateExaltedTreasuryRotation` (Exalted -> Divine surplus rotation guard).
+- [`FlipScannerService.cs`](../DPB2MarketApp/Services/FlipScannerService.cs): `ScanEmpiricalWeightedReforgeArbitrage`, `ScanExtractionArbitrage`, and `EstimateCatalystSalvageCount`.
+- [`Poe2MarketAndMerchantEngine.cs`](../DPB2BotSuite/DPB2CoreBot/Poe2MarketAndMerchantEngine.cs): `EvaluateExaltedTreasuryRotation` (Exalted -> Divine surplus rotation guard).
 - **Bring-Your-Own Membership (How Users Link Their Own Access):**
   1. Join EODGamerz on YouTube (`https://www.youtube.com/channel/UCkKKjLmFIPeUNn5YvyPaO1w/join`).
   2. In Discord: **User Settings -> Connections -> YouTube**, link the YouTube account used for membership to receive the Discord member role.

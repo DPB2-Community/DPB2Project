@@ -1,7 +1,7 @@
 # PoE2 3-Tier Dynamic Pricing, Ange `MerchantUI` & Whisper-Trade (`DPB2 0.4.5.107`)
 
 **Verified Date:** 2026-12-04  
-**Target Stack:** Path of Exile 2 (`0.4.5.107`), `ForbiddenRitesSuite` (`ForbiddenRitesBot`), `ForbiddenRitesMarketApp` (`:17890`).
+**Target Stack:** Path of Exile 2 (`0.4.5.107`), `DPB2BotSuite` (`DPB2CoreBot`), `DPB2MarketApp` (`:17890`).
 
 ---
 
@@ -10,7 +10,7 @@
 | Rank | Tool / Method | Mechanism | Latency | `/api/trade2` 429 Risk | Best Role |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **1** | **DPB2 Memory + `Poe2LootTriageEngine`** | `Item.Stats` / `Item.Affixes` Weighted-Sum + `RenderArt` (`454` Uniques) + `aurecueil`/`poe.ninja` rates | `< 1 ms` | None (`0` calls) | **Tier 1 & Tier 2** ground filter, batched field-ID, & drop |
-| **2** | **GGG `/api/trade2` via `ForbiddenRitesMarketApp` (`:17890`)** | Authenticated `POST /search` (`securable`, top `<= 3` affixes) + `GET /fetch` (`2nd/3rd`-floor) | `~410–590 ms` | Medium–High (`5:10:60`, `15:60:300`, `30:300:1800`) | **Tier 3** async Hideout pricing & Jackpot (`>= 1.5 Div`) verification |
+| **2** | **GGG `/api/trade2` via `DPB2MarketApp` (`:17890`)** | Authenticated `POST /search` (`securable`, top `<= 3` affixes) + `GET /fetch` (`2nd/3rd`-floor) | `~410–590 ms` | Medium–High (`5:10:60`, `15:60:300`, `30:300:1800`) | **Tier 3** async Hideout pricing & Jackpot (`>= 1.5 Div`) verification |
 | **3** | **`data.aurecueil.uk/poe2/current.json` + `poe.ninja` Exchange** | Zero-auth hourly R2 cache + 13-category Exchange JSON (`/stash/current/overview` returns `404` for PoE2 Uniques) | `54–188 ms` | None | Dynamic `Divine/Chaos/Exalt` scaling & Currency Exchange arbitrage |
 | **4** | **`poe2scout.com` (`api.poe2scout.com`)** | Open Swagger API (`<= 2 req/s`) | `~100–300 ms` | None | Periodic Unique `RenderArt` catalog refresh |
 | **5** | **StashSage (`rheinze08/StashSage`)** | XGBoost + $k$-NN (`k=10`) via `stashsage-serve.fly.dev` + `StashScrape` | `~300–800 ms` | Low | Reference only (hover-only, unsold-listing skew) |

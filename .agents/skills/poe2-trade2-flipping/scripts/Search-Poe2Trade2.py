@@ -233,7 +233,7 @@ def main() -> None:
     p.add_argument("--collapse", action="store_true", help="Collapse listings by account (API only; browser_url omits it)")
     p.add_argument("--stat", action="append", default=[], help="stat_id:min_value (or stat_id:weight with --weight)")
     p.add_argument("--weight", action="store_true", help="Use weighted stat group (requires MarketApp proxy or POE_SESSID)")
-    p.add_argument("--no-proxy", action="store_true", help="Bypass ForbiddenRitesMarketApp 127.0.0.1:17890 proxy")
+    p.add_argument("--no-proxy", action="store_true", help="Bypass DPB2MarketApp 127.0.0.1:17890 proxy")
     p.add_argument("--limit", type=int, default=5)
     p.add_argument("--sim-pob2", action="store_true", help="Simulate fetched items in local PoB Redux (127.0.0.1:7315)")
     p.add_argument("--pob-slot", default="", help="Override PoB2 slot name (e.g. 'Weapon 2', 'Body Armour', 'Belt')")

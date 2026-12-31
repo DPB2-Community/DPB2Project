@@ -3,9 +3,9 @@
   <strong>DPB2Project — DPB2 Academy Starter</strong><br/>
   <sub>
     <a href="../README.md">🏠 Home</a> ·
-    <a href="../ForbiddenRitesSuite/README.md">🤖 Suite</a> ·
+    <a href="../DPB2BotSuite/README.md">🤖 Suite</a> ·
     <a href="../Dpb2Supervisor/README.md">🖥️ Supervisor</a> ·
-    <a href="../ForbiddenRitesMarketApp/README.md">💰 MarketApp</a> ·
+    <a href="../DPB2MarketApp/README.md">💰 MarketApp</a> ·
     <a href="../DPBMcpEval/README.md">🔌 Plugins (McpEval)</a> ·
     <a href="../BuildProfiles/README.md">🧬 Build Profiles</a> ·
     <a href="../scripts/README.md">🛠️ Scripts</a> ·

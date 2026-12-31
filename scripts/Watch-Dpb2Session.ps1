@@ -133,7 +133,7 @@ function Test-BenignLogLineForLoop {
     param([string]$Line)
     return ($Line -match '\[NearbyAlert\]|\[Academy\] Player position|\[MoverTelemetry\]|\[FinishCurrentAction\]|Started Spacebar Sprint|Stopped Spacebar Sprint|frontier waypoints for AreaHash|Discovered GroundLoot|\[MechanicTracker\] (Discovered|Completed|Arrived at)|Escorting free-roaming Azmeri Wisp|ThirdPartyLoader\s+-|Logger\s+-\s+Resetting\s+\d+|\[InjectKeyEvent\d+\]|Yielding combat to LootAndInteractTask') -or
            ($Line -match '\[LootAndInteractTask\] (Seeking unactivated Waypoint|Moving to )|\[LootAndInteractTask\] Looting .*try=1/') -or
-           ($Line -match '\[ForbiddenRitesRoutine\] (Applied Contagion|Combo Essence Drain|Boss/Rare Essence Drain|Cast Unearth|Post-pack Unearth|Cast Frost Bomb|Cursed |Culling Strike|Cast Entangle|Cast Bone Blast|Deployed Dark Effigy|Orbiting Unique Boss|Proactive Boss Kiting|Triggered Convalescence)') -or
+           ($Line -match '\[LichChaosRoutine\] (Applied Contagion|Combo Essence Drain|Boss/Rare Essence Drain|Cast Unearth|Post-pack Unearth|Cast Frost Bomb|Cursed |Culling Strike|Cast Entangle|Cast Bone Blast|Deployed Dark Effigy|Orbiting Unique Boss|Proactive Boss Kiting|Triggered Convalescence)') -or
            ($Line -match '\[SquirechairRoutine\] (Cast |Closing to )') -or
            ($Line -match '\[FlaskAndDefenseTask\] (Used (Life|Mana) Flask|Activated Convalescence)') -or
            ($Line -match 'CoroutineStoppedException|\(recovering\)|BotManager - \[Stop\]|Suppressing .*exception') -or
@@ -220,7 +220,7 @@ function Step-LogLineCheck {
         }
     }
 
-    if ($Line -match "\[ForbiddenRitesRoutine\] (Applied Contagion|Combo Essence Drain|Boss/Rare Essence Drain|Cast Unearth|Cast Frost Bomb|Cursed |Culling Strike|Cast Entangle|Cast Bone Blast|Deployed Dark Effigy)" -or
+    if ($Line -match "\[LichChaosRoutine\] (Applied Contagion|Combo Essence Drain|Boss/Rare Essence Drain|Cast Unearth|Cast Frost Bomb|Cursed |Culling Strike|Cast Entangle|Cast Bone Blast|Deployed Dark Effigy)" -or
         $Line -match "\[SquirechairRoutine\] Cast ") {
         $Tracker.LastOffensiveCastSec = $NowSec
     }
@@ -237,7 +237,7 @@ function Step-LogLineCheck {
     elseif ($Line -match "Entering Town Portal") { $loopKey = "TownPortal" }
     elseif ($Line -match "Taking Caravan exit") { $loopKey = "CaravanExit" }
     elseif ($Line -match "remained on cursor|did not open after UseItem|RefundPassive.*returned") { $loopKey = "FailedUiOp" }
-    elseif ($Line -match "\[ForbiddenRitesMover\] Stuck detected") { $loopKey = "MoverStuck" }
+    elseif ($Line -match "\[DPB2PathMover\] Stuck detected") { $loopKey = "MoverStuck" }
     elseif ($Line -match "Adaptive Escape from .* hp=(8[5-9]|9\d|100)%,\s*es=([4-9]\d|100)%.*close=(1|2)\b") { $loopKey = "EscapeSpam" }
     elseif ((-not $Tracker.LastKnownIsTown) -and ($Line -match "Stationary at .* runRes=NoTasksRan")) { $loopKey = "NoTasksRan" }
     elseif ($Line -match "All local frontier nodes visited; cleared directional blocks") { $loopKey = "BreadcrumbChurn" }

@@ -16,7 +16,7 @@ support-gem setups, anoints, passive pivots, or upgrade targets.
 
 ## 1. Resolve Active League & Character Context
 
-1. Check the bot's active league and build profile in `DPB2_Live/Settings/Default/ForbiddenRitesBot.json` (`ActiveTrade2League`, `ActiveBuildProfileName`) and `DPB2_Live/Settings/Default/ForbiddenRitesRoutine.json` (skill toggles).
+1. Check the bot's active league and build profile in `DPB2_Live/Settings/Default/DPB2CoreBot.json` (`ActiveTrade2League`, `ActiveBuildProfileName`) and `DPB2_Live/Settings/Default/LichChaosRoutine.json` (skill toggles).
 2. Resolve the exact `leagueUrl` slug from the public metadata API:
    - `GET https://poe.ninja/poe2/api/data/build-index-state`
    - Maps display names (e.g., `"Runes of Aldur"` -> `runesofaldur`, `"Forbidden Rites"` -> `forbiddenrites`, `"Standard"` -> `standard`).

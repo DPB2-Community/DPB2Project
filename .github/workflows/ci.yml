@@ -34,7 +34,7 @@ jobs:
         run: dotnet build Dpb2Supervisor\Dpb2Supervisor.App\Dpb2Supervisor.App.csproj -c Release
       - name: Run Dpb2Supervisor Unit Tests
         run: dotnet test Dpb2Supervisor\Dpb2Supervisor.Tests\Dpb2Supervisor.Tests.csproj -c Release --verbosity normal
-      - name: Build ForbiddenRitesMarketApp (Release)
-        run: dotnet build ForbiddenRitesMarketApp\ForbiddenRitesMarketApp.csproj -c Release
-      - name: Run ForbiddenRitesMarketApp Unit Tests
-        run: dotnet test tests\ForbiddenRitesMarketApp.Tests\ForbiddenRitesMarketApp.Tests.csproj -c Release --verbosity normal
+      - name: Build DPB2MarketApp (Release)
+        run: dotnet build DPB2MarketApp\DPB2MarketApp.csproj -c Release
+      - name: Run DPB2MarketApp Unit Tests
+        run: dotnet test tests\DPB2MarketApp.Tests\DPB2MarketApp.Tests.csproj -c Release --verbosity normal

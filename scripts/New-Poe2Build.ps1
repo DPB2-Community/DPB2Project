@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Interactive & scriptable PoE2 Build Creator and Recommender for DPB2Project.
 .DESCRIPTION
@@ -48,15 +48,15 @@ if ([string]::IsNullOrWhiteSpace($OutProfileDir)) { $OutProfileDir = Join-Path $
 if ([string]::IsNullOrWhiteSpace($OutGuideDir)) { $OutGuideDir = Join-Path $RepoRoot "docs\builds" }
 
 $BuildCatalog = @(
-    @{ File = "Witch_ED_Contagion_Lich_1_0.json"; Name = "Witch ED/Contagion Lich (PoE2 1.0)"; Playstyle = "Caster"; Goals = @("LeagueStart", "Mapping", "Bossing"); Budget = "Starter"; Proven = $true; Routine = "ForbiddenRitesRoutine"; Filter = "ItemFilters/Shared_Lich_Squire_Meta_1_0.filter"; Summary = "All-rounder Chaos DoT caster from Act 1 through CI T15-T16 mapping." },
+    @{ File = "Witch_ED_Contagion_Lich_1_0.json"; Name = "Witch ED/Contagion Lich (PoE2 1.0)"; Playstyle = "Caster"; Goals = @("LeagueStart", "Mapping", "Bossing"); Budget = "Starter"; Proven = $true; Routine = "LichChaosRoutine"; Filter = "ItemFilters/Shared_Lich_Squire_Meta_1_0.filter"; Summary = "All-rounder Chaos DoT caster from Act 1 through CI T15-T16 mapping." },
     @{ File = "Squirechair_Autobomber_1_0.json"; Name = "Duelist Squirechair Autobomber (PoE2 1.0)"; Playstyle = "Melee"; Goals = @("Mapping", "Party", "Bossing"); Budget = "Mid"; Proven = $true; Routine = "SquirechairRoutine"; Filter = "ItemFilters/Shared_Lich_Squire_Meta_1_0.filter"; Summary = "Summon Squire + Whirling Assault autobomber with dedicated SquirechairRoutine and party aura/banner support." },
-    @{ File = "Witch_Minion_Varashta.json"; Name = "Witch Disciple of Varashta Minions"; Playstyle = "Minion"; Goals = @("LeagueStart", "Bossing", "Mapping"); Budget = "Starter"; Proven = $true; Routine = "ForbiddenRitesRoutine"; Filter = "ItemFilters/Witch_ED_Lich_1_0_Endgame_CI.filter"; Summary = "Minion & Djinn Spectre setup with CI ES scaling." },
-    @{ File = "Sorceress_Spark_CoC_Stormweaver.json"; Name = "Sorceress Spark CoC Stormweaver"; Playstyle = "Caster"; Goals = @("Mapping", "Bossing"); Budget = "High"; Proven = $true; Routine = "ForbiddenRitesRoutine"; Filter = "ItemFilters/Witch_ED_Lich_1_0_Endgame_CI.filter"; Summary = "High-budget Spark + Cast on Critical Comet CI Stormweaver." },
-    @{ File = "Witch_ED_Contagion_Lich.json"; Name = "Witch ED/Contagion Lich (Classic)"; Playstyle = "Caster"; Goals = @("LeagueStart", "Mapping"); Budget = "Starter"; Proven = $true; Routine = "ForbiddenRitesRoutine"; Filter = "ItemFilters/Witch_ED_Lich_1_0_Campaign.filter"; Summary = "Classic Lich Essence Drain + Contagion + Dark Effigy profile." },
-    @{ File = "Ranger_LightningArrow_Deadeye.json"; Name = "Ranger Lightning Arrow Deadeye"; Playstyle = "BowCrossbow"; Goals = @("LeagueStart", "Mapping"); Budget = "Starter"; Proven = $false; Routine = "ForbiddenRitesRoutine"; Filter = "ItemFilters/Shared_Lich_Squire_Meta_1_0.filter"; Summary = "Fast bow mapper profile (experimental routine tuning)." },
-    @{ File = "Mercenary_Crossbow_Witchhunter.json"; Name = "Mercenary Crossbow Witchhunter"; Playstyle = "BowCrossbow"; Goals = @("Bossing", "Mapping"); Budget = "Mid"; Proven = $false; Routine = "ForbiddenRitesRoutine"; Filter = "ItemFilters/Shared_Lich_Squire_Meta_1_0.filter"; Summary = "Crossbow Witchhunter profile (experimental routine tuning)." },
-    @{ File = "Monk_TempestFlurry_Invoker.json"; Name = "Monk Tempest Flurry Invoker"; Playstyle = "Melee"; Goals = @("Mapping", "Bossing"); Budget = "Mid"; Proven = $false; Routine = "ForbiddenRitesRoutine"; Filter = "ItemFilters/Shared_Lich_Squire_Meta_1_0.filter"; Summary = "Quarterstaff Tempest Flurry Invoker profile (experimental routine tuning)." },
-    @{ File = "Warrior_Sunder_Titan.json"; Name = "Warrior Sunder Titan"; Playstyle = "Melee"; Goals = @("LeagueStart", "Bossing"); Budget = "Starter"; Proven = $false; Routine = "ForbiddenRitesRoutine"; Filter = "ItemFilters/Shared_Lich_Squire_Meta_1_0.filter"; Summary = "Slam/Sunder Titan profile (experimental routine tuning)." }
+    @{ File = "Witch_Minion_Varashta.json"; Name = "Witch Disciple of Varashta Minions"; Playstyle = "Minion"; Goals = @("LeagueStart", "Bossing", "Mapping"); Budget = "Starter"; Proven = $true; Routine = "LichChaosRoutine"; Filter = "ItemFilters/Witch_ED_Lich_1_0_Endgame_CI.filter"; Summary = "Minion & Djinn Spectre setup with CI ES scaling." },
+    @{ File = "Sorceress_Spark_CoC_Stormweaver.json"; Name = "Sorceress Spark CoC Stormweaver"; Playstyle = "Caster"; Goals = @("Mapping", "Bossing"); Budget = "High"; Proven = $true; Routine = "LichChaosRoutine"; Filter = "ItemFilters/Witch_ED_Lich_1_0_Endgame_CI.filter"; Summary = "High-budget Spark + Cast on Critical Comet CI Stormweaver." },
+    @{ File = "Witch_ED_Contagion_Lich.json"; Name = "Witch ED/Contagion Lich (Classic)"; Playstyle = "Caster"; Goals = @("LeagueStart", "Mapping"); Budget = "Starter"; Proven = $true; Routine = "LichChaosRoutine"; Filter = "ItemFilters/Witch_ED_Lich_1_0_Campaign.filter"; Summary = "Classic Lich Essence Drain + Contagion + Dark Effigy profile." },
+    @{ File = "Ranger_LightningArrow_Deadeye.json"; Name = "Ranger Lightning Arrow Deadeye"; Playstyle = "BowCrossbow"; Goals = @("LeagueStart", "Mapping"); Budget = "Starter"; Proven = $false; Routine = "LichChaosRoutine"; Filter = "ItemFilters/Shared_Lich_Squire_Meta_1_0.filter"; Summary = "Fast bow mapper profile (experimental routine tuning)." },
+    @{ File = "Mercenary_Crossbow_Witchhunter.json"; Name = "Mercenary Crossbow Witchhunter"; Playstyle = "BowCrossbow"; Goals = @("Bossing", "Mapping"); Budget = "Mid"; Proven = $false; Routine = "LichChaosRoutine"; Filter = "ItemFilters/Shared_Lich_Squire_Meta_1_0.filter"; Summary = "Crossbow Witchhunter profile (experimental routine tuning)." },
+    @{ File = "Monk_TempestFlurry_Invoker.json"; Name = "Monk Tempest Flurry Invoker"; Playstyle = "Melee"; Goals = @("Mapping", "Bossing"); Budget = "Mid"; Proven = $false; Routine = "LichChaosRoutine"; Filter = "ItemFilters/Shared_Lich_Squire_Meta_1_0.filter"; Summary = "Quarterstaff Tempest Flurry Invoker profile (experimental routine tuning)." },
+    @{ File = "Warrior_Sunder_Titan.json"; Name = "Warrior Sunder Titan"; Playstyle = "Melee"; Goals = @("LeagueStart", "Bossing"); Budget = "Starter"; Proven = $false; Routine = "LichChaosRoutine"; Filter = "ItemFilters/Shared_Lich_Squire_Meta_1_0.filter"; Summary = "Slam/Sunder Titan profile (experimental routine tuning)." }
 )
 
 function Test-PobReduxOnline {
@@ -74,9 +74,9 @@ function Get-RoutineRecommendation([string]$ClassName, [string]$Ascendancy, [str
         return @{ Routine = "SquirechairRoutine"; Filter = "ItemFilters/Shared_Lich_Squire_Meta_1_0.filter"; Status = "Dedicated IRoutine" }
     }
     if ($combined -match "Witch|Sorceress|Lich|Stormweaver|Varashta|Essence Drain|Spark|Minion") {
-        return @{ Routine = "ForbiddenRitesRoutine"; Filter = "ItemFilters/Shared_Lich_Squire_Meta_1_0.filter"; Status = "Dedicated IRoutine" }
+        return @{ Routine = "LichChaosRoutine"; Filter = "ItemFilters/Shared_Lich_Squire_Meta_1_0.filter"; Status = "Dedicated IRoutine" }
     }
-    return @{ Routine = "ForbiddenRitesRoutine"; Filter = "ItemFilters/Shared_Lich_Squire_Meta_1_0.filter"; Status = "Experimental (generic fallback — tune skills in settings)" }
+    return @{ Routine = "LichChaosRoutine"; Filter = "ItemFilters/Shared_Lich_Squire_Meta_1_0.filter"; Status = "Experimental (generic fallback — tune skills in settings)" }
 }
 
 function Write-BuildGuideMarkdown {
@@ -98,7 +98,7 @@ function Write-BuildGuideMarkdown {
     $parent = Split-Path -Parent $GuidePath
     if (-not (Test-Path $parent)) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
 
-    $cliArgs = "--autostart --bot:ForbiddenRitesBot --routine:$($RoutineInfo.Routine) --mover:ForbiddenRitesMover"
+    $cliArgs = "--autostart --bot:DPB2CoreBot --routine:$($RoutineInfo.Routine) --mover:DPB2PathMover"
     $ksList = if ($Keystones -and $Keystones.Count -gt 0) { ($Keystones | ForEach-Object { "- ``$_``" }) -join "`n" } else { "- *(None specified — customize in `BuildProfiles/` JSON)*" }
     $uniqList = if ($TargetUniques -and $TargetUniques.Count -gt 0) { ($TargetUniques | ForEach-Object { "- ``$_``" }) -join "`n" } else { "- *(Rare-driven gear — see `StatWeights` in profile JSON)*" }
     $weapList = if ($PreferredWeapons -and $PreferredWeapons.Count -gt 0) { ($PreferredWeapons -join ", ") } else { "Any" }
@@ -153,8 +153,8 @@ $uniqList
 ---
 
 ## 5. Next Steps
-- **Load in DPB2**: Open `ForbiddenRitesBot` settings in DPB2 and select ``$ProfileRelPath``.
-- **Review & Tune**: Adjust `LifeFlaskPercent`, `EnergyShieldSkillPercent`, and `ActiveTrade2League` in `ForbiddenRitesSettings`.
+- **Load in DPB2**: Open `DPB2CoreBot` settings in DPB2 and select ``$ProfileRelPath``.
+- **Review & Tune**: Adjust `LifeFlaskPercent`, `EnergyShieldSkillPercent`, and `ActiveTrade2League` in `DPB2CoreSettings`.
 $pobNote
 "@
     Set-Content -Path $GuidePath -Value $md -Encoding UTF8

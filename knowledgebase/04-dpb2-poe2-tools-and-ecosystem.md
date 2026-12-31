@@ -323,13 +323,13 @@ AOB Scan: "48 39 2D ?? ?? ?? ?? 0F 85"
 
 All 16 curated open-source PoE2 JSON/text datasets from the `exCore2` GitHub organization and the `Core for PoE2` Discord (`#plugin-releases`, `#reagent-forum`, `#dev-talk`) are archived locally under `evidence/excore2`:
 
-| Local Evidence File | Upstream Repository | Size | Purpose & Integration into `ForbiddenRitesSuite` |
+| Local Evidence File | Upstream Repository | Size | Purpose & Integration into `DPB2BotSuite` |
 | :--- | :--- | :---: | :--- |
 | `evidence/excore2/radar-targets.json` | `exCore2/Radar` | `61 KB` | Covers `93` PoE2 Area IDs (`G1_1`–`G4_11_2`, Interludes `P1_1`–`P3_7`, Endgame Towers `MapLostTowers`/`MapAlpineRidge`/`MapBluff`/`MapMesa`/`MapSwampTower`, and `Sanctum*`) with exact `.tdt` tiles, boss rooms, permanent stat quests, and skip flags (`Mud Burrow`). |
 | `evidence/excore2/exilecampaigns2-route.json` | `syrairc/ExileCampaigns2` | `603 KB` | Complete unified PoE2 campaign route store mapping every campaign step to `QuestFlag` IDs (`SamuelZombieAttackSeen`), entity `Path` matches (`GallowsTutorialChest2`), and transitions. Accompanied by `evidence/excore2/exilecampaigns2-area-objectives.json`, `evidence/excore2/exilecampaigns2-area-targets.json`, and `evidence/excore2/exilecampaigns2-area-transitions.json`. |
-| `evidence/excore2/threatsense-effect-rules.json` | `devklex/ThreatSense` | `20 KB` | Lethal ground explosions, Volatiles (`VolatilePlants`, `VolatileRocks`, `LivingCrystals`, `flameblood_volatile`), Bearers, Drowning Orbs, Mana Siphon, and Abyss hazards integrated into [`ForbiddenRitesRoutine.cs`](../ForbiddenRitesSuite/ForbiddenRitesRoutine/ForbiddenRitesRoutine.cs). |
-| `evidence/excore2/reagent-custom-ailments.json` | `exCore2/ReAgent` | `1.7 KB` | Maps 12 hazard categories to exact PoE2 internal `Buff` names (`puncture_moving`, `corrupted_blood_rain`, `ground_fire_burn`, `searing_bond_in_beam`, `ground_desecration`, `viper_strike_orb`), integrated into `FlaskAndDefenseTask` in [`ForbiddenRitesBot.cs`](../ForbiddenRitesSuite/ForbiddenRitesBot/ForbiddenRitesBot.cs). |
-| `evidence/excore2/minimapicons-ignored-entities.txt` & `evidence/excore2/minimapicons-mod-alerts.txt` | `exCore2/MinimapIcons` | `4.6 KB` | Invincible Delirium/Ritual/Ground-effect daemon entity blacklist (`IsIgnoredDaemonEntity`) and lethal monster on-death mod strings (`Volatile`, `Bearers`, `Thorns`) integrated into [`ForbiddenRitesRoutine.cs`](../ForbiddenRitesSuite/ForbiddenRitesRoutine/ForbiddenRitesRoutine.cs). |
+| `evidence/excore2/threatsense-effect-rules.json` | `devklex/ThreatSense` | `20 KB` | Lethal ground explosions, Volatiles (`VolatilePlants`, `VolatileRocks`, `LivingCrystals`, `flameblood_volatile`), Bearers, Drowning Orbs, Mana Siphon, and Abyss hazards integrated into [`LichChaosRoutine.cs`](../DPB2BotSuite/LichChaosRoutine/LichChaosRoutine.cs). |
+| `evidence/excore2/reagent-custom-ailments.json` | `exCore2/ReAgent` | `1.7 KB` | Maps 12 hazard categories to exact PoE2 internal `Buff` names (`puncture_moving`, `corrupted_blood_rain`, `ground_fire_burn`, `searing_bond_in_beam`, `ground_desecration`, `viper_strike_orb`), integrated into `FlaskAndDefenseTask` in [`DPB2CoreBot.cs`](../DPB2BotSuite/DPB2CoreBot/DPB2CoreBot.cs). |
+| `evidence/excore2/minimapicons-ignored-entities.txt` & `evidence/excore2/minimapicons-mod-alerts.txt` | `exCore2/MinimapIcons` | `4.6 KB` | Invincible Delirium/Ritual/Ground-effect daemon entity blacklist (`IsIgnoredDaemonEntity`) and lethal monster on-death mod strings (`Volatile`, `Bearers`, `Thorns`) integrated into [`LichChaosRoutine.cs`](../DPB2BotSuite/LichChaosRoutine/LichChaosRoutine.cs). |
 | `evidence/excore2/runes-of-aldur-recipes.json` | `darkfirechanell-lab/RunesOfAldur` | `68 KB` | Maps all 33 `Runes of Aldur` internal IDs (`RemnantRune*`, `RemnantRareRune*`) and every Runeshape Combination recipe to its exact reward. |
 | `evidence/excore2/mapmodhelper-waystone-data.json` | `devklex/MapModHelper` | `40 KB` | Waystone affix catalog mapping every PoE2 map mod to generated stats (`Monster Effectiveness`, `Item Rarity`, `Pack Size`, `Monster Rarity`, `Waystone Drop Chance`). |
 | `evidence/excore2/exilemaps-maps.json`, `evidence/excore2/exilemaps-content.json`, `evidence/excore2/exilemaps-rumors.json`, `evidence/excore2/exilemaps-ritualmods.json` | `exCore2/ExileMaps` | `68 KB` | Endgame Atlas layout weights, biome tags, mechanic weights (`Anomaly Map Boss = 6.5`, `Corrupted Nexus = 5.0`), Island Rumors, and `RitualRite*` Foretold Bounties. |
@@ -351,7 +351,7 @@ All 16 curated open-source PoE2 JSON/text datasets from the `exCore2` GitHub org
   4. **`Price Market` (`Price.Market.zip` -> `Price_Market.exe`, Paid/Freemium)**: Live PoE2 (`Forbidden Rites`) market tracker featuring a **Payment Optimization (Arbitrage)** panel that computes `% Savings vs Base Price (1h/4h/12h/24h)` across `Divine`, `Exalt`, `Chaos`, and `Annul` quotes.
   5. **`Auto Craft` (`Auto.Craft.zip` -> `Auto Craft.exe` / `QoL1.exe`, Paid)**: OpenCV/Tesseract screen roller for PoE2 (`Perfect Orb of Transmutation` + `Perfect Orb of Augmentation` + `Orb of Annulment`, `Chaos Orb`, `Divine Orb`) using weighted Prefix/Suffix mod groups. Superseded in DPB2 by direct `Item.Stats` / `Item.Affixes` memory reads.
   6. **`Auto Trade` (`Auto.Trade.zip` -> `ALS.exe` / `Live search C#.exe`, Paid)**: Monitors up to 20 `pathofexile.com/trade2/search/poe2/...` live search links, whispers/buys bulk or item listings (`Skip 'In Demand' Items`, `Check item before buy`, `Time-life: 10s`), and auto-stashes when inventory is full.
-  7. **`POE2 Flask` (`POE2.Flask.zip` -> `Flask 2.exe`, Free)**: External Life/Mana/Shield % flask trigger, auto-pause/logout at low HP, and `F10` 5x12 grid auto-stasher. Superseded by `FlaskAndDefenseTask` in `ForbiddenRitesBot`.
+  7. **`POE2 Flask` (`POE2.Flask.zip` -> `Flask 2.exe`, Free)**: External Life/Mana/Shield % flask trigger, auto-pause/logout at low HP, and `F10` 5x12 grid auto-stasher. Superseded by `FlaskAndDefenseTask` in `DPB2CoreBot`.
 
 ---
 
@@ -361,22 +361,22 @@ All 16 curated open-source PoE2 JSON/text datasets from the `exCore2` GitHub org
   - **Legacy Local Build (`v0.9.4f`, 2025-11-11)**: [`%USERPROFILE%\Documents\POEFUN\ExiledBot 2 Beta v0.9.4f\ExiledBot2Premium.dll`](file:///%USERPROFILE%/Documents/POEFUN/ExiledBot%202%20Beta%20v0.9.4f/ExiledBot2Premium.dll) (`13,545,984` bytes, SHA-256: `5d8e0a578ce9dbfe83be3d4d09329453a05bf655da00107a5c972353a1d2bc1b`, REA Evidence ID: `ev_71cd3158adddc808ff36ecb36bff5e177a688866ac9667524bfc08548f522b31`).
   - **Latest Upstream Build (`v0.11.0b`, 2026-11-07 for PoE2 `0.5.5f`)**: [`%USERPROFILE%\Documents\POEFUN\ExiledBot 2 Beta v0.11.0b\ExiledBot2Premium.dll`](file:///%USERPROFILE%/Documents/POEFUN/ExiledBot%202%20Beta%20v0.11.0b/ExiledBot2Premium.dll) (`10,156,032` bytes, SHA-256: `b958e14fc6e37b395064ed909e6b63877a12d23fd1da9230b413a93b1aeb1a7a`, REA Evidence ID: `ev_604a86397c5128181a2c09a2a643328b5107a79e05eaa7164dcc039d28cd07c1`).
   - **Archived Configs & Datasets**: `evidence/exiledbot2` (`runeshape_rewards.txt`, `RUNES OF ALDUR - 0.6.IPD`, `Maps-default.ipd`, `config.ini`).
-- **Key Subsystems & Integrated Knowledge in `ForbiddenRitesSuite`**:
-  1. **Combat Positioning (`Escape` / `Wiggle` / `Adaptive` + Boss Circling)** -> Integrated into [`ForbiddenRitesRoutine.cs`](../ForbiddenRitesSuite/ForbiddenRitesRoutine/ForbiddenRitesRoutine.cs):
+- **Key Subsystems & Integrated Knowledge in `DPB2BotSuite`**:
+  1. **Combat Positioning (`Escape` / `Wiggle` / `Adaptive` + Boss Circling)** -> Integrated into [`LichChaosRoutine.cs`](../DPB2BotSuite/LichChaosRoutine/LichChaosRoutine.cs):
      - **Reactive Hit-Window Tracking (`RecordPlayerHitWindow`)**: Tracks `Health + EnergyShield` drops across a `2000ms` window (`damage_tracking_window = 2000`, `damage_hits_threshold = 3`).
      - **Lateral Wiggle (`TryGetWigglePosition`)**: Steps laterally (`±90°` with `±25°` jitter) when taking `>= 3` burst hits in `2000ms` or engaging `>= 2` monsters while healthy.
      - **Adaptive Escape**: Forces escape kiting when `HealthPercent < 40%`, `EnergyShieldPercent < 30%`, `ManaPercent < 20%` (`v0.10.1c` `adaptive_mana_escape_threshold`), `>= 5` hostiles within `28f`, or during Unique boss fights below `60%` HP.
      - **Wall-Aware Unique Boss Circling (`TryGetBossCirclingPosition`)**: Orbits `Rarity.Unique` bosses in `45°` increments at `28` units (`100%`/`75%`/`55%` fallback radii), snapping unwalkable boss coordinates via `ExilePather.FastWalkablePositionFor` and reversing orbit direction (`CW <-> CCW`) when blocked by arena walls.
-  2. **Priority Target Archetypes (`GetPriorityTargetBonus`) & Invincible Entities (`IgnoredDaemonSubstrings`)** -> Integrated into [`ForbiddenRitesRoutine.cs`](../ForbiddenRitesSuite/ForbiddenRitesRoutine/ForbiddenRitesRoutine.cs):
+  2. **Priority Target Archetypes (`GetPriorityTargetBonus`) & Invincible Entities (`IgnoredDaemonSubstrings`)** -> Integrated into [`LichChaosRoutine.cs`](../DPB2BotSuite/LichChaosRoutine/LichChaosRoutine.cs):
      - **River Hags (`+45.0`)**: Prioritizes `RiverHag` / `"River Hag"` (`v0.10.1`) before they summon lethal `DrowningOrb`s.
      - **Undead Raisers / Necromancers (`+35.0`)**: Prioritizes `Necromancer`, `RaiseUndead`, `Summoner`, `UndeadShaman`, and `Reviver` (`kill_raise_undead_first`) ahead of summoned fodder.
      - **Invincible Entities**: Added `CaptainRothBossCannon`, `Azmerian`, `SpiritOfTheOwl`, `OwlSpirit`, `AbyssFish`, `Abyss_Fish`, `SkeletonSoldierRangedMapBossClone`, `BloodlinesGhostTotem`, `Monsters/Parasites`, and `NecromancerOrb`.
-  3. **3-Stage Escalating Unstuck & Body-Block Detection (`PerformStuckRecovery`)** -> Integrated into [`ForbiddenRitesMover.cs`](../ForbiddenRitesSuite/ForbiddenRitesMover/ForbiddenRitesMover.cs):
+  3. **3-Stage Escalating Unstuck & Body-Block Detection (`PerformStuckRecovery`)** -> Integrated into [`DPB2PathMover.cs`](../DPB2BotSuite/DPB2PathMover/DPB2PathMover.cs):
      - Detects live body-blocking actors (`Distance <= 10f`) and escalates from Stage 1 (perpendicular hop + Dodge Roll) -> Stage 2 (`_stuckCounter >= 3`: reverse-diagonal retreat hop + Dodge Roll) -> Stage 3 (`_stuckCounter >= 4`: `ExilePather.Reload(true)`).
-  4. **Updated `v0.11.0b` Endgame Atlas Node Filter (`IsIgnoredEndgameAtlasNode`) & Waystone Brick Mods (`EvaluateWaystoneScore`)** -> Integrated into [`Poe2LootTriageEngine.cs`](../ForbiddenRitesSuite/ForbiddenRitesBot/Poe2LootTriageEngine.cs):
+  4. **Updated `v0.11.0b` Endgame Atlas Node Filter (`IsIgnoredEndgameAtlasNode`) & Waystone Brick Mods (`EvaluateWaystoneScore`)** -> Integrated into [`Poe2LootTriageEngine.cs`](../DPB2BotSuite/DPB2CoreBot/Poe2LootTriageEngine.cs):
      - Filters out the `v0.11.0b` multi-floor/broken-transition nodes (`Sinkhole`, `The Molten Vault`, `The Silent Cave`, `Sprawling Jungle`, `Ruins of Kingsmarch`, `Monastery of the Keepers`, etc.) while allowing `Mire`, `Riverside`, `Blooming Field`, `Necropolis`, and `Sandspit`.
      - Detects `MaximumPlayerResistances`, `PenetrateElementalResistances`, `LifeAndEsRecovery`, `CooldownRecovery`, `TemporalChains`, and `Enfeeble` waystone brick mods.
-  5. **Runeshape Named Boons (`ScoreRuneshapeRewardText`), Highlight Unstucker (`Keys.Z`), World Levers (`IsPriorityInteractiveMetadataOrName`) & Encounter Anchoring** -> Integrated into [`ForbiddenRitesBot.cs`](../ForbiddenRitesSuite/ForbiddenRitesBot/ForbiddenRitesBot.cs):
+  5. **Runeshape Named Boons (`ScoreRuneshapeRewardText`), Highlight Unstucker (`Keys.Z`), World Levers (`IsPriorityInteractiveMetadataOrName`) & Encounter Anchoring** -> Integrated into [`DPB2CoreBot.cs`](../DPB2BotSuite/DPB2CoreBot/DPB2CoreBot.cs):
      - Scores top `v0.11.0b` Runeshape rewards (`Olroth's Boon`, `Vorana's Boon`, `Uhtred's Boon`, `Medved's Boon`, `Aldur's Legacy`, `Aldur's Saga`, `Perfect Chaos Orb`, `Perfect Exalted Orb`, `Astrid's Creativity`, `Serle's Triumph`, `Uhtred's Saga`, `Masterwork Rune`, `Celestial Alloy`, `Cadigan's Epiphany`, `Charging Rune`, `Vision Rune`).
      - Double-taps `Keys.Z` on loot attempt `3/4` to reset displaced 2D ground item labels.
      - Interacts with `AtlasPointDoodad` (boss skill books), `BossChainAnchor`, `FlowingMetal_StartButton`, `PrisonLever`, `TortureLever`, `DoorLever`, `CryptSecretDoorSwitch`, `LiftLower_Transition`, `BossPlatformLever`, `PrecursorBeaconEast`, `SummonDoryani`, `MirrorKalandraPrimer`, `SimulacrumEscalationShard`, and `SimulacrumEndMirror`.
@@ -390,35 +390,35 @@ All 16 curated open-source PoE2 JSON/text datasets from the `exCore2` GitHub org
 
 ---
 
-## 15. October–November 2026 GitHub Ecosystem Discovery & `ForbiddenRitesSuite` Upgrades (Added 2026-11-09)
+## 15. October–November 2026 GitHub Ecosystem Discovery & `DPB2BotSuite` Upgrades (Added 2026-11-09)
 
-A live sweep of GitHub (`https://api.github.com/search/repositories` for `DreamPoeBot`, `poe2`, `exCore2`, `RunesOfAldur`, `AzmeriWisp`, `WellWise`, `RitualRollRanges`, `AutoExpedition`) identified 9 newly published or updated October–November 2026 repositories, 28 source/dataset files of which have been archived in `evidence/excore2` and integrated into `ForbiddenRitesSuite`:
+A live sweep of GitHub (`https://api.github.com/search/repositories` for `DreamPoeBot`, `poe2`, `exCore2`, `RunesOfAldur`, `AzmeriWisp`, `WellWise`, `RitualRollRanges`, `AutoExpedition`) identified 9 newly published or updated October–November 2026 repositories, 28 source/dataset files of which have been archived in `evidence/excore2` and integrated into `DPB2BotSuite`:
 
 1. **`bnc-anonymous/AutoExpedition` (`2026-10-29`, C#)**:
    - **Archived Files**: `evidence/excore2/autoexpedition-must-avoid-mods.cs`, `evidence/excore2/autoexpedition-tablet-mods.cs`, `evidence/excore2/autoexpedition-roll-recipes.cs`, `evidence/excore2/autoexpedition-weight-defaults.json`.
-   - **Integrated into `ForbiddenRitesSuite`**:
+   - **Integrated into `DPB2BotSuite`**:
      - `ExpeditionRuneshapeTask.MustAvoidExpeditionMods` & `HasMustAvoidExpeditionDownside` (blocking `ExpeditionRelicDownsideImmuneChaosDamage`, `ImmunePhysicalDamage`, `ImmuneToCurses`, `GrantNoFlaskCharges`, `RegenerateLifeEveryFourSeconds`).
      - Liquid Verisium rerolling (`remnant.CanReroll` + `remnant.Reroll()`) when a remnant has a build-bricking downside or low-tier recipe (`< 200`).
      - Multi-charge explosive chain planning via `LokiPoe.InstanceInfo.Expedition.TryCreatePlanner(out var planner)` + `planner.EvaluatePosition(pos)`.
      - Precursor Tablet scoring (`Poe2LootTriageEngine.EvaluatePrecursorTabletScore`) & 3-to-1 `ReforgingBenchUi` automation (`TownVendorAndStashTask.TryProcessReforgingBenchThreeToOneAsync`).
 2. **`bnc-anonymous/RitualRollRanges` (`2026-11-05`, C#)**:
    - **Archived Files**: `evidence/excore2/ritualrollranges-Rolls.cs`, `evidence/excore2/ritualrollranges-RitualRolls.cs`, `evidence/excore2/ritualrollranges-RuleSet.cs`, `evidence/excore2/ritualrollranges-rules.json`.
-   - **Integrated into `ForbiddenRitesSuite`**:
+   - **Integrated into `DPB2BotSuite`**:
      - Zero-hover Unique Roll-Percentile Scorer (`Poe2LootTriageEngine.CalculateUniqueRollQualityPercent` & `EvaluateUniqueRollQualityFromRanges`) reading `ModAffix.Values` and `ModAffix.Stats[i].Min`/`Max` (with drawback inversion).
      - `TownVendorAndStashTask` automatically stashes (and never vendors) any Identified Unique rolling `>= 85%` (`isNearPerfect`).
      - `LootAndInteractTask.HandleRitualFavorsShopUiAsync` opens `ShowRitualRewardUi.OpenRitualRewardPannel()` when rituals are complete (`RitualsRemaining == 0 && Tributes >= 150`), inspects `RitualFavorsUi.InventoryControl`, and buys or defers high-value currency, Omens, `Audience with the King`, and `>= 85%` Uniques.
 3. **`devklex/WellWise` (`2026-10-18`, C#)**:
    - **Archived Files**: `evidence/excore2/wellwise-WellOfSoulsTierResolver.cs`, `evidence/excore2/wellwise-WellWise.cs`, `evidence/excore2/wellwise-ItemClassMatcher.cs`.
-   - **Integrated into `ForbiddenRitesSuite`**:
+   - **Integrated into `DPB2BotSuite`**:
      - `Poe2LootTriageEngine.ScoreWellOfSoulsUnveilOption` scores unveiled/desecrated modifiers for Witch/Lich (`+Level of all Chaos/Spell/Minion Skills` > `Spirit` > `Movement Speed` > `Cast Speed / Chaos Damage / DoT` > `ES / Life / Chaos Res`) with numeric magnitude tie-breaking, and `LootAndInteractTask.HandleWellOfSoulsUnveilingUiAsync` handles `TheGenesisTreeUi` and `LokiPoe.ObjectManager.WellOfSouls`.
 4. **`ParogDev/WhatsAnAzmeriWisp` (`2026-10-12`, C#) & `ParogDev/WhatsARoute` (`2026-10-08`)**:
    - **Archived Files**: `evidence/excore2/azmeriwisp-WispClassifier.cs`, `evidence/excore2/azmeriwisp-PossessionInfo.cs`, `evidence/excore2/azmeriwisp-DaemonInfo.cs`, `evidence/excore2/azmeriwisp-empower-stats.json`, `evidence/excore2/whatsaroute-route.json`.
-   - **Integrated into `ForbiddenRitesSuite`**:
+   - **Integrated into `DPB2BotSuite`**:
      - `ZoneExplorerTask.TryFindRoamingAzmeriWispEscortTarget` escorts free-roaming `TormentedSpiritofthe*` wisps within `65f` while ignoring riding possession daemons (`PossesedDaemon` / `PossessedDaemon`).
-     - `ForbiddenRitesRoutine.GetAzmeriSpiritEmpowermentBonus` boosts target priority on `SpiritPossessed*` (`+55` + `+5` per `tormented_spirit_power` stack) and `SpiritTouched*` (`+25`) monsters while blacklisting `PossesedDaemon` from direct targeting.
+     - `LichChaosRoutine.GetAzmeriSpiritEmpowermentBonus` boosts target priority on `SpiritPossessed*` (`+55` + `+5` per `tormented_spirit_power` stack) and `SpiritTouched*` (`+25`) monsters while blacklisting `PossesedDaemon` from direct targeting.
 5. **DPB2-Specific Repositories (`Nehludov76/DreamPoeBot_Wiki`, `SSJ4-dev/dpb-uiexplorer`, `afkhideout-cell/DreamPoeBot-Launcher`, `ets-public/ets-guide-dpb2`)**:
    - Archived the complete `1.7 MB` SDK documentation registry (`evidence/excore2/dpb2-wiki-registry.json`) from `Nehludov76/DreamPoeBot_Wiki`.
-   - Replaced the paid/obfuscated `SSJ4-dev/dpb-uiexplorer` loader with a free, open C# `LocalUiAndEntityInspector` inside [`ForbiddenRitesBot.cs`](../ForbiddenRitesSuite/ForbiddenRitesBot/ForbiddenRitesBot.cs) (`DumpUiAndEntitySnapshotToJson` / `Message("DumpUiSnapshot")`), writing structured JSON snapshots of open UI panels and nearby entities to `Logs/UiSnapshots/`.
+   - Replaced the paid/obfuscated `SSJ4-dev/dpb-uiexplorer` loader with a free, open C# `LocalUiAndEntityInspector` inside [`DPB2CoreBot.cs`](../DPB2BotSuite/DPB2CoreBot/DPB2CoreBot.cs) (`DumpUiAndEntitySnapshotToJson` / `Message("DumpUiSnapshot")`), writing structured JSON snapshots of open UI panels and nearby entities to `Logs/UiSnapshots/`.
 
 
 
