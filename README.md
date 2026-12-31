@@ -136,6 +136,17 @@ When DPB2's autonomous bot loop is stopped (`BotRunning == false`), you can cont
 
 ## Quick Start: Build, Configure & First Launch
 
+```mermaid
+flowchart TD
+    A["1. Clone Repo & Supply DPB2<br/>(.\DPB2_Live\ + .NET 10 SDK)"] --> B{"2. Pick or Create a Build"}
+    B -->|"AI Assistant"| C["AI_ONBOARDING.md<br/>Setup + Build Creator prompt"]
+    B -->|"PowerShell Wizard"| D["scripts\New-Poe2Build.ps1<br/>4 questions or PoB2 / pobb.in / Mobalytics / poe.ninja"]
+    C --> E["3. Configure & Build<br/>appsettings.json + dotnet build + Sync-ItemFilters.ps1"]
+    D --> E
+    E --> F["4. First Launch<br/>.\scripts\Start-Supervisor.ps1"]
+    F --> G["5. Open Web Portal<br/>http://localhost:5150/ (12 Live Tabs)"]
+```
+
 ### Step 1: Build & Test `Dpb2Supervisor` (No DPB2 binaries required)
 ```powershell
 dotnet test Dpb2Supervisor\Dpb2Supervisor.Tests\Dpb2Supervisor.Tests.csproj -c Release
