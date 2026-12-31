@@ -1,6 +1,24 @@
+<p>
+  <img src="../docs/images/logo.png" alt="DPB2Project" width="44" align="left" />
+  <strong>DPB2Project — Utility Scripts</strong><br/>
+  <sub>
+    <a href="../README.md">🏠 Home</a> ·
+    <a href="../ForbiddenRitesSuite/README.md">🤖 Suite</a> ·
+    <a href="../Dpb2Supervisor/README.md">🖥️ Supervisor</a> ·
+    <a href="../ForbiddenRitesMarketApp/README.md">💰 MarketApp</a> ·
+    <a href="../DPBMcpEval/README.md">🔌 Plugins (McpEval)</a> ·
+    <a href="../BuildProfiles/README.md">🧬 Build Profiles</a> ·
+    <b>🛠️ Scripts</b> ·
+    <a href="../knowledgebase/README.md">📚 Knowledgebase</a>
+  </sub>
+</p>
+<br clear="left"/>
+
 # Utility Scripts (`scripts/`)
 
 Helper PowerShell and Python scripts for building, launching, verifying, and monitoring **DPB2Project**.
+
+> **Most Used**: [`Start-Supervisor.ps1`](Start-Supervisor.ps1) (launch), [`Verify-Dpb2Stack.ps1`](Verify-Dpb2Stack.ps1) (full test suite), [`Sync-ItemFilters.ps1`](Sync-ItemFilters.ps1) (copy PoE2 filters), and [`Invoke-McpTool.ps1`](Invoke-McpTool.ps1) (`@poe` in-game control).
 
 ## Setup, Build & Sync
 | Script | Purpose |

@@ -1,8 +1,33 @@
+<p>
+  <img src="../docs/images/logo.png" alt="DPB2Project" width="44" align="left" />
+  <strong>DPB2Project — ForbiddenRitesSuite</strong><br/>
+  <sub>
+    <a href="../README.md">🏠 Home</a> ·
+    <b>🤖 Suite</b> ·
+    <a href="../Dpb2Supervisor/README.md">🖥️ Supervisor</a> ·
+    <a href="../ForbiddenRitesMarketApp/README.md">💰 MarketApp</a> ·
+    <a href="../DPBMcpEval/README.md">🔌 Plugins (McpEval)</a> ·
+    <a href="../BuildProfiles/README.md">🧬 Build Profiles</a> ·
+    <a href="../scripts/README.md">🛠️ Scripts</a> ·
+    <a href="../knowledgebase/README.md">📚 Knowledgebase</a>
+  </sub>
+</p>
+<br clear="left"/>
+
 # ForbiddenRitesSuite
 
 The core **DreamPoeBot2 (DPB2)** C# extension suite for **Path of Exile 2 (PoE2)**, targeting `net10.0-windows` (`x64`).
 
 > **Looking for DPB2 `IPlugin` plugins?** `ForbiddenRitesSuite` contains the `IBot`, `IRoutine`, and `IPlayerMover` extensions; standalone **`IPlugin`** implementations live in [`../DPBMcpEval/`](../DPBMcpEval/README.md) (`McpEvalPlugin`) and [`../dpb2-academy-starter/`](../dpb2-academy-starter/README.md) (`AcademyObserver`, `AcademyNearbyAlert`).
+
+```mermaid
+flowchart LR
+    DPB2["DreamPoeBot2 Host"] --> Bot["ForbiddenRitesBot (IBot)<br/>Tasks · Loot · Stash · Trade"]
+    Bot --> Witch["ForbiddenRitesRoutine (IRoutine)<br/>Witch ED / Contagion / Minion"]
+    Bot --> Duelist["SquirechairRoutine (IRoutine)<br/>Duelist Squirechair Autobomber"]
+    Bot --> Mover["ForbiddenRitesMover (IPlayerMover)<br/>ExilePather · Dodge · Unstuck"]
+    DPB2 -.->|"Optional IPlugin"| Mcp["../DPBMcpEval (McpEvalPlugin)<br/>@poe · :5100/mcp"]
+```
 
 ## Projects
 

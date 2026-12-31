@@ -1,4 +1,31 @@
-# Your first DPB2 extensions
+<p>
+  <img src="../docs/images/logo.png" alt="DPB2Project" width="44" align="left" />
+  <strong>DPB2Project — DPB2 Academy Starter</strong><br/>
+  <sub>
+    <a href="../README.md">🏠 Home</a> ·
+    <a href="../ForbiddenRitesSuite/README.md">🤖 Suite</a> ·
+    <a href="../Dpb2Supervisor/README.md">🖥️ Supervisor</a> ·
+    <a href="../ForbiddenRitesMarketApp/README.md">💰 MarketApp</a> ·
+    <a href="../DPBMcpEval/README.md">🔌 Plugins (McpEval)</a> ·
+    <a href="../BuildProfiles/README.md">🧬 Build Profiles</a> ·
+    <a href="../scripts/README.md">🛠️ Scripts</a> ·
+    <a href="../knowledgebase/README.md">📚 Knowledgebase</a>
+  </sub>
+</p>
+<br clear="left"/>
+
+# Your first DPB2 extensions (`dpb2-academy-starter/`)
+
+Starter C# templates for learning **DreamPoeBot2** `IPlugin`, `IBot`, `IRoutine`, and `IPlayerMover` development.
+
+| Starter Project | Type | Best For |
+| :--- | :--- | :--- |
+| **`AcademyObserver`** / **`AcademyNearbyAlert`** | `IPlugin` | Learning DPB2 **Plugins** (`ITickEvents`, `JsonSettings`, WPF UI) |
+| **`AcademyBot`** / **`AcademyTasksBot`** | `IBot` | Learning bot lifecycles & `ITask` pipelines |
+| **`AcademyRoutine`** / **`AcademyMover`** | `IRoutine` / `IPlayerMover` | Learning combat rotations & movement |
+| **`AcademySettings`** / **`AcademyWorkshop`** | Settings / Action | Learning settings persistence & gated actions |
+
+---
 
 New to DPB? Start with the focused **Nearby Alert** course at
 https://dreampoebot.com/developers/learn/first-automation . It has its own two-project

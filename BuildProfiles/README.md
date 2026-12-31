@@ -1,6 +1,24 @@
+<p>
+  <img src="../docs/images/logo.png" alt="DPB2Project" width="44" align="left" />
+  <strong>DPB2Project — BuildProfiles</strong><br/>
+  <sub>
+    <a href="../README.md">🏠 Home</a> ·
+    <a href="../ForbiddenRitesSuite/README.md">🤖 Suite</a> ·
+    <a href="../Dpb2Supervisor/README.md">🖥️ Supervisor</a> ·
+    <a href="../ForbiddenRitesMarketApp/README.md">💰 MarketApp</a> ·
+    <a href="../DPBMcpEval/README.md">🔌 Plugins (McpEval)</a> ·
+    <b>🧬 Build Profiles</b> ·
+    <a href="../scripts/README.md">🛠️ Scripts</a> ·
+    <a href="../knowledgebase/README.md">📚 Knowledgebase</a>
+  </sub>
+</p>
+<br clear="left"/>
+
 # Build Profiles (`BuildProfiles/`)
 
 Stage-aware Path of Exile 2 build profiles consumed by [`Poe2BuildProfileEngine.cs`](../ForbiddenRitesSuite/ForbiddenRitesBot/Poe2BuildProfileEngine.cs) to drive passive allocation, gem setups, gear scoring, and upgrade gates.
+
+> **New here?** Pick your class profile below (or generate one from any PoB2 share code using [`Export-Pob2BuildProfile.ps1`](../scripts/Export-Pob2BuildProfile.ps1)) and select it in `ForbiddenRitesBot` settings.
 
 ## Included Profiles & Routines by Character Build Type
 

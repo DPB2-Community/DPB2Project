@@ -1,4 +1,40 @@
-# DPBMcpEval
+<p>
+  <img src="../docs/images/logo.png" alt="DPB2Project" width="44" align="left" />
+  <strong>DPB2Project — DPBMcpEval (IPlugin)</strong><br/>
+  <sub>
+    <a href="../README.md">🏠 Home</a> ·
+    <a href="../ForbiddenRitesSuite/README.md">🤖 Suite</a> ·
+    <a href="../Dpb2Supervisor/README.md">🖥️ Supervisor</a> ·
+    <a href="../ForbiddenRitesMarketApp/README.md">💰 MarketApp</a> ·
+    <b>🔌 Plugins (McpEval)</b> ·
+    <a href="../BuildProfiles/README.md">🧬 Build Profiles</a> ·
+    <a href="../scripts/README.md">🛠️ Scripts</a> ·
+    <a href="../knowledgebase/README.md">📚 Knowledgebase</a>
+  </sub>
+</p>
+<br clear="left"/>
+
+# DPBMcpEval (`McpEvalPlugin` — DPB2 `IPlugin`)
+
+**`DPBMcpEval`** is our live **DPB2 `IPlugin`** (`McpEvalPlugin`) that runs inside `DreamPoeBot.exe` (`:5100/mcp`) so **`Dpb2Supervisor`**, **`Watch-Dpb2Session.ps1`**, and **`@poe` AI chat commands** can inspect game state and perform safe, serialized stash/inventory actions.
+
+### At a Glance: How It Fits Together
+```mermaid
+flowchart LR
+    AI["AI Assistant (@poe)<br/>or Dpb2Supervisor (:5150)"] -->|"Invoke-McpTool.ps1"| HTTP["DPBMcpEval HTTP/MCP<br/>http://localhost:5100/mcp"]
+    HTTP -->|"McpDirectControl.cs<br/>(BotRunning == false guard)"| DPB2["DreamPoeBot2 + PoE2<br/>Stash · Inventory · Entities"]
+```
+
+| If you want to... | Use |
+| :--- | :--- |
+| **Control PoE2 from AI chat (`@poe`)** | See [`@poe` Live In-Game Operator](../.agents/skills/poe-in-game-operator/SKILL.md) + [`scripts/Invoke-McpTool.ps1`](../scripts/Invoke-McpTool.ps1) |
+| **Build starter `IPlugin` templates instead** | See [`dpb2-academy-starter/`](../dpb2-academy-starter/README.md) (`AcademyObserver`, `AcademyNearbyAlert`) |
+| **See `IBot` / `IRoutine` / `IPlayerMover`** | See [`ForbiddenRitesSuite/`](../ForbiddenRitesSuite/README.md) |
+
+---
+
+## Upstream Attribution & Antigravity Bridge Config
+
 An mcp plugin for DreamPoeBot allowing AI Agents to interact with DPB.
 
 Based on https://github.com/yuridevx/ExportGlobals

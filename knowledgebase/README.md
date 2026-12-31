@@ -1,6 +1,28 @@
+<p>
+  <img src="../docs/images/logo.png" alt="DPB2Project" width="44" align="left" />
+  <strong>DPB2Project — POE2 & DPB2 Knowledgebase</strong><br/>
+  <sub>
+    <a href="../README.md">🏠 Home</a> ·
+    <a href="../ForbiddenRitesSuite/README.md">🤖 Suite</a> ·
+    <a href="../Dpb2Supervisor/README.md">🖥️ Supervisor</a> ·
+    <a href="../ForbiddenRitesMarketApp/README.md">💰 MarketApp</a> ·
+    <a href="../DPBMcpEval/README.md">🔌 Plugins (McpEval)</a> ·
+    <a href="../BuildProfiles/README.md">🧬 Build Profiles</a> ·
+    <a href="../scripts/README.md">🛠️ Scripts</a> ·
+    <b>📚 Knowledgebase</b>
+  </sub>
+</p>
+<br clear="left"/>
+
 # POE2 Master Knowledgebase (`DreamPoeBot2` & Path of Exile 2)
 
 Welcome to the central knowledgebase for **`DPB2Project`** (`DreamPoeBot2` & Path of Exile 2).
+
+### Start Here by Topic
+- **New to DPB2 SDK & Plugins?** Start with [`04-dpb2-poe2-tools-and-ecosystem.md`](04-dpb2-poe2-tools-and-ecosystem.md), [`10-dpb2-core-devtools-and-expedition-solver.md`](10-dpb2-core-devtools-and-expedition-solver.md), and [`dpb2-official-guides.md`](dpb2-official-guides.md).
+- **Campaign & Bosses**: See [`08-poe2-campaign-speedrun-and-routing-guide.md`](08-poe2-campaign-speedrun-and-routing-guide.md) and [`09-poe2-complete-boss-encyclopedia-and-bot-combat-guide.md`](09-poe2-complete-boss-encyclopedia-and-bot-combat-guide.md).
+- **Endgame Atlas & Conquerors**: See [`15-poe2-waystones-and-endgame-deep-dive.md`](15-poe2-waystones-and-endgame-deep-dive.md) and [`22-poe2-conquerors-and-strongholds-guide.md`](22-poe2-conquerors-and-strongholds-guide.md).
+- **Crafting, Loot Filters & Trade2**: See [`05-poe2-item-filters-and-weighted-evaluation.md`](05-poe2-item-filters-and-weighted-evaluation.md) and [`25-poe2-1-0-master-crafting-and-profit-playbook.md`](25-poe2-1-0-master-crafting-and-profit-playbook.md).
 
 ---
 
@@ -17,7 +39,6 @@ Welcome to the central knowledgebase for **`DPB2Project`** (`DreamPoeBot2` & Pat
 | **[`10-dpb2-core-devtools-and-expedition-solver.md`](10-dpb2-core-devtools-and-expedition-solver.md)** | Complete technical breakdown of the **4 Core DPB2 Developer Tools (`plg_DevTab`, `plg_UIScrapper`, `plg_ObjectExplorer`, `plg_PatherExplorer`)** and the **Expedition Explosive Placement Engine** (`LokiPoe.InstanceInfo.Expedition`, `ExplosivePlacementUi`). |
 | **[`11-poe2-trade2-deep-dive-and-market-app.md`](11-poe2-trade2-deep-dive-and-market-app.md)** | Deep dive into PoE2 Trade2 search architecture, rate limits, Instant Buyout (`securable`) queries, and `ForbiddenRitesMarketApp` design. |
 | **[`12-poe2-build-theory-and-information-ecosystem.md`](12-poe2-build-theory-and-information-ecosystem.md)** | First-principles guide to PoE2 build quality, defensive shells (`CI`, `Evasion + Deflection`, `MoM + EB`, `Runic Ward`), a **Bot-Friendliness Rubric**, and the PoE2 build/database ecosystem directory. |
-| **[`12-poe2-currency-marketplaces-price-check.md`](12-poe2-currency-marketplaces-price-check.md)** | Overview of PoE2 currency marketplaces and live price-checking endpoints. |
 | **[`13-poe2-top-builds-and-starter-to-endgame-transitions.md`](13-poe2-top-builds-and-starter-to-endgame-transitions.md)** | Live ladder snapshot and stage-by-stage **Campaign -> Early Maps -> Mid CI/Defense Pivot -> Endgame Min-Max** transition roadmaps. |
 | **[`14-pob2-internals-and-bot-progression-blueprint.md`](14-pob2-internals-and-bot-progression-blueprint.md)** | Technical teardown of [`PathOfBuilding-PoE2`](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) (`TreeData`, `HeadlessWrapper.lua`, `TradeQueryGenerator.lua`, `BuildExportPoE2.lua`) and **Build-Driven Autonomous Bot Progression Blueprint**. |
 | **[`15-poe2-waystones-and-endgame-deep-dive.md`](15-poe2-waystones-and-endgame-deep-dive.md)** | Complete **PoE2 1.0 ("Conquerors of Wraeclast") Endgame Atlas Deep Dive**: Acts 1–6 entry -> `G_Endgame_Town`, `T1`–`T16` Waystones & 6 failable maps, 75-pt Core Atlas Tree, 4-active Atlas Masters, 4-slot Tablets, 13 Biomes, all 6 Core Leagues & Hubs, Conquerors Strongholds, Reliquary Vault (`2,259` foiled uniques), and DPB2 `0.4.6.10` SDK contracts. |

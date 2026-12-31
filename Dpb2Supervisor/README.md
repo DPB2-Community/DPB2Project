@@ -1,6 +1,26 @@
+<p>
+  <img src="../docs/images/logo.png" alt="DPB2Project" width="44" align="left" />
+  <strong>DPB2Project — Dpb2Supervisor</strong><br/>
+  <sub>
+    <a href="../README.md">🏠 Home</a> ·
+    <a href="../ForbiddenRitesSuite/README.md">🤖 Suite</a> ·
+    <b>🖥️ Supervisor</b> ·
+    <a href="../ForbiddenRitesMarketApp/README.md">💰 MarketApp</a> ·
+    <a href="../DPBMcpEval/README.md">🔌 Plugins (McpEval)</a> ·
+    <a href="../BuildProfiles/README.md">🧬 Build Profiles</a> ·
+    <a href="../scripts/README.md">🛠️ Scripts</a> ·
+    <a href="../knowledgebase/README.md">📚 Knowledgebase</a>
+  </sub>
+</p>
+<br clear="left"/>
+
 # Dpb2Supervisor
 
-Autonomous `.NET 10` WPF + Tray supervisor and HTTP control plane for **Path of Exile 2** and **DreamPoeBot2**.
+Autonomous `.NET 10` WPF + Tray supervisor, multi-slot orchestrator, and 12-tab Web Portal (`http://localhost:5150/`) for **Path of Exile 2** and **DreamPoeBot2**.
+
+[![Dpb2Supervisor Web Portal Overview](../docs/images/portal/01-overview.png)](../docs/SUPERVISOR_PORTAL_GUIDE.md)
+
+> **Full 12-Section Visual Guide**: See [`docs/SUPERVISOR_PORTAL_GUIDE.md`](../docs/SUPERVISOR_PORTAL_GUIDE.md) for annotated screenshots of Overview, Orchestrator, Live Radar, Schedule, Performance, Incidents, Live Logs, Market & Build, Learning, Co-Pilot HUD, Regex Helper, and Config Editor.
 
 ## Architecture
 

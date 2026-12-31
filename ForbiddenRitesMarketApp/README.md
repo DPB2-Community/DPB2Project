@@ -1,6 +1,31 @@
+<p>
+  <img src="../docs/images/logo.png" alt="DPB2Project" width="44" align="left" />
+  <strong>DPB2Project — ForbiddenRitesMarketApp</strong><br/>
+  <sub>
+    <a href="../README.md">🏠 Home</a> ·
+    <a href="../ForbiddenRitesSuite/README.md">🤖 Suite</a> ·
+    <a href="../Dpb2Supervisor/README.md">🖥️ Supervisor</a> ·
+    <b>💰 MarketApp</b> ·
+    <a href="../DPBMcpEval/README.md">🔌 Plugins (McpEval)</a> ·
+    <a href="../BuildProfiles/README.md">🧬 Build Profiles</a> ·
+    <a href="../scripts/README.md">🛠️ Scripts</a> ·
+    <a href="../knowledgebase/README.md">📚 Knowledgebase</a>
+  </sub>
+</p>
+<br clear="left"/>
+
 # ForbiddenRitesMarketApp
 
 WPF companion application for **Path of Exile 2 (PoE2)** Trade2 Instant Buyout searching, flip scanning, Faustus currency exchange rate syncing, and **PoB Redux** (`pob-redux`) upgrade evaluation.
+
+[![Market & Build Portal View](../docs/images/portal/08-market-build.png)](../docs/SUPERVISOR_PORTAL_GUIDE.md#8-market--build)
+
+```mermaid
+flowchart LR
+    Trade2["GGG /api/trade2<br/>(5-Window Rate Limiter)"] <--> App["ForbiddenRitesMarketApp<br/>Flips · Upgrades · EODDB"]
+    PoB["PoB Redux MCP (:7315)"] <--> App
+    App <-->|"Local HTTP Bridge (:17890)"| Bot["ForbiddenRitesBot<br/>Instant Buyout · Currency"]
+```
 
 ## UI Tabs
 
