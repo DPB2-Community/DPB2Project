@@ -1134,6 +1134,10 @@ namespace McpEval
                 AddUiIfOpened(openUis, "BattlefieldUi", () => TryGetInGameStateNestedUiOpened("BattlefieldUi"));
                 AddUiIfOpened(openUis, "MissionsUi", () => TryGetInGameStateNestedUiOpened("MissionsUi"));
                 AddUiIfOpened(openUis, "ItemContainerUi", () => TryGetInGameStateNestedUiOpened("ItemContainerUi"));
+                AddUiIfOpened(openUis, "AtlasFactionSelectionPanel", () => TryGetAtlasNestedUiOpened("FactionSelectionPanel"));
+                AddUiIfOpened(openUis, "AtlasFactionConfirmationPanel", () => TryGetAtlasNestedUiOpened("FactionConfirmationPanel"));
+                AddUiIfOpened(openUis, "AtlasBattlePanel", () => TryGetAtlasNestedUiOpened("BattlePanel"));
+                AddUiIfOpened(openUis, "AtlasRecruitmentOutpostPanel", () => TryGetAtlasNestedUiOpened("RecruitmentOutpostPanel"));
                 try { isReturnToTownButtonShowing = TryGetInGameStateBoolProp("IsReturnToTownButtonShowing"); } catch { }
                 try
                 {
@@ -1227,6 +1231,27 @@ namespace McpEval
                 ["EnergyShieldRegen"] = Math.Round(energyShieldRegen, 1),
                 ["LastDeathSummary"] = Volatile.Read(ref _lastDeathSummary)
             };
+        }
+
+        private static bool TryGetAtlasNestedUiOpened(string panelName)
+        {
+            try
+            {
+                string cacheKey = "AtlasUi." + panelName;
+                if (!CachedUiIsOpenedProps.TryGetValue(cacheKey, out var isOpenedProp))
+                {
+                    var atlasType = typeof(LokiPoe.InGameState.AtlasUi);
+                    var panelType = atlasType.GetNestedType(panelName, BindingFlags.Public | BindingFlags.NonPublic);
+                    isOpenedProp = panelType?.GetProperty("IsOpened", BindingFlags.Public | BindingFlags.Static);
+                    CachedUiIsOpenedProps[cacheKey] = isOpenedProp;
+                    CachedUiIsStatic[cacheKey] = true;
+                }
+                return isOpenedProp?.GetValue(null) is bool b && b;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private static bool TryGetInGameStateNestedUiOpened(string uiName)

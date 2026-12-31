@@ -9,20 +9,22 @@
 
 ## C# Projects
 - [ForbiddenRitesSuite/Directory.Build.props](ForbiddenRitesSuite/Directory.Build.props): MSBuild configuration (`net10.0-windows`, `x64`, `$(DpbDirectory)` property, auto-deploy target to `DPB2_Live\Plugins\`).
-- [ForbiddenRitesSuite/ForbiddenRitesBot/ForbiddenRitesBot.cs](ForbiddenRitesSuite/ForbiddenRitesBot/ForbiddenRitesBot.cs): Master `IBot` orchestrator and `ITask` pipeline.
+- [ForbiddenRitesSuite/ForbiddenRitesBot/ForbiddenRitesBot.cs](ForbiddenRitesSuite/ForbiddenRitesBot/ForbiddenRitesBot.cs): Master `IBot` orchestrator and `ITask` pipeline (incl. `Poe2BulkLiquidationService`, `Poe2RuneExtractionService`, `Task.ConquerorsStronghold`, `Task.WaypointTaxi`, `Task.PartyFollow`).
 - [ForbiddenRitesSuite/ForbiddenRitesBot/WorkspacePathResolver.cs](ForbiddenRitesSuite/ForbiddenRitesBot/WorkspacePathResolver.cs): Portable workspace/data path resolver (`DPB2_WORKSPACE` env var or parent directory walk).
-- [ForbiddenRitesSuite/ForbiddenRitesRoutine/ForbiddenRitesRoutine.cs](ForbiddenRitesSuite/ForbiddenRitesRoutine/ForbiddenRitesRoutine.cs): Combat `IRoutine` with PoE2 daemon filtering, ThreatSense evasion, and skill rotation.
+- [ForbiddenRitesSuite/ForbiddenRitesRoutine/ForbiddenRitesRoutine.cs](ForbiddenRitesSuite/ForbiddenRitesRoutine/ForbiddenRitesRoutine.cs): Witch combat `IRoutine` with PoE2 daemon filtering, ThreatSense evasion, and skill rotation.
+- [ForbiddenRitesSuite/SquirechairRoutine/SquirechairRoutine.cs](ForbiddenRitesSuite/SquirechairRoutine/SquirechairRoutine.cs): Duelist Squirechair Autobomber `IRoutine`.
 - [ForbiddenRitesSuite/ForbiddenRitesMover/ForbiddenRitesMover.cs](ForbiddenRitesSuite/ForbiddenRitesMover/ForbiddenRitesMover.cs): `IPlayerMover` navigation, dodge roll, and stuck recovery.
-- [Dpb2Supervisor/Dpb2Supervisor.App/appsettings.example.json](Dpb2Supervisor/Dpb2Supervisor.App/appsettings.example.json): Supervisor configuration template (PoE2 path, DPB2 path, stall thresholds, HTTP API port 5150).
-- [ForbiddenRitesMarketApp/ForbiddenRitesMarketApp.csproj](ForbiddenRitesMarketApp/ForbiddenRitesMarketApp.csproj): Trade2 Instant Buyout scanner, flip scanner, and PoB Redux MCP bridge WPF app.
+- [DPBMcpEval/README.md](DPBMcpEval/README.md): Local DPB2 MCP bridge (`:5100/mcp`) and `@poe` structured in-game tools (`McpDirectControl.cs`).
+- [Dpb2Supervisor/Dpb2Supervisor.App/appsettings.example.json](Dpb2Supervisor/Dpb2Supervisor.App/appsettings.example.json): Supervisor configuration template (PoE2 path, DPB2 path, stall thresholds, HTTP API & Web Portal port 5150).
+- [docs/SUPERVISOR_PORTAL_GUIDE.md](docs/SUPERVISOR_PORTAL_GUIDE.md): Visual 12-section guide to the `Dpb2Supervisor` Web Portal (`http://localhost:5150/`).
+- [ForbiddenRitesMarketApp/ForbiddenRitesMarketApp.csproj](ForbiddenRitesMarketApp/ForbiddenRitesMarketApp.csproj): Trade2 Instant Buyout scanner, flip scanner, Conquerors/EODDB opportunities, and PoB Redux MCP bridge WPF app.
 - [dpb2-academy-starter/README.md](dpb2-academy-starter/README.md): 8 minimal starter C# extensions for learning DPB2 development.
 
 ## Build Profiles & Scripts
-- [BuildProfiles/](BuildProfiles/): Stage-aware JSON build profiles (`Sorceress_Spark_CoC_Stormweaver.json`, `Witch_ED_Contagion_Lich.json`, `Witch_Minion_Varashta.json`).
-- [scripts/Watch-Dpb2Session.ps1](scripts/Watch-Dpb2Session.ps1): Zero-token live session watcher (polls McpEval port 5100 + tails DPB2 logs).
-- [scripts/Launch-DPB2.ps1](scripts/Launch-DPB2.ps1): Launches DreamPoeBot.exe with `--autostart` against a running PathOfExile.exe.
+- [BuildProfiles/README.md](BuildProfiles/README.md): 9 stage-aware JSON build profiles across Witch, Duelist (`Squirechair_Autobomber_1_0.json`), Sorceress, Ranger, Monk, Mercenary, and Warrior.
+- [scripts/README.md](scripts/README.md): Full index of setup, launch, `@poe` (`Invoke-McpTool.ps1`), MultiABF (`Invoke-MultiAbfApi.ps1`), and verification (`Verify-Dpb2Stack.ps1`) scripts.
 
 ## AI Skills, Rules & Knowledgebase
-- [.agents/skills/](.agents/skills/): 15 modular skills covering DPB2 extension dev, SDK navigation, crafting, Trade2 flipping, PoB Redux, Trial of the Sekhemas, and patch diffing.
+- [.agents/skills/](.agents/skills/): Specialized skills covering DPB2 extension dev, SDK navigation, `@poe` live in-game operator, crafting, Trade2 flipping, PoB Redux, Trial of the Sekhemas, and patch diffing.
 - [.agents/rules/](.agents/rules/): Conditional safety guardrails for campaign questing, stash/market, skill gemcutting, and live sessions.
 - [knowledgebase/README.md](knowledgebase/README.md): Deep-dive PoE2 & DPB2 SDK reference guides, UI inventories, and memory offset documentation.

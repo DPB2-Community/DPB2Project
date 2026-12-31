@@ -37,6 +37,43 @@ namespace ForbiddenRitesSuite.Bot
     public sealed partial class TownVendorAndStashTask : ITask
     {
         private static readonly ILog Log = Logger.GetLoggerInstanceForType();
+        private static readonly System.Reflection.PropertyInfo NpcBuyHighlightTextBoxProp =
+            typeof(LokiPoe.InGameState.NPCBuyWindowUi).GetProperty("HighlightItemsTextBox", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+        private static readonly System.Reflection.MethodInfo NpcBuyClearSearchTextMi =
+            typeof(LokiPoe.InGameState.NPCBuyWindowUi).GetMethod("ClearSearchText", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static, null, Type.EmptyTypes, null);
+
+        public static string GetVendorSearchFilter()
+        {
+            if (NpcBuyHighlightTextBoxProp == null) return string.Empty;
+            try { return NpcBuyHighlightTextBoxProp.GetValue(null) as string ?? string.Empty; }
+            catch { return string.Empty; }
+        }
+
+        public static bool SetVendorSearchFilter(string filter)
+        {
+            if (NpcBuyHighlightTextBoxProp == null || !NpcBuyHighlightTextBoxProp.CanWrite) return false;
+            try
+            {
+                NpcBuyHighlightTextBoxProp.SetValue(null, filter ?? string.Empty);
+                return true;
+            }
+            catch { return false; }
+        }
+
+        public static bool ClearVendorSearchFilter()
+        {
+            if (NpcBuyClearSearchTextMi != null)
+            {
+                try
+                {
+                    NpcBuyClearSearchTextMi.Invoke(null, null);
+                    return true;
+                }
+                catch { return false; }
+            }
+            return SetVendorSearchFilter(string.Empty);
+        }
+
         private int _vendorDialogOpenAttempts;
         private static readonly Regex TownVendorExclusionRegex = new Regex(
             @"\b(Bench|Salvage|Salvaging|Stash|Waypoint|Reforging|Forgemaster|Disenchant|Disenchanting|Well|Altar|Portal|Journal|Map|Makoru|Kanu|Hooded|Varric)\b",
@@ -60,7 +97,7 @@ namespace ForbiddenRitesSuite.Bot
         private static uint _suppressedFieldPortalAreaHash;
         private static uint _preSubAreaDumpRequestedHash;
         private static uint _preSubAreaDumpCompletedHash;
-        public const int PreSubAreaDumpMinUsedCells = 30;
+        public const int PreSubAreaDumpMinUsedCells = 46;
         public const int PreSubAreaDumpMinDumpableCells = 12;
         public static bool IsTownChoresDoneThisVisit { get; private set; }
         private bool _identifiedAtHoodedOneThisVisit;
@@ -338,7 +375,7 @@ namespace ForbiddenRitesSuite.Bot
 
         public static void RequestPreSubAreaTownDump(uint areaHash, int usedCells, int dumpableCells, int dumpableCount)
         {
-            if (areaHash == 0 || _preSubAreaDumpCompletedHash == areaHash)
+            if (areaHash == 0 || _preSubAreaDumpCompletedHash == areaHash || _preSubAreaDumpRequestedHash == areaHash)
                 return;
 
             _preSubAreaDumpRequestedHash = areaHash;

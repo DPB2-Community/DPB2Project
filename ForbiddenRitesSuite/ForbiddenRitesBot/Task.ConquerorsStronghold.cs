@@ -51,11 +51,42 @@ namespace ForbiddenRitesSuite.Bot
         {
             return ConquerorsSdkBridge.IsBattlefieldUiOpened() ||
                    ConquerorsSdkBridge.IsItemContainerUiOpened() ||
+                   ConquerorsSdkBridge.IsFactionSelectionPanelOpened() ||
+                   ConquerorsSdkBridge.IsFactionConfirmationPanelOpened() ||
+                   ConquerorsSdkBridge.IsAtlasRecruitmentOutpostPanelOpened() ||
                    (ConquerorsSdkBridge.IsMissionsUiOpened() &&
                     (!LokiPoe.InGameState.AtlasUi.IsOpened ||
                      ConquerorsSdkBridge.IsMissionsDialogueOpen() ||
                      ConquerorsSdkBridge.IsRecruitmentPanelOpened() ||
                      ConquerorsSdkBridge.IsAttackPanelOpened()));
+        }
+
+        public static bool ShouldDeployCatapultFromState(bool hasCatapultCell, string catapultOccupancy, string cursorState)
+        {
+            if (string.Equals(cursorState, "CarryingCatapult", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            return hasCatapultCell &&
+                   string.Equals(catapultOccupancy, "ReservedForCatapult", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool CanHireFromOutpost(
+            bool isOpened,
+            bool canHire,
+            int availableQty,
+            int selectedQty,
+            int totalCost,
+            int currentGold,
+            int minGoldReserveFloor,
+            bool alreadyDispatched)
+        {
+            return isOpened &&
+                   canHire &&
+                   !alreadyDispatched &&
+                   availableQty > 0 &&
+                   selectedQty > 0 &&
+                   totalCost >= 0 &&
+                   currentGold - totalCost >= minGoldReserveFloor;
         }
 
         internal static class ConquerorsSdkBridge
@@ -65,8 +96,29 @@ namespace ForbiddenRitesSuite.Bot
             private static PropertyInfo _bfIsOpenedProp;
             private static MethodInfo _bfTryGetSnapshotMi;
             private static MethodInfo _bfDeployMi;
+            private static MethodInfo _bfDeployCatapultMi;
+            private static MethodInfo _bfSelectCatapultMi;
+            private static MethodInfo _bfPlaceCatapultMi;
             private static MethodInfo _bfStartBattleSnapshotMi;
             private static MethodInfo _bfStartBattleMi;
+
+            private static Type _atlasUiType;
+            private static PropertyInfo _atlasPlayerFactionIdProp;
+            private static PropertyInfo _atlasHasSiegeWeaponProp;
+            private static PropertyInfo _atlasFactionSelectionIsOpenedProp;
+            private static PropertyInfo _atlasFactionConfirmIsOpenedProp;
+            private static PropertyInfo _atlasFactionConfirmFactionIdProp;
+            private static PropertyInfo _atlasBattlePanelIsOpenedProp;
+            private static PropertyInfo _atlasBattlePanelNodeProp;
+            private static PropertyInfo _atlasBattlePanelAttackEnabledProp;
+            private static PropertyInfo _atlasOutpostIsOpenedProp;
+            private static PropertyInfo _atlasOutpostNodeProp;
+            private static PropertyInfo _atlasOutpostAvailQtyProp;
+            private static PropertyInfo _atlasOutpostSelectedQtyProp;
+            private static PropertyInfo _atlasOutpostTotalCostProp;
+            private static PropertyInfo _atlasOutpostCanHireProp;
+            private static MethodInfo _atlasOutpostHireVerifiedMi;
+            private static MethodInfo _atlasOutpostCloseMi;
 
             private static Type _missionsUiType;
             private static PropertyInfo _msIsOpenedProp;
@@ -111,9 +163,52 @@ namespace ForbiddenRitesSuite.Bot
                         var snapshotType = _battlefieldUiType.GetNestedType("Snapshot", BindingFlags.Public);
                         if (armySlotType != null && cellType != null)
                             _bfDeployMi = _battlefieldUiType.GetMethod("Deploy", sf, null, new[] { armySlotType, cellType }, null);
+                        _bfDeployCatapultMi = _battlefieldUiType.GetMethod("DeployCatapult", sf, null, Type.EmptyTypes, null);
+                        _bfSelectCatapultMi = _battlefieldUiType.GetMethod("SelectCatapult", sf, null, Type.EmptyTypes, null);
+                        _bfPlaceCatapultMi = _battlefieldUiType.GetMethod("PlaceCatapult", sf, null, Type.EmptyTypes, null);
                         if (snapshotType != null)
                             _bfStartBattleSnapshotMi = _battlefieldUiType.GetMethod("StartBattle", sf, null, new[] { snapshotType }, null);
                         _bfStartBattleMi = _battlefieldUiType.GetMethod("StartBattle", sf, null, Type.EmptyTypes, null);
+                    }
+
+                    _atlasUiType = igsType.GetNestedType("AtlasUi", BindingFlags.Public);
+                    if (_atlasUiType != null)
+                    {
+                        _atlasPlayerFactionIdProp = _atlasUiType.GetProperty("PlayerFactionId", sf);
+                        _atlasHasSiegeWeaponProp = _atlasUiType.GetProperty("HasSiegeWeapon", sf);
+
+                        var factionSelType = _atlasUiType.GetNestedType("FactionSelectionPanel", BindingFlags.Public);
+                        if (factionSelType != null)
+                            _atlasFactionSelectionIsOpenedProp = factionSelType.GetProperty("IsOpened", sf);
+
+                        var factionConfirmType = _atlasUiType.GetNestedType("FactionConfirmationPanel", BindingFlags.Public);
+                        if (factionConfirmType != null)
+                        {
+                            _atlasFactionConfirmIsOpenedProp = factionConfirmType.GetProperty("IsOpened", sf);
+                            _atlasFactionConfirmFactionIdProp = factionConfirmType.GetProperty("FactionId", sf);
+                        }
+
+                        var battlePanelType = _atlasUiType.GetNestedType("BattlePanel", BindingFlags.Public);
+                        if (battlePanelType != null)
+                        {
+                            _atlasBattlePanelIsOpenedProp = battlePanelType.GetProperty("IsOpened", sf);
+                            _atlasBattlePanelNodeProp = battlePanelType.GetProperty("Node", sf);
+                            _atlasBattlePanelAttackEnabledProp = battlePanelType.GetProperty("IsAttackButtonEnabled", sf);
+                        }
+
+                        var outpostType = _atlasUiType.GetNestedType("RecruitmentOutpostPanel", BindingFlags.Public);
+                        if (outpostType != null)
+                        {
+                            _atlasOutpostIsOpenedProp = outpostType.GetProperty("IsOpened", sf);
+                            _atlasOutpostNodeProp = outpostType.GetProperty("Node", sf);
+                            _atlasOutpostAvailQtyProp = outpostType.GetProperty("AvailableQuantity", sf);
+                            _atlasOutpostSelectedQtyProp = outpostType.GetProperty("SelectedQuantity", sf);
+                            _atlasOutpostTotalCostProp = outpostType.GetProperty("TotalCost", sf);
+                            _atlasOutpostCanHireProp = outpostType.GetProperty("CanHire", sf);
+                            _atlasOutpostCloseMi = outpostType.GetMethod("Close", sf, null, Type.EmptyTypes, null);
+                            var atlasNodeType = typeof(DreamPoeBot.Loki.Elements.AtlasPanel2.AtlasNode);
+                            _atlasOutpostHireVerifiedMi = outpostType.GetMethod("Hire", sf, null, new[] { atlasNodeType, typeof(int), typeof(int) }, null);
+                        }
                     }
 
                     _missionsUiType = igsType.GetNestedType("MissionsUi", BindingFlags.Public);
@@ -162,6 +257,54 @@ namespace ForbiddenRitesSuite.Bot
             public static bool IsMissionsUiOpened() { EnsureInit(); try { return _msIsOpenedProp?.GetValue(null) is bool b && b; } catch { return false; } }
             public static bool IsMissionsDialogueOpen() { EnsureInit(); try { return _msIsDialogueOpenProp?.GetValue(null) is bool b && b; } catch { return false; } }
             public static bool IsItemContainerUiOpened() { EnsureInit(); try { return _icIsOpenedProp?.GetValue(null) is bool b && b; } catch { return false; } }
+
+            public static string GetPlayerFactionId() { EnsureInit(); try { return _atlasPlayerFactionIdProp?.GetValue(null) as string; } catch { return null; } }
+            public static bool? GetHasSiegeWeapon() { EnsureInit(); try { return _atlasHasSiegeWeaponProp?.GetValue(null) as bool?; } catch { return null; } }
+            public static bool IsFactionSelectionPanelOpened() { EnsureInit(); try { return _atlasFactionSelectionIsOpenedProp?.GetValue(null) is bool b && b; } catch { return false; } }
+            public static bool IsFactionConfirmationPanelOpened() { EnsureInit(); try { return _atlasFactionConfirmIsOpenedProp?.GetValue(null) is bool b && b; } catch { return false; } }
+            public static string GetPendingFactionId() { EnsureInit(); try { return _atlasFactionConfirmFactionIdProp?.GetValue(null) as string; } catch { return null; } }
+            public static bool IsAtlasBattlePanelOpened() { EnsureInit(); try { return _atlasBattlePanelIsOpenedProp?.GetValue(null) is bool b && b; } catch { return false; } }
+            public static object GetAtlasBattlePanelNode() { EnsureInit(); try { return _atlasBattlePanelNodeProp?.GetValue(null); } catch { return null; } }
+            public static bool IsAtlasBattleAttackEnabled() { EnsureInit(); try { return _atlasBattlePanelAttackEnabledProp?.GetValue(null) is bool b && b; } catch { return false; } }
+            public static bool IsAtlasRecruitmentOutpostPanelOpened() { EnsureInit(); try { return _atlasOutpostIsOpenedProp?.GetValue(null) is bool b && b; } catch { return false; } }
+            public static object GetAtlasOutpostNode() { EnsureInit(); try { return _atlasOutpostNodeProp?.GetValue(null); } catch { return null; } }
+            public static int GetAtlasOutpostAvailableQty() { EnsureInit(); try { return Convert.ToInt32(_atlasOutpostAvailQtyProp?.GetValue(null) ?? -1); } catch { return -1; } }
+            public static int GetAtlasOutpostSelectedQty() { EnsureInit(); try { return Convert.ToInt32(_atlasOutpostSelectedQtyProp?.GetValue(null) ?? -1); } catch { return -1; } }
+            public static int GetAtlasOutpostTotalCost() { EnsureInit(); try { return Convert.ToInt32(_atlasOutpostTotalCostProp?.GetValue(null) ?? -1); } catch { return -1; } }
+            public static bool CanHireAtlasOutpost() { EnsureInit(); try { return _atlasOutpostCanHireProp?.GetValue(null) is bool b && b; } catch { return false; } }
+            public static bool CloseAtlasOutpostPanel() { EnsureInit(); try { return _atlasOutpostCloseMi?.Invoke(null, null) is bool b && b; } catch { return false; } }
+            public static bool HireAtlasOutpostVerified(object expectedNode, int quantity, int totalCost)
+            {
+                EnsureInit();
+                if (_atlasOutpostHireVerifiedMi == null || expectedNode == null) return false;
+                try { return _atlasOutpostHireVerifiedMi.Invoke(null, new[] { expectedNode, quantity, totalCost }) is bool b && b; }
+                catch { return false; }
+            }
+
+            public static bool HasCatapultDeployment { get { EnsureInit(); return _bfDeployCatapultMi != null; } }
+            public static string DeployCatapult()
+            {
+                EnsureInit();
+                if (_bfDeployCatapultMi == null) return "Unavailable";
+                try { return _bfDeployCatapultMi.Invoke(null, null)?.ToString() ?? "Rejected"; }
+                catch { return "Rejected"; }
+            }
+
+            public static string PlaceCatapult()
+            {
+                EnsureInit();
+                if (_bfPlaceCatapultMi == null) return "Unavailable";
+                try { return _bfPlaceCatapultMi.Invoke(null, null)?.ToString() ?? "Rejected"; }
+                catch { return "Rejected"; }
+            }
+
+            public static string SelectCatapult()
+            {
+                EnsureInit();
+                if (_bfSelectCatapultMi == null) return "Unavailable";
+                try { return _bfSelectCatapultMi.Invoke(null, null)?.ToString() ?? "Rejected"; }
+                catch { return "Rejected"; }
+            }
 
             public static int GetMissionsGold() { EnsureInit(); try { return Convert.ToInt32(_msGoldProp?.GetValue(null) ?? 0); } catch { return 0; } }
             public static bool IsRecruitmentPanelOpened() { EnsureInit(); try { return _msRecruitIsOpenedProp?.GetValue(null) is bool b && b; } catch { return false; } }
@@ -718,6 +861,37 @@ namespace ForbiddenRitesSuite.Bot
                 return true;
             }
 
+            var catapultCell = ConquerorsSdkBridge.GetProp(snapshot, "CatapultCell");
+            string catapultOcc = ConquerorsSdkBridge.GetString(catapultCell, "Occupancy");
+            var cursorObj = ConquerorsSdkBridge.GetProp(snapshot, "Cursor");
+            string cursorState = ConquerorsSdkBridge.GetString(cursorObj, "State");
+            if (ConquerorsSdkBridge.HasCatapultDeployment &&
+                _placeAttempts < 24 &&
+                _pendingCount < 2 &&
+                ShouldDeployCatapultFromState(catapultCell != null, catapultOcc, cursorState))
+            {
+                _placeAttempts++;
+                bool carrying = string.Equals(cursorState, "CarryingCatapult", StringComparison.OrdinalIgnoreCase);
+                string catRes = carrying ? ConquerorsSdkBridge.PlaceCatapult() : ConquerorsSdkBridge.DeployCatapult();
+                Log.InfoFormat("[ConquerorsStrongholdTask] BattlefieldUi.{0}() (occ={1}, cursor={2}) -> {3} (attempt {4}/24).",
+                    carrying ? "PlaceCatapult" : "DeployCatapult", catapultOcc, cursorState, catRes, _placeAttempts);
+
+                if (string.Equals(catRes, "Pending", StringComparison.OrdinalIgnoreCase))
+                {
+                    _pendingCount++;
+                    _pendingSw.Restart();
+                }
+                else
+                {
+                    _pendingCount = 0;
+                }
+
+                await Coroutine.Sleep(180);
+                ConquerorsSdkBridge.TryGetBattlefieldSnapshot(out _);
+                _actionCooldownSw.Restart();
+                return true;
+            }
+
             var armySlots = new List<object>();
             if (ConquerorsSdkBridge.GetProp(snapshot, "ArmySlots") is System.Collections.IEnumerable rawSlots)
             {
@@ -851,6 +1025,42 @@ namespace ForbiddenRitesSuite.Bot
             {
                 _itemContainerFastMoveAttempts = 0;
                 _itemContainerAttemptedIds.Clear();
+            }
+
+            if (ConquerorsSdkBridge.IsFactionSelectionPanelOpened() || ConquerorsSdkBridge.IsFactionConfirmationPanelOpened())
+            {
+                // Never auto-select or auto-confirm an irreversible Endgame faction allegiance; yield cleanly.
+                await Coroutine.Sleep(200);
+                return true;
+            }
+
+            if (ConquerorsSdkBridge.IsAtlasRecruitmentOutpostPanelOpened())
+            {
+                var outpostNode = ConquerorsSdkBridge.GetAtlasOutpostNode();
+                int avail = ConquerorsSdkBridge.GetAtlasOutpostAvailableQty();
+                int selected = ConquerorsSdkBridge.GetAtlasOutpostSelectedQty();
+                int cost = ConquerorsSdkBridge.GetAtlasOutpostTotalCost();
+                bool canHire = ConquerorsSdkBridge.CanHireAtlasOutpost();
+                int gold = ConquerorsSdkBridge.GetMissionsGold();
+                int minFloor = ForbiddenRitesSettings.Instance?.MinGoldReserveFloor ?? 30000;
+
+                if (CanHireFromOutpost(true, canHire, avail, selected, cost, gold, minFloor, _recruitmentHireDispatched) && outpostNode != null)
+                {
+                    _recruitmentHireDispatched = true;
+                    _missionsDispatchSw.Restart();
+                    bool sent = ConquerorsSdkBridge.HireAtlasOutpostVerified(outpostNode, selected, cost);
+                    Log.InfoFormat("[ConquerorsStrongholdTask] AtlasUi.RecruitmentOutpostPanel.Hire(qty={0}, cost={1}, gold={2}, floor={3}) -> {4}.",
+                        selected, cost, gold, minFloor, sent);
+                    await Coroutine.Sleep(300);
+                    return true;
+                }
+
+                if (!_missionsDispatchSw.IsRunning || _missionsDispatchSw.ElapsedMilliseconds >= 2500)
+                {
+                    ConquerorsSdkBridge.CloseAtlasOutpostPanel();
+                    await Coroutine.Sleep(200);
+                }
+                return true;
             }
 
             if (ConquerorsSdkBridge.IsMissionsUiOpened())

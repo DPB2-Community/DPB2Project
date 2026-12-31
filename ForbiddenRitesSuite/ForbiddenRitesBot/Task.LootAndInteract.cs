@@ -1810,7 +1810,11 @@ namespace ForbiddenRitesSuite.Bot
                  meta.Contains("AbyssTrove", StringComparison.OrdinalIgnoreCase) ||
                  (o.Name != null &&
                   (o.Name.IndexOf("Abyssal Trove", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                   o.Name.IndexOf("Abyssal Arsenal", StringComparison.OrdinalIgnoreCase) >= 0))))
+                   o.Name.IndexOf("Abyssal Arsenal", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   o.Name.IndexOf("Abyssal Armoury", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   o.Name.IndexOf("Abyssal Coffer", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   o.Name.IndexOf("Abyssal Hoard", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   o.Name.IndexOf("Abyssal Cache", StringComparison.OrdinalIgnoreCase) >= 0))))
             {
                 kind = "Abyss";
                 return true;
@@ -5602,6 +5606,21 @@ namespace ForbiddenRitesSuite.Bot
                     return false;
                 if (hasForwardSeg && !inForwardCorridor)
                     return false;
+            }
+
+            if (inMapBacktrack &&
+                !isActiveBacktrackPoi &&
+                !isPriorityItem &&
+                distToSelf > 260f &&
+                !string.IsNullOrEmpty(label) &&
+                label.StartsWith("Item ", StringComparison.OrdinalIgnoreCase) &&
+                !label.Contains("Divine", StringComparison.OrdinalIgnoreCase) &&
+                !label.Contains("Mirror", StringComparison.OrdinalIgnoreCase) &&
+                !label.Contains("Perfect Jeweller", StringComparison.OrdinalIgnoreCase) &&
+                !label.Contains("Fracturing", StringComparison.OrdinalIgnoreCase) &&
+                !label.Contains("Hinekora", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
             }
 
             if (inMapBacktrack &&

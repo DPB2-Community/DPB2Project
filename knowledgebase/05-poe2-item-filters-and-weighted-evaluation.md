@@ -184,3 +184,45 @@ flowchart LR
 | **`DisenchantForShards`** | Low-value Uniques (`< 5 Ex` when needing **Chance Shards**) or junk Rares when player Gold is comfortably above the reserve floor. | `LokiPoe.InGameState.DisenchantUi` | Converts trash Uniques into **Chance Shards** (`10` = `1` Orb of Chance for `Heavy Belt` / `Stellar Amulet`) and Rares into **Regal Shards**. |
 | **`SellForGold`** | Junk Magic/Rare items when character Gold is below the target reserve (e.g. `< 50,000g` for Faustus fees). | `LokiPoe.InGameState.NpcDialogUi` / `MerchantUI` | Replenishes **Gold** required for `CurrencyExchangeUi` (`poe2GoldFees`) and NPC gambling. |
 | **`DropOnGround`** | Backpack is full mid-map and a higher-value item drops on the ground (`CandidateValue > LowestInventoryItemValue`). | `LokiPoe.InGameState.InventoryUi` -> Drop | Prevents full-backpack lockouts during juicy maps. |
+
+---
+
+## 8. `c4Luffy/exiled-bot-pickit-generator` `v4.60.2` Reference Delta (from `v4.57.3`)
+
+The 31 drop-only `ExoticCraftingBases`, 4 `NormalChanceBases`, and special keys/runes in `Poe2LootTriageEngine.cs` did **not** change between `v4.57.3` and `v4.60.2`.
+
+### 8.1 Added 18 Endgame Weapon & Off-Hand Bases (`v4.60.0`, `game_data.json` v3)
+
+Tracked in `Poe2LootTriageEngine.EndgameExceptionalBases` via `IsEndgameExceptionalBaseName(...)` (kept separate from `ExoticCraftingBases` so ordinary white drops are not unconditionally looted):
+
+| Category | Bases (max sockets) |
+| :--- | :--- |
+| **One Hand Swords** | `Molten Shortsword` (2), `Machete` (2), `Messer` (2) |
+| **Two Hand Swords** | `Greatsword` (3), `Holy Longsword` (3), `Balanced Longsword` (3) |
+| **Daggers** | `Storm Dagger` (2), `Honed Dagger` (2), `Ornate Knife` (2) |
+| **Traps** | `Arsonist's Trap` (3), `Voltaic Trap` (3), `Heavy Trap` (3) |
+| **Talismans** | `Thunder Talisman` (3), `Ashbark Talisman` (3), `Jade Talisman` (3) |
+| **Bucklers** | `Desert Buckler` (2), `Ancient Buckler` (2), `Gutspike Buckler` (2) |
+
+### 8.2 Refreshed PoE2 T1 Stat Caps (`rare/rules.py` & `fracture_bases.py`)
+
+| Slot / Stat | Old (`v4.57.3`) | New (`v4.60.2`) |
+| :--- | :--- | :--- |
+| **Wand** `+Spell Skill` (all / elem) | `+4` / `+5` | `+3` / `+4` |
+| **Staff** `+Spell Skill` (all / elem) | `+5–6` / `+7` | `+4` / `+5` |
+| **Focus** `+Spell Skill` | `+2` | `+1` |
+| **Focus** Cast Speed | `32%` | `27%` |
+| **Staff** Cast Speed | `52%` | `48%` |
+| **Body Armour** Max Life | `214` | `250` |
+| **Gloves / Boots** Max Life | `149` | `159` |
+| **Ring** Max Life | `119` | `139` |
+| **Ring** Elem / Chaos Dmg `%` | `30%` | `40%` |
+| **Helmet** flat ES | `96` | `73` |
+| **Gloves / Boots** flat ES | `96` | `60` |
+| **Gloves** crit target | `crit_damage_gloves` (`34%`) | `crit_chance_gloves` (`30–34%`) |
+| **Quiver** Bow Dmg `%` / Proj Speed | `59%` / `46%` | `45%` / `40%` |
+| **Quiver** Added Fire / Cold / Light | `45` / `37` / `71` | `36` / `31` / `59` (`attack_maximum_added_lightning_damage`) |
+| **Bows / Crossbows / 2H** Local Attack Speed | `28%` | `19%` |
+| **Weapons** Local Crit Chance | flat `+4.41–5%` | `57–66%` increased (`threshold: 57`) |
+| **2H Weapons** Added Phys / Fire / Cold / Light | `94 / 236 / 189 / 358` | `86 / 216 / 173 / 328` |
+| **New S-tier Fracture Targets** | — | Shields/Bucklers: `25–30%` Block, `180–199` Life; Traps: `+2` Max Traps, `+5` Trap Skill Levels |

@@ -938,6 +938,29 @@ namespace EmpiricalTests
             if (passExoticAndChance) s_passed++;
             Console.WriteLine($"[{(passExoticAndChance ? "PASS" : "FAIL")}] 31 Exotic & 4 Chance Bases: BiostaticRing={matchBiostatic}, NormalStellar={matchStellarNormal}, MagicBreachRing={matchMagicBreachRing}, SacrificialRegalia={matchSacrificialRegalia}");
 
+            // 2b. 18 v4.60.0 Endgame Weapon/Buckler Bases (tracked separately; NOT unconditional white exotic pickups)
+            s_total++;
+            string[] v460Bases =
+            {
+                "Molten Shortsword", "Machete", "Messer",
+                "Greatsword", "Holy Longsword", "Balanced Longsword",
+                "Storm Dagger", "Honed Dagger", "Ornate Knife",
+                "Arsonist's Trap", "Voltaic Trap", "Heavy Trap",
+                "Thunder Talisman", "Ashbark Talisman", "Jade Talisman",
+                "Desert Buckler", "Ancient Buckler", "Gutspike Buckler"
+            };
+            bool allMatchEndgame = true;
+            bool noneLeakExotic = true;
+            foreach (string b in v460Bases)
+            {
+                if (!Poe2LootTriageEngine.IsEndgameExceptionalBaseName(b)) allMatchEndgame = false;
+                if (Poe2LootTriageEngine.IsExoticOrChanceBaseName(b, Rarity.Normal)) noneLeakExotic = false;
+            }
+            bool matchPrefixedEndgame = Poe2LootTriageEngine.IsEndgameExceptionalBaseName("Superior Holy Longsword");
+            bool passV460Bases = allMatchEndgame && noneLeakExotic && matchPrefixedEndgame;
+            if (passV460Bases) s_passed++;
+            Console.WriteLine($"[{(passV460Bases ? "PASS" : "FAIL")}] 18 v4.60.0 Endgame Bases: AllMatch={allMatchEndgame}, NoneLeakExotic={noneLeakExotic}, PrefixedMatch={matchPrefixedEndgame}");
+
             // 3. Unpriced Pinnacle Keys, Breach Wombgifts, Reliquary Keys & Emergent Runes (corrections.py)
             s_total++;
             bool matchRavensReflection = Poe2LootTriageEngine.IsHighValueSpecialDrop("Raven's Reflection", "PinnacleKeyStackable", "Metadata/Items/PinnacleKeys/RavensReflection");

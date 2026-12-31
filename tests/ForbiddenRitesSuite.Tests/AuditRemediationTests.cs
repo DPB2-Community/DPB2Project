@@ -155,5 +155,24 @@ namespace ForbiddenRitesSuite.Tests
             Assert.False(AutoAllocatePassivesTask.IsMasteryHubNodeId("slowed_enemies23_")); // Temporal Mastery
             Assert.False(AutoAllocatePassivesTask.IsMasteryHubNodeId("AscendancyDuelist1Style1Choice1Notable2")); // Weapon Mastery: Ruin
         }
+
+        [Fact]
+        public void AutoAllocatePassives_IsAtlasPoolSuppressingError_DoesNotSuppressPoolOnMasteryIdNotFound()
+        {
+            // Per-node Multichoice / variant mismatches must blacklist only that node,
+            // never suppress the entire Generic/League pool and skip valid non-multichoice notables.
+            Assert.False(AutoAllocatePassivesTask.IsAtlasPoolSuppressingError(
+                DreamPoeBot.Loki.Game.LokiPoe.InGameState.ChoosePassiveError.MasteryIdNotFount));
+            Assert.False(AutoAllocatePassivesTask.IsAtlasPoolSuppressingError(
+                DreamPoeBot.Loki.Game.LokiPoe.InGameState.ChoosePassiveError.AlreadySelected));
+            Assert.False(AutoAllocatePassivesTask.IsAtlasPoolSuppressingError(
+                DreamPoeBot.Loki.Game.LokiPoe.InGameState.ChoosePassiveError.AllMasteryAlreadyAssigned));
+
+            // Pool-wide / UI errors retain the 2-strike suppression guard.
+            Assert.True(AutoAllocatePassivesTask.IsAtlasPoolSuppressingError(
+                DreamPoeBot.Loki.Game.LokiPoe.InGameState.ChoosePassiveError.NoPassivesToUse));
+            Assert.True(AutoAllocatePassivesTask.IsAtlasPoolSuppressingError(
+                DreamPoeBot.Loki.Game.LokiPoe.InGameState.ChoosePassiveError.FailedToAssign));
+        }
     }
 }

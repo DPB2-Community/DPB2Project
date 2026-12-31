@@ -612,6 +612,101 @@ namespace ForbiddenRitesSuite.Bot
         }
 
         /// <summary>
+        /// 18 PoE2 endgame weapon/off-hand base types added in c4Luffy/exiled-bot-pickit-generator v4.60.0
+        /// (game_data.json v3). Kept intentionally separate from <see cref="ExoticCraftingBases"/> so
+        /// ordinary white/magic drops are not unconditionally looted as exotic bases.
+        /// </summary>
+        private static readonly HashSet<string> EndgameExceptionalBases = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            // One Hand Swords (max 2 sockets)
+            "Molten Shortsword",
+            "Machete",
+            "Messer",
+            // Two Hand Swords (max 3 sockets)
+            "Greatsword",
+            "Holy Longsword",
+            "Balanced Longsword",
+            // Daggers (max 2 sockets)
+            "Storm Dagger",
+            "Honed Dagger",
+            "Ornate Knife",
+            // Traps (max 3 sockets)
+            "Arsonist's Trap",
+            "Voltaic Trap",
+            "Heavy Trap",
+            // Talismans (max 3 sockets)
+            "Thunder Talisman",
+            "Ashbark Talisman",
+            "Jade Talisman",
+            // Bucklers (max 2 sockets)
+            "Desert Buckler",
+            "Ancient Buckler",
+            "Gutspike Buckler"
+        };
+
+        /// <summary>
+        /// Returns true if the base item name matches one of the 18 v4.60.0 endgame weapon/buckler bases
+        /// tracked for Exceptional/Fracture/Rare evaluation (does NOT trigger unconditional white-base pickup).
+        /// </summary>
+        public static bool IsEndgameExceptionalBaseName(string baseName)
+        {
+            if (string.IsNullOrWhiteSpace(baseName))
+                return false;
+
+            string trimmed = baseName.Trim();
+            if (EndgameExceptionalBases.Contains(trimmed))
+                return true;
+
+            foreach (string b in EndgameExceptionalBases)
+            {
+                if (trimmed.EndsWith(b, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static readonly System.Reflection.PropertyInfo ItemIsExceptionalProp =
+            typeof(Item).GetProperty("IsExceptional", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+
+        public static bool HasExceptionalPrefix(string fullName)
+        {
+            return !string.IsNullOrWhiteSpace(fullName) &&
+                   fullName.TrimStart().StartsWith("Exceptional ", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Zero-tooltip Exceptional check via DPB2 0.4.6.26 Item.IsExceptional (effective quality or extra sockets).
+        /// Falls back to checking the "Exceptional " prefix on Item.FullName on older SDKs.
+        /// </summary>
+        public static bool IsItemExceptional(Item item)
+        {
+            if (item == null || !item.IsValid)
+                return false;
+
+            if (ItemIsExceptionalProp != null)
+            {
+                try
+                {
+                    if (ItemIsExceptionalProp.GetValue(item) is bool b)
+                        return b;
+                }
+                catch { }
+            }
+
+            try { return HasExceptionalPrefix(item.FullName); }
+            catch { return false; }
+        }
+
+        public static bool IsEndgameExceptionalBase(Item item)
+        {
+            if (item == null || !item.IsValid)
+                return false;
+
+            return IsEndgameExceptionalBaseName(item.Name ?? item.FullName ?? string.Empty);
+        }
+
+        /// <summary>
         /// Protects Unidentified-Premium Unique Jewels & Items (Discord #eb2-general / #eb2-bug-report-forum "Unid Stash Problem" + c4Luffy StashUnid=true).
         /// Identifying an Unidentified Voices, Megalomaniac, From Nothing, Against the Darkness, Heroic Tragedy, Prism of Belief,
         /// Controlled Metamorphosis, or Grand Spectrum destroys up to 5,000+ Divine Orbs of trade value.

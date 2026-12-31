@@ -117,6 +117,92 @@ namespace ForbiddenRitesSuite.Bot
         }
 
         public const int RiteOfTheNamelessMinWaystoneTier = 11;
+        private static readonly PropertyInfo AtlasNodeIsConquerorsCastleProp =
+            typeof(AtlasPanel2.AtlasNode).GetProperty("IsConquerorsCastle", BindingFlags.Public | BindingFlags.Instance);
+        private static readonly PropertyInfo AtlasNodeIsPvpCastleProp =
+            typeof(AtlasPanel2.AtlasNode).GetProperty("IsPvpCastle", BindingFlags.Public | BindingFlags.Instance);
+        private static readonly PropertyInfo AtlasNodeIsRecruitmentOutpostProp =
+            typeof(AtlasPanel2.AtlasNode).GetProperty("IsRecruitmentOutpost", BindingFlags.Public | BindingFlags.Instance);
+        private static readonly PropertyInfo AtlasNodeRequiresSiegeWeaponProp =
+            typeof(AtlasPanel2.AtlasNode).GetProperty("RequiresSiegeWeapon", BindingFlags.Public | BindingFlags.Instance);
+        private static readonly PropertyInfo AtlasNodeEnemyFactionIdProp =
+            typeof(AtlasPanel2.AtlasNode).GetProperty("EnemyFactionId", BindingFlags.Public | BindingFlags.Instance);
+        private static readonly PropertyInfo AtlasNodeEnemyPowerProp =
+            typeof(AtlasPanel2.AtlasNode).GetProperty("EnemyPower", BindingFlags.Public | BindingFlags.Instance);
+        private static readonly PropertyInfo AtlasNodeRequiredArmyPowerProp =
+            typeof(AtlasPanel2.AtlasNode).GetProperty("RequiredArmyPower", BindingFlags.Public | BindingFlags.Instance);
+        private static readonly MethodInfo AtlasNodeGetRequiredSuppliesMi =
+            typeof(AtlasPanel2.AtlasNode).GetMethod("GetRequiredSupplies", BindingFlags.Public | BindingFlags.Instance, null, new[] { typeof(int) }, null);
+
+        public static bool? IsConquerorsCastleNode(AtlasPanel2.AtlasNode node)
+        {
+            if (node == null || AtlasNodeIsConquerorsCastleProp == null) return null;
+            try { return AtlasNodeIsConquerorsCastleProp.GetValue(node) as bool?; } catch { return null; }
+        }
+
+        public static bool? IsPvpCastleNode(AtlasPanel2.AtlasNode node)
+        {
+            if (node == null || AtlasNodeIsPvpCastleProp == null) return null;
+            try { return AtlasNodeIsPvpCastleProp.GetValue(node) as bool?; } catch { return null; }
+        }
+
+        public static bool IsRecruitmentOutpostNode(AtlasPanel2.AtlasNode node)
+        {
+            if (node == null || AtlasNodeIsRecruitmentOutpostProp == null) return false;
+            try { return AtlasNodeIsRecruitmentOutpostProp.GetValue(node) is bool b && b; } catch { return false; }
+        }
+
+        public static bool? RequiresSiegeWeaponNode(AtlasPanel2.AtlasNode node)
+        {
+            if (node == null || AtlasNodeRequiresSiegeWeaponProp == null) return null;
+            try { return AtlasNodeRequiresSiegeWeaponProp.GetValue(node) as bool?; } catch { return null; }
+        }
+
+        public static string GetNodeEnemyFactionId(AtlasPanel2.AtlasNode node)
+        {
+            if (node == null || AtlasNodeEnemyFactionIdProp == null) return null;
+            try { return AtlasNodeEnemyFactionIdProp.GetValue(node) as string; } catch { return null; }
+        }
+
+        public static int? GetNodeEnemyPower(AtlasPanel2.AtlasNode node)
+        {
+            if (node == null || AtlasNodeEnemyPowerProp == null) return null;
+            try { return AtlasNodeEnemyPowerProp.GetValue(node) as int?; } catch { return null; }
+        }
+
+        public static int? GetNodeRequiredArmyPower(AtlasPanel2.AtlasNode node)
+        {
+            if (node == null || AtlasNodeRequiredArmyPowerProp == null) return null;
+            try { return AtlasNodeRequiredArmyPowerProp.GetValue(node) as int?; } catch { return null; }
+        }
+
+        public static int? GetNodeRequiredSupplies(AtlasPanel2.AtlasNode node, int effectiveWaystoneTier)
+        {
+            if (node == null || AtlasNodeGetRequiredSuppliesMi == null || effectiveWaystoneTier < 1 || effectiveWaystoneTier > 16)
+                return null;
+            try { return AtlasNodeGetRequiredSuppliesMi.Invoke(node, new object[] { effectiveWaystoneTier }) as int?; }
+            catch { return null; }
+        }
+
+        public static bool ShouldSkipNodeForUnreadyBattle(
+            bool? isPvpCastle,
+            bool? requiresSiegeWeapon,
+            bool? hasSiegeWeapon,
+            int? enemyPower,
+            int? requiredArmyPower,
+            int currentArmyPower)
+        {
+            if (isPvpCastle == true)
+                return true;
+            if (requiresSiegeWeapon == true && hasSiegeWeapon == false)
+                return true;
+            if (requiredArmyPower.HasValue && requiredArmyPower.Value > 0 && currentArmyPower < requiredArmyPower.Value)
+                return true;
+            if (enemyPower.HasValue && enemyPower.Value > 0 && requiredArmyPower == null && currentArmyPower > 0 && currentArmyPower < enemyPower.Value)
+                return true;
+            return false;
+        }
+
         public const int InnerDeliriumMinWaystoneTier = 6;
 
         /// <summary>

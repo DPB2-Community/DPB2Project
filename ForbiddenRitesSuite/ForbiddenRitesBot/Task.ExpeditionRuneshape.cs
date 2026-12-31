@@ -114,6 +114,8 @@ namespace ForbiddenRitesSuite.Bot
                 return false;
             if (isTargetable && !shatterClicked && stage >= 1 && stage <= 6)
                 return false;
+            if (!isTargetable && stage >= 3 && noUiTries >= 2)
+                return true;
             return noUiTries > 6;
         }
 

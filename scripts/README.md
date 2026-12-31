@@ -29,6 +29,10 @@ Helper PowerShell and Python scripts for building, launching, verifying, and mon
 | [`Invoke-McpEval.ps1`](Invoke-McpEval.ps1) | Fallback helper for running one-off C# snippets against `DPBMcpEval`. |
 | [`Invoke-MultiAbfApi.ps1`](Invoke-MultiAbfApi.ps1) | Queries or controls MultiABF's local HTTP API (`127.0.0.1:17841/api/v1`). |
 | [`Sync-TradeMulePlugins.ps1`](Sync-TradeMulePlugins.ps1) | Syncs compiled `ForbiddenRitesSuite` plugins into a MultiABF profile's DPB2 folder. |
+| [`Apply-Poe2LowGpuConfig.ps1`](Apply-Poe2LowGpuConfig.ps1) | Applies low-GPU / `1280×720` / `30 FPS` / `15 FPS` background settings to PoE2 Direct profile INIs. |
+| [`Restore-WindowLayout.ps1`](Restore-WindowLayout.ps1) | Restores saved dual-bot PoE2 + DPB2 window positions from `config/window-layout.json`. |
+| [`Watch-ClientResolution.ps1`](Watch-ClientResolution.ps1) | Enforces `1280×720` client sizing on MultiABF-managed PoE2 windows. |
+| [`Capture-Poe2Screen.ps1`](Capture-Poe2Screen.ps1) & [`Start-Dpb2FlightRecorder.ps1`](Start-Dpb2FlightRecorder.ps1) | Captures live PoE2 window screenshots and starts flight-recorder diagnostics. |
 
 ## Verification & Tests
 | Script | Purpose |

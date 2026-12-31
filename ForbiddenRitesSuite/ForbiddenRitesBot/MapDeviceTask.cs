@@ -1861,6 +1861,32 @@ namespace ForbiddenRitesSuite.Bot
                     return true;
                 }
 
+                // DPB2 0.4.6.26+: ClickNotConfirmed is returned without clicking when the battle section is visible
+                // or cannot be verified as hidden. Do NOT retry blindly — retrieve the Waystone, skip the node, and close AtlasUi.
+                if (travRes == LokiPoe.InGameState.AtlasUi.AtlasMapDeviceUi.TraverseResult.ClickNotConfirmed)
+                {
+                    bool battlePanelOpen = ConquerorsStrongholdTask.ConquerorsSdkBridge.IsAtlasBattlePanelOpened();
+                    Log.WarnFormat("[MapDeviceTask] Traverse('{0}') returned ClickNotConfirmed (BattlePanelOpen={1}); skipping blind retry and closing AtlasUi.",
+                        mapDeviceTitle, battlePanelOpen);
+                    await EnsureInventoryUiOpenAsync();
+                    var stuckWs = waystoneSlot.Inventory?.Items?.FirstOrDefault(i => i != null && i.IsValid);
+                    if (stuckWs != null)
+                    {
+                        waystoneSlot.FastMove(stuckWs.LocalId);
+                        await Coroutine.Sleep(250);
+                    }
+                    if (_activeNodeCoord != Vector2i.Zero)
+                        MarkNodeFailed(_activeNodeCoord, battlePanelOpen ? "TraverseBlockedByBattlePanel" : "TraverseClickNotConfirmed");
+                    _activeNodeMinTier = 1;
+                    _activeNodeMinExplicitMods = 0;
+                    _pendingCraftWantRareWaystone = false;
+                    _pendingCraftMinExplicitMods = 0;
+                    _traverseAttemptsOnActiveNode = 0;
+                    await ForbiddenRitesSuite.Bot.UiEscapeGuard.SafeCloseUiAsync(
+                        () => LokiPoe.InGameState.AtlasUi.IsOpened, 250, 2, "MapDeviceTask.TraverseClickNotConfirmed");
+                    return true;
+                }
+
                 if (_traverseAttemptsOnActiveNode >= 3)
                 {
                     Log.WarnFormat("[MapDeviceTask] Traverse failed ({0}) 3 times on node {1}; retrieving Waystone and trying next node.",

@@ -1172,7 +1172,47 @@ namespace ForbiddenRitesSuite.Routine
             else if (m.HealthPercent < 50f)
                 score += 15.0;
 
+            // Party Assist bonus: prioritize monsters threatening/crowding a nearby party ally
+            // without forcing main to yo-yo across the map.
+            score += GetPartyAllyThreatBonus(m);
+
             return score;
+        }
+
+        private static double GetPartyAllyThreatBonus(Monster m)
+        {
+            if (m == null || !m.IsValid)
+                return 0.0;
+            try
+            {
+                if ((LokiPoe.InstanceInfo.PartyMembers?.Count ?? 0) < 2)
+                    return 0.0;
+                var me = LokiPoe.Me;
+                if (me == null || !me.IsValid)
+                    return 0.0;
+
+                int selfId = me.Id;
+                var mPos = m.Position;
+                double bestBonus = 0.0;
+                foreach (var p in LokiPoe.ObjectManager.GetObjectsByType<Player>())
+                {
+                    if (p == null || !p.IsValid || p.IsDead || p.Id == selfId)
+                        continue;
+                    float distToAlly = p.Position.Distance(mPos);
+                    if (distToAlly > 32f)
+                        continue;
+                    double bonus = 32.0;
+                    if (p.HealthPercent < 80f && distToAlly <= 24f)
+                        bonus += 38.0;
+                    if (bonus > bestBonus)
+                        bestBonus = bonus;
+                }
+                return bestBonus;
+            }
+            catch
+            {
+                return 0.0;
+            }
         }
 
 

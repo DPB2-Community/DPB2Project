@@ -60,6 +60,9 @@ namespace ForbiddenRitesSuite.Bot
         private static extern bool IsIconic(IntPtr hWnd);
 
         [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
         private static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint dwData, UIntPtr dwExtraInfo);
 
         private const uint MOUSEEVENTF_WHEEL = 0x0800;
@@ -1209,6 +1212,22 @@ namespace ForbiddenRitesSuite.Bot
                     }
                 }
 
+                var hwnd = LokiPoe.ClientWindowHandle;
+                if (hwnd != IntPtr.Zero && !IsIconic(hwnd))
+                {
+                    try { SetForegroundWindow(hwnd); } catch { }
+                    await Coroutine.Sleep(80);
+                }
+
+                // Re-read the fresh client rect right before clicking because ChoosePassiveMastery / pan can shift coordinates.
+                el = LokiPoe.GetElement<Element>(nodeAddr);
+                if (!TryGetElementClientCenter(el, out cx, out cy, allowOffscreen: true) ||
+                    cx < 60 || cx > winW - 120 || cy < 80 || cy > winH - 140)
+                {
+                    Log.InfoFormat("[AutoAllocatePassivesTask] Node {0} rect center ({1},{2}) shifted outside safe viewport ({3}x{4}) before click.", nodeId, cx, cy, winW, winH);
+                    return false;
+                }
+
                 bool applyBefore = LokiPoe.InGameState.AtlasSkillsUi.IsApplyEnabled || LokiPoe.InGameState.AtlasSkillsUi.IsApplyVisible;
                 MouseManager.SetMousePosition(new Vector2i(cx, cy), false);
                 await Coroutine.Sleep(80);
@@ -1231,6 +1250,15 @@ namespace ForbiddenRitesSuite.Bot
 
         private static readonly Dictionary<AtlasSubtreePool, int> _cappedAtlasPoolPoints =
             new Dictionary<AtlasSubtreePool, int>();
+
+        public static bool IsAtlasPoolSuppressingError(LokiPoe.InGameState.ChoosePassiveError error)
+        {
+            // MasteryIdNotFount is a per-node variant/Multichoice mismatch (e.g., PoE2 1.0 *Multichoice nodes),
+            // never a pool-wide failure. Suppressing the whole pool on it skips valid non-multichoice notables.
+            return error != LokiPoe.InGameState.ChoosePassiveError.MasteryIdNotFount &&
+                   error != LokiPoe.InGameState.ChoosePassiveError.AlreadySelected &&
+                   error != LokiPoe.InGameState.ChoosePassiveError.AllMasteryAlreadyAssigned;
+        }
 
         internal static int ComputeCoreAtlasPointsTotal(int initialCoreAllocatedCount, int allocatedGenericThisPass)
         {
@@ -1531,12 +1559,14 @@ namespace ForbiddenRitesSuite.Bot
                         }
                         Log.InfoFormat("[AutoAllocatePassivesTask] Live PassiveSkillVariants for '{0}' (Id={1}): [{2}] (stale={3}).",
                             nextPick.Name, nextPick.NodeId, string.Join(", ", varIds), nextPick.VariantMasteryId);
+                        var retryResults = new List<string>(varIds.Count);
                         foreach (int liveVarId in varIds)
                         {
                             if (liveVarId == nextPick.VariantMasteryId)
                                 continue;
                             var retryErr = LokiPoe.InGameState.AtlasSkillsUi.ChoosePassiveMastery(nextPick.NodeId, liveVarId);
                             await Coroutine.Sleep(220);
+                            retryResults.Add($"{liveVarId}={retryErr}(apply={LokiPoe.InGameState.AtlasSkillsUi.IsApplyEnabled})");
                             if (retryErr == LokiPoe.InGameState.ChoosePassiveError.None ||
                                 (retryErr == LokiPoe.InGameState.ChoosePassiveError.FailedToAssign && LokiPoe.InGameState.AtlasSkillsUi.IsApplyEnabled))
                             {
@@ -1545,6 +1575,11 @@ namespace ForbiddenRitesSuite.Bot
                                 chErr = LokiPoe.InGameState.ChoosePassiveError.None;
                                 break;
                             }
+                        }
+                        if (chErr != LokiPoe.InGameState.ChoosePassiveError.None && retryResults.Count > 0)
+                        {
+                            Log.InfoFormat("[AutoAllocatePassivesTask] Live variant retries for '{0}' (Id={1}): {2}.",
+                                nextPick.Name, nextPick.NodeId, string.Join(", ", retryResults));
                         }
                     }
                 }
@@ -1631,14 +1666,22 @@ namespace ForbiddenRitesSuite.Bot
                     Log.WarnFormat("[AutoAllocatePassivesTask] ChoosePassive({0}, variant={1}) returned {2}; blacklisting node for this session.",
                         nextPick.NodeId, nextPick.VariantMasteryId, chErr);
                     _failedAtlasNodeIds.Add(nextPick.NodeId);
-                    poolAssignFailures.TryGetValue(nextPick.Pool, out int failCnt);
-                    failCnt++;
-                    poolAssignFailures[nextPick.Pool] = failCnt;
-                    if (failCnt >= 2)
+                    if (IsAtlasPoolSuppressingError(chErr))
                     {
-                        suppressedPoolsThisPass.Add(nextPick.Pool);
-                        Log.WarnFormat("[AutoAllocatePassivesTask] Suppressing Atlas subtree pool '{0}' for this pass after {1} consecutive {2} results.",
-                            nextPick.Pool, failCnt, chErr);
+                        poolAssignFailures.TryGetValue(nextPick.Pool, out int failCnt);
+                        failCnt++;
+                        poolAssignFailures[nextPick.Pool] = failCnt;
+                        if (failCnt >= 2)
+                        {
+                            suppressedPoolsThisPass.Add(nextPick.Pool);
+                            Log.WarnFormat("[AutoAllocatePassivesTask] Suppressing Atlas subtree pool '{0}' for this pass after {1} consecutive {2} results.",
+                                nextPick.Pool, failCnt, chErr);
+                        }
+                    }
+                    else
+                    {
+                        Log.InfoFormat("[AutoAllocatePassivesTask] Continuing '{0}' pool scan after per-node {1} on '{2}' (Id={3}).",
+                            nextPick.Pool, chErr, nextPick.Name, nextPick.NodeId);
                     }
                 }
             }

@@ -136,8 +136,8 @@ namespace ForbiddenRitesSuite.Bot
         private readonly HashSet<int> _usedArenaMechanismIds = new HashSet<int>();
         private uint _lastAreaHash;
         private readonly Stopwatch _reverseBodyguardLogSw = new Stopwatch();
-        private const float ReverseBodyguardHpThreshold = 70f;
-        private const float ReverseBodyguardDetectRange = 120f;
+        private const float ReverseBodyguardHpThreshold = 58f;
+        private const float ReverseBodyguardDetectRange = 85f;
         private const float ReverseBodyguardPeelStopDist = 24f;
         private const float ReverseBodyguardSprintDist = 36f;
 
@@ -929,8 +929,8 @@ namespace ForbiddenRitesSuite.Bot
                 !hasNearbyRitualBlocker &&
                 !closedBossSpikeGate &&
                 liveMonsters.Count > 0 &&
-                liveMonsters.Count <= 3 &&
-                liveMonsters.All(m => m.Rarity == Rarity.Normal && m.Distance > 20f &&
+                liveMonsters.Count <= 4 &&
+                liveMonsters.All(m => m.Rarity == Rarity.Normal && m.Distance > 16f &&
                                       (!wispTetherActive || m.Position.Distance(wispPos) > 40f) &&
                                       !ForbiddenRitesRoutine.IsMonsterSpiritTouched(m.Monster)))
             {
@@ -974,8 +974,8 @@ namespace ForbiddenRitesSuite.Bot
                 !closedBossSpikeGate &&
                 ForbiddenRitesRoutineSettings.Instance.EnableDotAndDashMapClear &&
                 liveMonsters.Count > 0 &&
-                liveMonsters.Count <= 5 &&
-                liveMonsters.All(m => m.Rarity < Rarity.Rare && m.Distance > 14f))
+                liveMonsters.Count <= 8 &&
+                liveMonsters.All(m => m.Rarity < Rarity.Magic && m.Distance > 16f))
             {
                 bool rushLowHpOrEs = LokiPoe.Me.HealthPercent <= 60f ||
                                      (LokiPoe.Me.EnergyShieldMax > 0 && LokiPoe.Me.EnergyShieldPercent <= 35f);

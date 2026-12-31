@@ -175,6 +175,7 @@ namespace ForbiddenRitesSuite.Routine
         private readonly Dictionary<int, long> _essDrainAppliedAtMs = new Dictionary<int, long>();
         private readonly Dictionary<int, long> _cursedAtMs = new Dictionary<int, long>();
         private readonly Dictionary<int, long> _tempChainsCursedAtMs = new Dictionary<int, long>();
+        private readonly Dictionary<int, long> _eleWeaknessCursedAtMs = new Dictionary<int, long>();
         private readonly Dictionary<int, long> _bossFirstSeenAtMs = new Dictionary<int, long>();
         private readonly Dictionary<int, Vector2i> _bossSpawnPos = new Dictionary<int, Vector2i>();
         private readonly Dictionary<int, Vector2i> _bossEntryPos = new Dictionary<int, Vector2i>();
@@ -352,6 +353,7 @@ namespace ForbiddenRitesSuite.Routine
             _essDrainAppliedAtMs.Clear();
             _cursedAtMs.Clear();
             _tempChainsCursedAtMs.Clear();
+            _eleWeaknessCursedAtMs.Clear();
             _bossFirstSeenAtMs.Clear();
             _bossSpawnPos.Clear();
             _bossEntryPos.Clear();
@@ -411,6 +413,8 @@ namespace ForbiddenRitesSuite.Routine
                 foreach (int id in staleCurse) _cursedAtMs.Remove(id);
                 var staleTc = _tempChainsCursedAtMs.Where(kv => nowMs - kv.Value > 30000).Select(kv => kv.Key).ToList();
                 foreach (int id in staleTc) _tempChainsCursedAtMs.Remove(id);
+                var staleEw = _eleWeaknessCursedAtMs.Where(kv => nowMs - kv.Value > 30000).Select(kv => kv.Key).ToList();
+                foreach (int id in staleEw) _eleWeaknessCursedAtMs.Remove(id);
             }
             if (_stalledTargetBlacklist.Count > 50)
             {
@@ -553,6 +557,7 @@ namespace ForbiddenRitesSuite.Routine
                     _essDrainAppliedAtMs.Clear();
                     _cursedAtMs.Clear();
                     _tempChainsCursedAtMs.Clear();
+            _eleWeaknessCursedAtMs.Clear();
                     _bossFirstSeenAtMs.Clear();
                     _bossSpawnPos.Clear();
                     _bossEntryPos.Clear();
@@ -2278,6 +2283,7 @@ namespace ForbiddenRitesSuite.Routine
             int slotDarkEffigy = FindUsableSkillSlot("Dark Effigy", "DarkEffigy", "GenericDeployTotem");
             int slotDespair = FindUsableSkillSlot("Despair", "Enfeeble");
             int slotTemporalChains = FindUsableSkillSlot("Temporal Chains", "TemporalChains");
+            int slotElementalWeakness = FindUsableSkillSlot("Elemental Weakness", "ElementalWeakness");
             int curseLimit = GetPlayerCurseLimit();
             if (slotDespair == -1 && curseLimit >= 1)
                 slotDespair = slotTemporalChains;
@@ -2766,6 +2772,28 @@ namespace ForbiddenRitesSuite.Routine
                         RecordOffensiveCast();
                         _tempChainsCursedAtMs[primaryTarget.Id] = nowMs;
                         Log.InfoFormat("[ForbiddenRitesRoutine] Cast Temporal Chains -> '{0}' ({1}).", primaryTarget.Name, primaryTarget.Rarity);
+                        return LogicResult.Provided;
+                    }
+                }
+            }
+
+            // 9c. Secondary Team Curse (Elemental Weakness) on Rare/Unique bosses when CurseLimit > 1 (e.g., Whispers of Doom)
+            // Shreds Elemental Resistance for party allies (e.g., Squirechair) alongside Despair without colliding with Chaos curses.
+            if (curseLimit > 1 &&
+                settings.AutoCurseRaresAndBosses &&
+                slotElementalWeakness != -1 &&
+                slotElementalWeakness != slotDespair &&
+                primaryTarget.Rarity >= Rarity.Rare &&
+                primaryAimDist <= effectiveCastRange &&
+                !HasMonsterAura(primaryTarget, "elemental_weakness", "curse_elemental_weakness", "Elemental Weakness", "ElementalWeakness"))
+            {
+                if (!_eleWeaknessCursedAtMs.TryGetValue(primaryTarget.Id, out long ewMs) || nowMs - ewMs >= 7500)
+                {
+                    if (await CastSkillAt(slotElementalWeakness, primaryAimPos, true))
+                    {
+                        RecordOffensiveCast();
+                        _eleWeaknessCursedAtMs[primaryTarget.Id] = nowMs;
+                        Log.InfoFormat("[ForbiddenRitesRoutine] Cast Elemental Weakness -> '{0}' ({1}).", primaryTarget.Name, primaryTarget.Rarity);
                         return LogicResult.Provided;
                     }
                 }

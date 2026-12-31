@@ -399,7 +399,10 @@ namespace ForbiddenRitesSuite.SquirechairRoutine
                 // War Banner (WS1-only, passive Glory fill via Lead the Crusade + Daresso's Passion).
                 // Track exact Glory fill interval from skill stats (fallback 28s) + check CanUse/NumberDeployed before swapping WS2 -> WS1 -> place -> WS2.
                 // Guard against dropping WS2 Tower Shield (49% Armour-as-Ele + 8% Phys DR + Block) right in front of a close Rare/Unique!
-                bool safeToDropShieldForBanner = LokiPoe.Me.HealthPercent >= 80f &&
+                // Also skip futile WS2 -> WS1 swap when Enduring Legacy owns War Banner (live PoE2 1.0 logs confirm deployed=0 every swap).
+                bool enduringLegacyActive = PlayerHasAura("enduring_legacy_reservation");
+                bool safeToDropShieldForBanner = !enduringLegacyActive &&
+                                                 LokiPoe.Me.HealthPercent >= 80f &&
                                                  !(isRareOrUnique && dist <= 30f && LokiPoe.Me.HealthPercent < 85f);
                 if (hpSafeForCast &&
                     safeToDropShieldForBanner &&
