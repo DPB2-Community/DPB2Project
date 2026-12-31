@@ -81,3 +81,8 @@ Apply these rules when modifying `AtlasProgressionService.cs`, `EndgameMapTask.c
     - Persist failed-defer `LocalId`s per `AreaHash` on **both** failed `ActivateDefer()` and `ConfirmDefer() == NotEnabled`; never call `ConfirmDefer()` again on failure.
     - Actively cancel Defer mode (`ActivateDefer()` toggle + `Escape` until `!IsDeferItemActive`) before closing (`maxAttempts >= 2`), because a single `Escape` while Defer mode is active leaves `RitualFavorsUi` open (11× retry loop → `LOOP_BREAKER: STATIONARY_STALL`).
     - Once no affordable worthwhile item or reroll remains (and `!IsDeferItemActive`), always dump all remaining Tribute into `OfferTributeToTheKing()`.
+
+13. **Ritual Favors Gate, Party Ritual Ownership & `orchestrator.json` Slot Cache**:
+    - **`RitualsRemaining == 0` Required Before Favors Shopping**: `HasUninspectedRitualFavorsReady` (`Task.LootAndInteract.cs`) must require `LokiPoe.InstanceInfo.Ritual.RitualsRemaining == 0` (never `|| ZoneExplorerTask.IsFrontierExhaustedForCurrentArea`). Allowing `IsFrontierExhaustedForCurrentArea` when `RitualsRemaining > 0` makes the bot walk to already-completed Ritual altars (`not targetable`) to open Favors instead of activating the remaining unstarted Ritual altar.
+    - **Party Ritual Ownership**: In PoE2, Ritual Tribute and `RitualFavorsUi` belong to the Map Owner / Leader; `PartyFollowLeader` followers do not get a separate Ritual shop.
+    - **`orchestrator.json` Slot Cache**: `Dpb2Supervisor\...\bin\Release\net10.0-windows\orchestrator.json` persists each slot's `Dpb2CliArguments` and `MarketAppExePath` independently of `appsettings.json` — always update it whenever renaming `IBot`/`IRoutine`/`IPlayerMover` or companion EXEs.

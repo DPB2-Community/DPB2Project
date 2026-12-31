@@ -190,7 +190,7 @@ namespace DPB2BotSuite.Bot
                     return false;
                 return !LokiPoe.InstanceInfo.Ritual.IsRitualActive &&
                        !ZoneExplorerTask.IsActiveRitualArena(LokiPoe.MyPosition) &&
-                       (LokiPoe.InstanceInfo.Ritual.RitualsRemaining == 0 || ZoneExplorerTask.IsFrontierExhaustedForCurrentArea) &&
+                       LokiPoe.InstanceInfo.Ritual.RitualsRemaining == 0 &&
                        LokiPoe.InstanceInfo.Ritual.Tributes >= 150 &&
                        LokiPoe.InstanceInfo.Ritual.Tributes < 1000000 &&
                        (LokiPoe.InGameState.ShowRitualRewardUi.IsOpened ||
@@ -985,13 +985,11 @@ namespace DPB2BotSuite.Bot
                         Log.InfoFormat("[BreachTracker] Breach stabilized — returning to origin {0} to check/kill Unique Breach spawn.", _lastActivatedBreachPos);
                     }
 
-                    var uniqueBreachMob = LokiPoe.ObjectManager.GetObjectsByType<Monster>()
-                        .FirstOrDefault(m =>
+                    var survivingBreachMob = LokiPoe.ObjectManager.GetObjectsByType<Monster>()
+                        .Where(m =>
                         {
                             if (m == null || !m.IsValid || !m.IsAliveHostile || m.IsHidden ||
                                 !m.IsTargetable || m.CannotDie || m.IsImprisoned)
-                                return false;
-                            if (m.Rarity < Rarity.Unique)
                                 return false;
                             if (m.Position.Distance(_lastActivatedBreachPos) > 165f)
                                 return false;
@@ -1001,7 +999,14 @@ namespace DPB2BotSuite.Bot
                             return meta.Contains("Breach", StringComparison.OrdinalIgnoreCase) ||
                                    meta.Contains("Brequel", StringComparison.OrdinalIgnoreCase) ||
                                    meta.Contains("Hive", StringComparison.OrdinalIgnoreCase);
-                        });
+                        })
+                        .OrderByDescending(m => m.Rarity >= Rarity.Unique ? 2 : (m.Rarity >= Rarity.Rare ? 1 : 0))
+                        .ThenBy(m => m.Position.Distance(_lastActivatedBreachPos))
+                        .FirstOrDefault();
+
+                    var uniqueBreachMob = survivingBreachMob != null && survivingBreachMob.Rarity >= Rarity.Unique
+                        ? survivingBreachMob
+                        : null;
 
                     float distToOrigin = myPos.Distance(_lastActivatedBreachPos);
                     if (uniqueBreachMob != null)
@@ -1009,7 +1014,7 @@ namespace DPB2BotSuite.Bot
 
                     bool stragglersOutsideOrigin = distToOrigin <= 45f &&
                         LokiPoe.ObjectManager.GetObjectsByType<Monster>()
-                            .Any(m => m != null && m.IsValid && m.IsAliveHostile && m.Distance <= 35f &&
+                            .Any(m => m != null && m.IsValid && m.IsAliveHostile && m.Distance <= 45f &&
                                       !LichChaosRoutine.IsIgnoredDaemonEntity(m) &&
                                       !LichChaosRoutine.IsDamageImmune(m));
 
@@ -1022,10 +1027,10 @@ namespace DPB2BotSuite.Bot
                             distToOrigin,
                             totalMs,
                             arrivalSettleMs,
-                            uniqueBreachMob != null,
+                            survivingBreachMob != null,
                             _breachUniqueSeenAfterStabilize))
                     {
-                        breachCenter = uniqueBreachMob != null ? uniqueBreachMob.Position : _lastActivatedBreachPos;
+                        breachCenter = survivingBreachMob != null ? survivingBreachMob.Position : _lastActivatedBreachPos;
                         return true;
                     }
                 }
@@ -1076,6 +1081,14 @@ namespace DPB2BotSuite.Bot
                     bool idleTimedOut = !breachMobNear && !timerActive && _activeBreachIdleSw.IsRunning && _activeBreachIdleSw.ElapsedMilliseconds >= idleTimeoutMs;
                     if (!idleTimedOut && (elapsed < 12000 || timerActive || breachMobNear))
                     {
+                        // Just before the Breach collapses (chargePct >= 82%), proactively pull back toward the
+                        // Breach origin so we arrive right as the ring closes to kill final spawns & sweep rewards.
+                        if (EndgameMapTask.TryReadCurrentBreachEncounter(out _, out int chargePct, out _) &&
+                            chargePct >= 82 && myPos.Distance(_lastActivatedBreachPos) > 70f)
+                        {
+                            Log.InfoFormat("[BreachTracker] Breach near collapse (charge={0}%) — returning to origin {1} to clear remaining monsters & collect rewards.",
+                                chargePct, _lastActivatedBreachPos);
+                        }
                         breachCenter = _lastActivatedBreachPos;
                         return true;
                     }
@@ -1807,20 +1820,24 @@ namespace DPB2BotSuite.Bot
                 kind = "VaalTemple";
                 return true;
             }
-            if (o is not Monster && o is not Effect &&
-                (IsRealAbyssNodeMetadata(meta) ||
-                 meta.Contains("AbyssChest", StringComparison.OrdinalIgnoreCase) ||
-                 meta.Contains("AbyssTrove", StringComparison.OrdinalIgnoreCase) ||
-                 (o.Name != null &&
-                  (o.Name.IndexOf("Abyssal Trove", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                   o.Name.IndexOf("Abyssal Arsenal", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                   o.Name.IndexOf("Abyssal Armoury", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                   o.Name.IndexOf("Abyssal Coffer", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                   o.Name.IndexOf("Abyssal Hoard", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                   o.Name.IndexOf("Abyssal Cache", StringComparison.OrdinalIgnoreCase) >= 0))))
+            if (o is not Monster && o is not Effect)
             {
-                kind = "Abyss";
-                return true;
+                string safeName = null;
+                try { safeName = o.Name; } catch { }
+                if (IsRealAbyssNodeMetadata(meta) ||
+                    meta.Contains("AbyssChest", StringComparison.OrdinalIgnoreCase) ||
+                    meta.Contains("AbyssTrove", StringComparison.OrdinalIgnoreCase) ||
+                    (safeName != null &&
+                     (safeName.IndexOf("Abyssal Trove", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                      safeName.IndexOf("Abyssal Arsenal", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                      safeName.IndexOf("Abyssal Armoury", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                      safeName.IndexOf("Abyssal Coffer", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                      safeName.IndexOf("Abyssal Hoard", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                      safeName.IndexOf("Abyssal Cache", StringComparison.OrdinalIgnoreCase) >= 0)))
+                {
+                    kind = "Abyss";
+                    return true;
+                }
             }
             return false;
         }
@@ -2581,9 +2598,13 @@ namespace DPB2BotSuite.Bot
                                 }
                                 else
                                 {
-                                    _tempUnreachableUntilMs[targetCandidate.Id] = _reachabilityEpochSw.ElapsedMilliseconds + 10000;
-                                    Log.InfoFormat("[LootAndInteractTask] Ritual altar id={0} @ {1} unreachable while RitualsRemaining={2}; applying 10s transient cooldown instead of permanent blacklist.",
+                                    // Must exceed 3x altar stall time (~4.5s each) + yield via return false
+                                    // so ZoneExplorerTask can run its OriginWalkable=False recovery instead of
+                                    // rotating 2013 -> 2036 -> 2063 until LOOP_BREAKER trips.
+                                    _tempUnreachableUntilMs[targetCandidate.Id] = _reachabilityEpochSw.ElapsedMilliseconds + 45000;
+                                    Log.InfoFormat("[LootAndInteractTask] Ritual altar id={0} @ {1} unreachable while RitualsRemaining={2}; applying 45s transient cooldown and yielding.",
                                         targetCandidate.Id, targetCandidate.Pos, currentRitualsRemaining);
+                                    return false;
                                 }
                             }
                             return true;
@@ -3553,7 +3574,10 @@ namespace DPB2BotSuite.Bot
                     }
 
                     if (chest.IsStrongBox && await TryUpgradeStrongboxAsync(chest))
+                    {
+                        ResetApproachState();
                         return true;
+                    }
 
                     int prevCloseAttempts = _chestCloseRetryCounts.TryGetValue(chest.Id, out int pca) ? pca : 0;
                     _chestCloseRetryCounts[chest.Id] = prevCloseAttempts + 1;
@@ -5778,9 +5802,30 @@ namespace DPB2BotSuite.Bot
                    id.Contains("Ultimatum", StringComparison.OrdinalIgnoreCase);
         }
 
+        public static float GetDynamicFracturingMirrorDetourDist(double? playerPct, double? fogFrontPct)
+        {
+            if (!playerPct.HasValue || !fogFrontPct.HasValue)
+                return FracturingMirrorMaxDetourDist;
+            double lead = playerPct.Value - fogFrontPct.Value;
+            if (fogFrontPct.Value >= 75.0 || lead < 15.0)
+                return 40f;
+            if (lead >= 25.0 && fogFrontPct.Value < 60.0)
+                return 200f;
+            return FracturingMirrorMaxDetourDist;
+        }
+
         public static bool IsFracturingMirrorOnPath(Vector2i myPos, Vector2i objPos, Vector2i mirrorOrigin, float objDist)
         {
-            return objDist <= FracturingMirrorMaxDetourDist;
+            float maxDist = FracturingMirrorMaxDetourDist;
+            try
+            {
+                if (LokiPoe.IsInGame)
+                    maxDist = GetDynamicFracturingMirrorDetourDist(
+                        LokiPoe.InstanceInfo.Delirium.PlayerProgressPercent,
+                        LokiPoe.InstanceInfo.Delirium.FogFrontProgressPercent);
+            }
+            catch { }
+            return objDist <= maxDist;
         }
 
         public static bool IsWhitelistedInDeliriumFogSprint(string name, string metadata)
