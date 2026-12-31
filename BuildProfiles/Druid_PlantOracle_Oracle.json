@@ -1,0 +1,56 @@
+{
+  "ProfileName": "Druid_PlantOracle_Oracle",
+  "Class": "Druid",
+  "Ascendancy": "Oracle",
+  "CombatStyle": "Caster",
+  "Description": "PoE2 1.0 Druid Oracle Plant Spellcaster build. Safe hands-off plant summons and nature DoT scaling with smooth campaign leveling. Includes 3-stage Twink Leveling -> Early Maps -> Endgame progression plus optional WeaponGoal/Rewards/TrialBefore fields.",
+  "TrialBefore": "G3_3",
+  "Rewards": { "Staff": 18, "Uncut": 18, "Armour|EnergyShield": 10 },
+  "WeaponGoal": { "Base": 135, "PerLevel": 24, "LateLevel": 28, "LatePerLevel": 40, "Act1": [170, 240] },
+  "PassiveTargetNotables": [],
+  "WeaponSet1Notables": [],
+  "WeaponSet2Notables": [],
+  "ExcludedPassives": [],
+  "ExcludedPassiveGraphIds": [],
+  "Stages": [
+    {
+      "StageName": "Twink_Leveling_A1_A6",
+      "MinLevel": 1,
+      "MaxLevel": 62,
+      "RequiresChaosInoculation": false,
+      "TargetMinEnergyShieldForCI": 0,
+      "CombatStyle": "Caster",
+      "TargetUniques": ["Lifesprig", "Enfolding Dawn", "Goldrim", "Wanderlust", "Seven-League Step", "Glowswarm"],
+      "PreferredWeaponClasses": ["Wand", "Staff", "Focus", "Sceptre"],
+      "PreferredArmourDefense": "ArmourEnergyShield",
+      "SlotMinGates": { "Boots": { "MovementSpeed": 15 } },
+      "StatWeights": { "AllSpell": 45.0, "SpellDamage": 2.6, "DamageOverTime": 2.8, "CastSpeed": 2.4, "Spirit": 4.2, "Life": 2.4, "EnergyShield": 1.8, "ManaRegeneration": 2.8, "MovementSpeed": 4.2, "FireResist": 3.5, "ColdResist": 3.5, "LightningResist": 3.5, "AllResist": 8.0, "Intelligence": 1.0, "Strength": 1.0 }
+    },
+    {
+      "StageName": "Early_Maps",
+      "MinLevel": 63,
+      "MaxLevel": 78,
+      "RequiresChaosInoculation": false,
+      "TargetMinEnergyShieldForCI": 0,
+      "CombatStyle": "Caster",
+      "TargetUniques": ["Enfolding Dawn", "Glowswarm"],
+      "PreferredWeaponClasses": ["Wand", "Staff", "Focus", "Sceptre"],
+      "PreferredArmourDefense": "ArmourEnergyShield",
+      "SlotMinGates": { "Boots": { "MovementSpeed": 25 } },
+      "StatWeights": { "AllSpell": 50.0, "SpellDamage": 3.2, "DamageOverTime": 3.6, "GemLevel": 42.0, "Spirit": 4.8, "Life": 2.8, "EnergyShield": 2.4, "ManaRegeneration": 3.0, "FireResist": 4.0, "ColdResist": 4.0, "LightningResist": 4.0, "ChaosResist": 2.6, "AllResist": 9.0, "MovementSpeed": 4.5 }
+    },
+    {
+      "StageName": "Endgame",
+      "MinLevel": 79,
+      "MaxLevel": 100,
+      "RequiresChaosInoculation": false,
+      "TargetMinEnergyShieldForCI": 0,
+      "CombatStyle": "Caster",
+      "TargetUniques": ["Atziri's Disdain", "Ingenuity", "Morior Invictus"],
+      "PreferredWeaponClasses": ["Wand", "Staff", "Focus", "Sceptre"],
+      "PreferredArmourDefense": "ArmourEnergyShield",
+      "SlotMinGates": { "Boots": { "MovementSpeed": 30 } },
+      "StatWeights": { "AllSpell": 55.0, "SpellDamage": 3.8, "DamageOverTime": 4.2, "GemLevel": 48.0, "Spirit": 5.2, "Life": 3.2, "EnergyShield": 3.0, "ManaRegeneration": 3.2, "FireResist": 4.2, "ColdResist": 4.2, "LightningResist": 4.2, "ChaosResist": 3.2, "AllResist": 9.5, "MovementSpeed": 4.8 }
+    }
+  ]
+}

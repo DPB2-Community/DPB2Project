@@ -1,0 +1,56 @@
+{
+  "ProfileName": "Shadow_ShrapnelTrap_Infiltrator",
+  "Class": "Shadow",
+  "Ascendancy": "Infiltrator",
+  "CombatStyle": "Ranged",
+  "Description": "PoE2 1.0 new Shadow Infiltrator Shrapnel & Dart Trap build. Safe off-screen trap clearing with poison/impale scaling ideal for SSF, HC, and automated mapping. Includes 3-stage Twink Leveling -> Early Maps -> Endgame progression plus optional WeaponGoal/Rewards/TrialBefore fields.",
+  "TrialBefore": "G3_3",
+  "Rewards": { "Dagger": 20, "Uncut": 15, "Evasion|Dex": 10 },
+  "WeaponGoal": { "Base": 145, "PerLevel": 26, "LateLevel": 28, "LatePerLevel": 42, "Act1": [180, 260] },
+  "PassiveTargetNotables": [],
+  "WeaponSet1Notables": [],
+  "WeaponSet2Notables": [],
+  "ExcludedPassives": [],
+  "ExcludedPassiveGraphIds": [],
+  "Stages": [
+    {
+      "StageName": "Twink_Leveling_A1_A6",
+      "MinLevel": 1,
+      "MaxLevel": 62,
+      "RequiresChaosInoculation": false,
+      "TargetMinEnergyShieldForCI": 0,
+      "CombatStyle": "Ranged",
+      "TargetUniques": ["Goldrim", "Wanderlust", "Seven-League Step", "Blackheart", "Foxshade", "Glowswarm", "Surefooted Sigil"],
+      "PreferredWeaponClasses": ["Dagger", "Claw", "Wand"],
+      "PreferredArmourDefense": "EvasionEnergyShield",
+      "SlotMinGates": { "Boots": { "MovementSpeed": 15 } },
+      "StatWeights": { "TrapDamage": 3.8, "PoisonDamage": 3.2, "PhysicalDamage": 2.6, "Life": 2.2, "Evasion": 1.6, "MovementSpeed": 4.2, "ManaRegeneration": 2.6, "FireResist": 3.5, "ColdResist": 3.5, "LightningResist": 3.5, "AllResist": 8.0, "Dexterity": 1.2, "Intelligence": 1.0 }
+    },
+    {
+      "StageName": "Early_Maps",
+      "MinLevel": 63,
+      "MaxLevel": 78,
+      "RequiresChaosInoculation": false,
+      "TargetMinEnergyShieldForCI": 0,
+      "CombatStyle": "Ranged",
+      "TargetUniques": ["Foxshade", "Glowswarm"],
+      "PreferredWeaponClasses": ["Dagger", "Claw"],
+      "PreferredArmourDefense": "EvasionEnergyShield",
+      "SlotMinGates": { "Boots": { "MovementSpeed": 25 } },
+      "StatWeights": { "TrapDamage": 4.2, "PoisonDamage": 3.8, "DamageOverTime": 3.5, "GemLevel": 32.0, "Life": 2.8, "EnergyShield": 2.0, "Evasion": 2.0, "FireResist": 4.0, "ColdResist": 4.0, "LightningResist": 4.0, "ChaosResist": 2.6, "AllResist": 9.0, "MovementSpeed": 4.5 }
+    },
+    {
+      "StageName": "Endgame",
+      "MinLevel": 79,
+      "MaxLevel": 100,
+      "RequiresChaosInoculation": false,
+      "TargetMinEnergyShieldForCI": 0,
+      "CombatStyle": "Ranged",
+      "TargetUniques": ["Atziri's Splendour", "Ingenuity", "Ming's Heart"],
+      "PreferredWeaponClasses": ["Dagger", "Claw"],
+      "PreferredArmourDefense": "EvasionEnergyShield",
+      "SlotMinGates": { "Boots": { "MovementSpeed": 30 } },
+      "StatWeights": { "TrapDamage": 4.6, "PoisonDamage": 4.4, "DamageOverTime": 4.0, "GemLevel": 42.0, "Life": 3.2, "EnergyShield": 2.4, "Evasion": 2.2, "FireResist": 4.2, "ColdResist": 4.2, "LightningResist": 4.2, "ChaosResist": 3.2, "AllResist": 9.5, "MovementSpeed": 4.8 }
+    }
+  ]
+}

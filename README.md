@@ -30,6 +30,7 @@ Community release of our **Path of Exile 2 (PoE2)** extension suite, autonomous 
 | **Understand the Bot, Routine & Mover** | [`DPB2BotSuite/README.md`](DPB2BotSuite/README.md) |
 | **Set up or customize with my own AI** | [`AI_ONBOARDING.md`](AI_ONBOARDING.md) & [`llms.txt`](llms.txt) |
 | **Learn DPB2 Plugins (`IPlugin`) & C# extensions** | [`DPBMcpEval/README.md`](DPBMcpEval/README.md), [`dpb2-academy-starter/README.md`](dpb2-academy-starter/README.md) & [`knowledgebase/README.md`](knowledgebase/README.md) |
+| **Browse PoE2 1.0 meta & twink leveling builds (50 builds)** | [`docs/builds/poe2-1-0-meta-50-builds.md`](docs/builds/poe2-1-0-meta-50-builds.md) & [`docs/builds/twink-leveling-matrix-1-0.md`](docs/builds/twink-leveling-matrix-1-0.md) |
 | **Contribute code, profiles, or fixes** | [`CONTRIBUTING.md`](CONTRIBUTING.md) & [`AGENTS.md`](AGENTS.md) |
 
 ---
@@ -53,7 +54,7 @@ flowchart LR
 | **`DPBMcpEval/`** | Live DPB2 **`IPlugin`** (`McpEvalPlugin`) exposing HTTP/MCP endpoints (`:5100/mcp`) for `@poe` structured stash/inventory control, live health telemetry, and `Dpb2Supervisor` integration. | [`DPBMcpEval/README.md`](DPBMcpEval/README.md) |
 | **`Dpb2Supervisor/`** | `.NET 10` WPF + Tray supervisor (`App`, `Core`, `Web`, `Tests`). Launches PoE2 & DPB2, tails logs, detects stalls/deaths/crashes, and exposes the React Web Portal + HTTP control API (`:5150`). | [`Dpb2Supervisor/README.md`](Dpb2Supervisor/README.md) |
 | **`DPB2MarketApp/`** | WPF companion app for PoE2 Trade2 Instant Buyout searching, flip scanning, Faustus currency exchange syncing, and PoB Redux upgrade evaluation. | [`DPB2MarketApp/README.md`](DPB2MarketApp/README.md) |
-| **`BuildProfiles/`** | 9 stage-aware PoE2 build JSONs (`Witch_ED_Contagion_Lich_1_0`, `Witch_ED_Contagion_Lich`, `Witch_Minion_Varashta`, `Squirechair_Autobomber_1_0`, `Sorceress_Spark_CoC_Stormweaver`, `Ranger_LightningArrow_Deadeye`, `Monk_TempestFlurry_Invoker`, `Warrior_Sunder_Titan`, `Mercenary_Crossbow_Witchhunter`) driving stat weights, passive notables, skill priorities, and upgrade gates. | [`BuildProfiles/`](BuildProfiles/) |
+| **`BuildProfiles/`** | **19 stage-aware PoE2 1.0 build JSONs** across all 10 classes (Duelist, Shadow, Monk, Mercenary, Ranger, Huntress, Warrior, Witch, Sorceress, Druid) driving stat weights, passive notables, `WeaponGoal`/`Rewards`/`TrialBefore`, skill priorities, and upgrade gates. Highlighted catalog: **[50 Meta & Twink Builds](docs/builds/poe2-1-0-meta-50-builds.md)** · **[Twink Leveling Matrix](docs/builds/twink-leveling-matrix-1-0.md)**. | [`BuildProfiles/`](BuildProfiles/) |
 | **`dpb2-academy-starter/`** | 8 minimal starter C# projects (`AcademyBot`, `AcademyRoutine`, `AcademyMover`, `AcademyObserver`, `AcademyNearbyAlert`, `AcademySettings`, `AcademyTasksBot`, `AcademyWorkshop`). | [`dpb2-academy-starter/README.md`](dpb2-academy-starter/README.md) |
 | **`scripts/`** | PowerShell & Python utilities for building/reloading extensions, exporting PoB2 profiles, tailing logs, and zero-token monitoring ([`Watch-Dpb2Session.ps1`](scripts/Watch-Dpb2Session.ps1)). | [`scripts/`](scripts/) |
 | **`.agents/` & `knowledgebase/`** | 15 modular AI skills, engineering rules ([`AGENTS.md`](AGENTS.md)), and deep-dive PoE2/DPB2 SDK documentation. | [`knowledgebase/README.md`](knowledgebase/README.md) |
