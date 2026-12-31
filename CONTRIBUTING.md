@@ -8,9 +8,9 @@ Thank you for helping grow **DPB2Project** for the DreamPoeBot2 (DPB2) Path of E
 
 | What you want to do | Where to go |
 | :--- | :--- |
-| **Report a bug** | Open a [**Bug Report**](https://github.com/robynedge99-bot/DPB2Project/issues/new?template=bug_report.yml). If using `Dpb2Supervisor`, you can paste the sanitized `.md` snippet from **Incidents & Antigravity Reports** (`ReportsDir`). |
-| **Request a feature or share a PoE2 finding** | Open a [**Feature Request**](https://github.com/robynedge99-bot/DPB2Project/issues/new?template=feature_request.yml) describing the PoE2 mechanic, data source, or workflow. |
-| **Report test results** | Use [**Testing Feedback**](https://github.com/robynedge99-bot/DPB2Project/issues/new?template=testing_feedback.yml) or comment on [Issue #1](https://github.com/robynedge99-bot/DPB2Project/issues/1). |
+| **Report a bug** | Open a [**Bug Report**](https://github.com/DPB2-Community/DPB2Project/issues/new?template=bug_report.yml). If using `Dpb2Supervisor`, you can paste the sanitized `.md` snippet from **Incidents & Antigravity Reports** (`ReportsDir`). |
+| **Request a feature or share a PoE2 finding** | Open a [**Feature Request**](https://github.com/DPB2-Community/DPB2Project/issues/new?template=feature_request.yml) describing the PoE2 mechanic, data source, or workflow. |
+| **Report test results** | Use [**Testing Feedback**](https://github.com/DPB2-Community/DPB2Project/issues/new?template=testing_feedback.yml) or comment on [Issue #1](https://github.com/DPB2-Community/DPB2Project/issues/1). |
 | **Submit code, fixes, or `BuildProfiles`** | Fork the repo → create a branch (`feat/...` or `fix/...`) → test locally → open a Pull Request! |
 
 Contributors are credited in GitHub Release notes (`v1.0.0+`). Please follow our [Code of Conduct](CODE_OF_CONDUCT.md).

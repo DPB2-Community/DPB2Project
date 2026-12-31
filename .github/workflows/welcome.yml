@@ -19,7 +19,7 @@ jobs:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
           issue-message: |
             Welcome to **DPB2Project**, and thank you for opening your first issue!
-            - Check [`STATUS.md`](https://github.com/robynedge99-bot/DPB2Project/blob/main/STATUS.md) for known issues and beta testing status.
+            - Check [`STATUS.md`](https://github.com/DPB2-Community/DPB2Project/blob/main/STATUS.md) for known issues and beta testing status.
             - **Privacy reminder**: Please make sure no `POESESSID`, DPB2 auth keys, or personal `C:\Users\...` paths are included in logs.
           pr-message: |
             Welcome to **DPB2Project**, and thank you for your first pull request!

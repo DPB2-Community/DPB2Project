@@ -1,6 +1,6 @@
 # Project Status, Needs Testing & Known Issues
 
-> Last updated: **2026-12-19** · Want to help test or fix an item? Open or comment on an [Issue](https://github.com/robynedge99-bot/DPB2Project/issues) (or use the **Testing Feedback** template).
+> Last updated: **2026-12-19** · Want to help test or fix an item? Open or comment on an [Issue](https://github.com/DPB2-Community/DPB2Project/issues) (or use the **Testing Feedback** template).
 
 ---
 

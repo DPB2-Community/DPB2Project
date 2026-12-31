@@ -14,7 +14,7 @@
 </p>
 <br clear="left"/>
 
-# ForbiddenRitesMarketApp
+# ForbiddenRitesMarketApp *(DPB2 Trade2 & Economy Companion)*
 
 WPF companion application for **Path of Exile 2 (PoE2)** Trade2 Instant Buyout searching, flip scanning, Faustus currency exchange rate syncing, and **PoB Redux** (`pob-redux`) upgrade evaluation.
 

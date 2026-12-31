@@ -14,9 +14,10 @@
 </p>
 <br clear="left"/>
 
-# ForbiddenRitesSuite
+# ForbiddenRitesSuite *(DPB2 Core Bot, Routines & Path Mover)*
 
 The core **DreamPoeBot2 (DPB2)** C# extension suite for **Path of Exile 2 (PoE2)**, targeting `net10.0-windows` (`x64`).
+*(Named historically after the PoE2 Forbidden Rites league when development began — `ForbiddenRitesBot` is the full Campaign & Atlas bot, `ForbiddenRitesRoutine` is the Witch/Lich caster routine, and `ForbiddenRitesMover` is the A* & dodge-roll mover.)*
 
 > **Looking for DPB2 `IPlugin` plugins?** `ForbiddenRitesSuite` contains the `IBot`, `IRoutine`, and `IPlayerMover` extensions; standalone **`IPlugin`** implementations live in [`../DPBMcpEval/`](../DPBMcpEval/README.md) (`McpEvalPlugin`) and [`../dpb2-academy-starter/`](../dpb2-academy-starter/README.md) (`AcademyObserver`, `AcademyNearbyAlert`).
 

@@ -1,8 +1,8 @@
 ![DPB2Project — Path of Exile 2 & DreamPoeBot2 Tooling](docs/images/banner.jpg)
 
-# DPB2Project — ForbiddenRites Suite & DreamPoeBot2 PoE2 Tooling
+# DPB2Project — DreamPoeBot2 Community PoE2 Automation Studio
 
-[![CI (Supervisor & MarketApp)](https://github.com/robynedge99-bot/DPB2Project/actions/workflows/ci.yml/badge.svg)](https://github.com/robynedge99-bot/DPB2Project/actions/workflows/ci.yml)
+[![CI (Supervisor & MarketApp)](https://github.com/DPB2-Community/DPB2Project/actions/workflows/ci.yml/badge.svg)](https://github.com/DPB2-Community/DPB2Project/actions/workflows/ci.yml)
 [![.NET 10](https://img.shields.io/badge/.NET-10.0--windows-512BD4)](#prerequisites)
 [![DPB2](https://img.shields.io/badge/DPB2-0.4.5.104%2B-C89B3C)](#prerequisites)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
@@ -24,7 +24,7 @@ Community release of our **Path of Exile 2 (PoE2)** extension suite, autonomous 
 | I want to... | Go to |
 | :--- | :--- |
 | **Run the PoE2 bot & supervisor** | [What You Need to Update](#what-you-need-to-update--supply) → [Quick Start](#quick-start-build-configure--first-launch) |
-| **See what works, needs testing, or has known issues** | [`STATUS.md`](STATUS.md), [`docs/FEATURE_PARITY_MATRIX.md`](docs/FEATURE_PARITY_MATRIX.md) & [GitHub Issues](https://github.com/robynedge99-bot/DPB2Project/issues) |
+| **See what works, needs testing, or has known issues** | [`STATUS.md`](STATUS.md), [`docs/FEATURE_PARITY_MATRIX.md`](docs/FEATURE_PARITY_MATRIX.md) & [GitHub Issues](https://github.com/DPB2-Community/DPB2Project/issues) |
 | **Verify the full build, boundary & smoke suite** | [Verification & Smoke Check](#verification--smoke-check) |
 | **Explore the Supervisor Web Portal (`:5150`)** | [`docs/SUPERVISOR_PORTAL_GUIDE.md`](docs/SUPERVISOR_PORTAL_GUIDE.md) |
 | **Understand the Bot, Routine & Mover** | [`ForbiddenRitesSuite/README.md`](ForbiddenRitesSuite/README.md) |
@@ -223,8 +223,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\Verify-Dpb2Stack.ps
 | **Tweak bot/routine settings** | In DPB2 (`ForbiddenRitesBot` settings: `LifeFlaskPercent`, `MinKeepRareScore`, `ActiveTrade2League`) or **`http://localhost:5150/#config`** (Watchdog/thresholds) & **`#schedule`** (play/sleep timezone). |
 | **Create or import a build** | Run **`.\scripts\New-Poe2Build.ps1`** (4-question recommender or PoB2 / `pobb.in` / Mobalytics / `poe.ninja` import) → outputs `BuildProfiles/<Name>.json` + `docs/builds/<Name>.md`. |
 | **Create a new C# plugin or task** | Start from [`dpb2-academy-starter/`](dpb2-academy-starter/README.md) (`AcademyObserver`, `AcademyNearbyAlert`) + [`.agents/skills/dpb2-extension-dev/`](.agents/skills/dpb2-extension-dev/SKILL.md). |
-| **Report a bug directly from the stack** | Open **`http://localhost:5150/#incidents`** and click **`Report on GitHub`** — auto-sanitizes paths/secrets and opens a pre-filled [Bug Report](https://github.com/robynedge99-bot/DPB2Project/issues/new/choose). |
-| **Share a BuildProfile, fix, or PR** | Open a Pull Request using [`.github/pull_request_template.md`](.github/pull_request_template.md) or post in [Issue #1 (Testing)](https://github.com/robynedge99-bot/DPB2Project/issues/1). |
+| **Report a bug directly from the stack** | Open **`http://localhost:5150/#incidents`** and click **`Report on GitHub`** — auto-sanitizes paths/secrets and opens a pre-filled [Bug Report](https://github.com/DPB2-Community/DPB2Project/issues/new/choose). |
+| **Share a BuildProfile, fix, or PR** | Open a Pull Request using [`.github/pull_request_template.md`](.github/pull_request_template.md) or post in [Issue #1 (Testing)](https://github.com/DPB2-Community/DPB2Project/issues/1). |
 
 ---
 

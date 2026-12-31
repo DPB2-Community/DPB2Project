@@ -47,7 +47,7 @@ function buildGitHubIssueUrl(inc: SupervisorIncident): string {
     description: descParts.join("\n\n"),
     logs: sanitizeForGitHub(logSnippet, 700),
   });
-  return `https://github.com/robynedge99-bot/DPB2Project/issues/new?${params.toString()}`;
+  return `https://github.com/DPB2-Community/DPB2Project/issues/new?${params.toString()}`;
 }
 
 function categoryMeta(category: string) {
