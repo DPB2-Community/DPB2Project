@@ -29,7 +29,7 @@ Community release of our **Path of Exile 2 (PoE2)** extension suite, autonomous 
 | **Explore the Supervisor Web Portal (`:5150`)** | [`docs/SUPERVISOR_PORTAL_GUIDE.md`](docs/SUPERVISOR_PORTAL_GUIDE.md) |
 | **Understand the Bot, Routine & Mover** | [`ForbiddenRitesSuite/README.md`](ForbiddenRitesSuite/README.md) |
 | **Set up or customize with my own AI** | [`AI_ONBOARDING.md`](AI_ONBOARDING.md) & [`llms.txt`](llms.txt) |
-| **Learn DPB2 C# extension development** | [`dpb2-academy-starter/README.md`](dpb2-academy-starter/README.md) & [`knowledgebase/README.md`](knowledgebase/README.md) |
+| **Learn DPB2 Plugins (`IPlugin`) & C# extensions** | [`DPBMcpEval/README.md`](DPBMcpEval/README.md), [`dpb2-academy-starter/README.md`](dpb2-academy-starter/README.md) & [`knowledgebase/README.md`](knowledgebase/README.md) |
 | **Contribute code, profiles, or fixes** | [`CONTRIBUTING.md`](CONTRIBUTING.md) & [`AGENTS.md`](AGENTS.md) |
 
 ---
@@ -50,6 +50,7 @@ flowchart LR
 | Component | What It Does | Docs |
 | :--- | :--- | :--- |
 | **`ForbiddenRitesSuite/`** | Core DPB2 C# extensions: **`ForbiddenRitesBot`** (`IBot` + task pipeline for campaign, endgame mapping, loot triage, auto-crafting, gem engraving, passives, Sekhemas/Chaos/Expedition, Ange `MerchantUI`, whisper trade & `PartyFollow`), **`ForbiddenRitesRoutine`** (`IRoutine` for Witch ED/Contagion/Minion), **`SquirechairRoutine`** (`IRoutine` for Duelist Squirechair Autobomber), and **`ForbiddenRitesMover`** (`IPlayerMover`). | [`ForbiddenRitesSuite/README.md`](ForbiddenRitesSuite/README.md) |
+| **`DPBMcpEval/`** | Live DPB2 **`IPlugin`** (`McpEvalPlugin`) exposing HTTP/MCP endpoints (`:5100/mcp`) for `@poe` structured stash/inventory control, live health telemetry, and `Dpb2Supervisor` integration. | [`DPBMcpEval/README.md`](DPBMcpEval/README.md) |
 | **`Dpb2Supervisor/`** | `.NET 10` WPF + Tray supervisor (`App`, `Core`, `Web`, `Tests`). Launches PoE2 & DPB2, tails logs, detects stalls/deaths/crashes, and exposes the React Web Portal + HTTP control API (`:5150`). | [`Dpb2Supervisor/README.md`](Dpb2Supervisor/README.md) |
 | **`ForbiddenRitesMarketApp/`** | WPF companion app for PoE2 Trade2 Instant Buyout searching, flip scanning, Faustus currency exchange syncing, and PoB Redux upgrade evaluation. | [`ForbiddenRitesMarketApp/README.md`](ForbiddenRitesMarketApp/README.md) |
 | **`BuildProfiles/`** | 9 stage-aware PoE2 build JSONs (`Witch_ED_Contagion_Lich_1_0`, `Witch_ED_Contagion_Lich`, `Witch_Minion_Varashta`, `Squirechair_Autobomber_1_0`, `Sorceress_Spark_CoC_Stormweaver`, `Ranger_LightningArrow_Deadeye`, `Monk_TempestFlurry_Invoker`, `Warrior_Sunder_Titan`, `Mercenary_Crossbow_Witchhunter`) driving stat weights, passive notables, skill priorities, and upgrade gates. | [`BuildProfiles/`](BuildProfiles/) |

@@ -2,6 +2,8 @@
 
 The core **DreamPoeBot2 (DPB2)** C# extension suite for **Path of Exile 2 (PoE2)**, targeting `net10.0-windows` (`x64`).
 
+> **Looking for DPB2 `IPlugin` plugins?** `ForbiddenRitesSuite` contains the `IBot`, `IRoutine`, and `IPlayerMover` extensions; standalone **`IPlugin`** implementations live in [`../DPBMcpEval/`](../DPBMcpEval/README.md) (`McpEvalPlugin`) and [`../dpb2-academy-starter/`](../dpb2-academy-starter/README.md) (`AcademyObserver`, `AcademyNearbyAlert`).
+
 ## Projects
 
 | Project | Interface | Purpose |
