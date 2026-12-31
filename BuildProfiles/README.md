@@ -57,7 +57,21 @@ Use with **`--routine:SquirechairRoutine`** ([`SquirechairRoutine.cs`](../Forbid
   - `SlotMinGates`: Minimum slot requirements (e.g. `Boots.MovementSpeed`).
   - `StatWeights`: Weighted-sum multipliers used by `Poe2LootTriageEngine` and `ForbiddenRitesMarketApp`.
 
-## Generate a Profile from Any PoB2 Share Code
+## Create or Recommend a Build (Interactive Wizard)
+
+Run the **PoE2 Build Creator** to answer 4 quick questions (and get a recommended build + guide) **or** import a PoB2 share code, XML, `pobb.in`, Mobalytics, or `poe.ninja` URL:
+
+```powershell
+# Interactive wizard (Q&A recommendation or link/code import)
+.\scripts\New-Poe2Build.ps1
+
+# Or import a pobb.in / Mobalytics / PoB2 code directly
+.\scripts\New-Poe2Build.ps1 -Source "https://pobb.in/<id>" -ProfileName "My_Build"
+```
+
+Outputs a full bundle: `BuildProfiles/<Name>.json`, a readable `docs/builds/<Name>.md` build guide, and the recommended `IRoutine`, `ItemFilter`, and `Dpb2CliArguments` snippet.
+
+## Generate a Profile from Any PoB2 Share Code (Direct CLI)
 
 ```powershell
 .\scripts\Export-Pob2BuildProfile.ps1 -PobCode "<Your_PoB2_Share_Code>" -ProfileName "My_Build"

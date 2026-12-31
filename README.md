@@ -89,9 +89,9 @@ Before building or running, review these items:
 4. **League, Build Profile & Trade2 Settings**:
    - Set your PoE2 league (`ActiveTrade2League`) and merchant tab (`MerchantTabIndex`) in `ForbiddenRitesBot` settings inside DPB2 (see [`ForbiddenRitesSuite/README.md`](ForbiddenRitesSuite/README.md) for the full settings table).
    - If using live Trade2 features in `ForbiddenRitesMarketApp`, enter your own `POESESSID` at runtime in the app UI (never commit it to git).
-   - Pick a profile in [`BuildProfiles/`](BuildProfiles/), or generate one from any Path of Building 2 share code:
+   - Pick a profile in [`BuildProfiles/`](BuildProfiles/), or launch the interactive **Build Creator** (4-question recommender or PoB2 / `pobb.in` / Mobalytics / `poe.ninja` importer → generates profile + `docs/builds/*.md` guide):
      ```powershell
-     .\scripts\Export-Pob2BuildProfile.ps1 -PobCode "<Your_PoB2_Share_Code>" -ProfileName "My_Build"
+     .\scripts\New-Poe2Build.ps1
      ```
    - *(Optional)* Refresh live economy rates into a local snapshot using `.agents\skills\dpb2-crafting-and-economy\scripts\Fetch-Poe2EconomySnapshot.ps1`.
 

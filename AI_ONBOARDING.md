@@ -37,6 +37,8 @@ Please walk me through setup step by step:
 
 ## 3. Common AI Workflows You Can Ask For
 
+- **Build Creator & Recommender (Q&A or PoB2 / `pobb.in` / Mobalytics / `poe.ninja` Link)**:
+  > *"Read `.agents/skills/poe2-build-creator/SKILL.md` and `BuildProfiles/README.md`. Ask me 4 quick questions to recommend a build (or import my PoB2 code / pobb.in / Mobalytics / poe.ninja link) and generate `BuildProfiles/<Name>.json`, `docs/builds/<Name>.md`, and the matching `IRoutine` + `Dpb2CliArguments`."*
 - **Create a New Build Profile**:
   > *"Read `BuildProfiles/Witch_Minion_Varashta.json` and `.agents/skills/poe2-pob-redux/SKILL.md`. Help me create a new stage-aware `BuildProfile` JSON for my `<Ascendancy> <MainSkill>` build."*
 - **Add or Modify a Bot Task / Combat Skill**:
