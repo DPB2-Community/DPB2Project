@@ -3,7 +3,7 @@
   "Class": "Duelist",
   "Ascendancy": "Master-at-Arms",
   "CombatStyle": "Melee",
-  "Description": "PoE2 1.0 S-tier Duelist Master-at-Arms Cyclone physical mapping build. Smooth channel-to-clear movement ideal for DPB2CoreBot. Includes 3-stage Twink Leveling -> Early Maps -> Endgame progression plus optional WeaponGoal/Rewards/TrialBefore fields.",
+  "Description": "AI-01: The Ironclad Automaton — PoE2 1.0 (Conquerors of Wraeclast) S-tier Duelist Master-at-Arms non-crit Physical/Bleed Cyclone build. Engineered for plug-and-play autonomous play in DPB2CoreBot: 1-button channel clear while moving, capped resists early via Goldrim, zero weapon-swap timing crutches, and linear budget scaling from Twink A1-A6 through T16 maps.",
   "TrialBefore": "G3_3",
   "Rewards": { "Weapon": 20, "Uncut": 15, "Armour|Evasion": 10 },
   "WeaponGoal": { "Base": 155, "PerLevel": 29, "LateLevel": 30, "LatePerLevel": 46, "Act1": [190, 290] },
@@ -12,6 +12,80 @@
   "WeaponSet2Notables": [],
   "ExcludedPassives": [],
   "ExcludedPassiveGraphIds": [],
+  "SkillPriority": [
+    {
+      "SkillName": "War Banner",
+      "Aliases": [ "War Banner", "WarBanner" ],
+      "Role": "Banner",
+      "CooldownMs": 12000,
+      "MinHostiles": 1,
+      "Priority": 95
+    },
+    {
+      "SkillName": "Cyclone",
+      "Aliases": [ "Cyclone" ],
+      "Role": "Primary",
+      "CooldownMs": 0,
+      "MaxDistance": 45.0,
+      "MinHostiles": 1,
+      "Priority": 90
+    },
+    {
+      "SkillName": "Leap Slam",
+      "Aliases": [ "Leap Slam", "LeapSlam" ],
+      "Role": "Mobility",
+      "CooldownMs": 2500,
+      "MinDistance": 18.0,
+      "MaxDistance": 55.0,
+      "Priority": 70
+    }
+  ],
+  "BuildGemPlan": [
+    {
+      "SkillName": "Cyclone",
+      "Aliases": [ "Cyclone" ],
+      "WeaponSet": 1,
+      "PreferredSlot": 0,
+      "Priority": 100,
+      "MinLevel": 1,
+      "IsSpiritSkill": false,
+      "SpiritCost": 0,
+      "TargetSupports": [ "Brutality", "Martial Tempo", "Close Combat", "Lacerate" ]
+    },
+    {
+      "SkillName": "Leap Slam",
+      "Aliases": [ "Leap Slam", "LeapSlam" ],
+      "WeaponSet": 1,
+      "PreferredSlot": 1,
+      "Priority": 80,
+      "MinLevel": 1,
+      "IsSpiritSkill": false,
+      "SpiritCost": 0,
+      "TargetSupports": [ "Martial Tempo", "Faster Attacks" ]
+    },
+    {
+      "SkillName": "Herald of Ash",
+      "Aliases": [ "Herald of Ash", "HeraldOfAsh" ],
+      "WeaponSet": 1,
+      "PreferredSlot": -1,
+      "Priority": 75,
+      "MinLevel": 16,
+      "IsSpiritSkill": true,
+      "SpiritCost": 30,
+      "TargetSupports": [ "Magnified Effect" ]
+    },
+    {
+      "SkillName": "War Banner",
+      "Aliases": [ "War Banner", "WarBanner" ],
+      "WeaponSet": 1,
+      "PreferredSlot": 2,
+      "Priority": 70,
+      "MinLevel": 1,
+      "IsSpiritSkill": false,
+      "SpiritCost": 0,
+      "TargetSupports": []
+    }
+  ],
   "Stages": [
     {
       "StageName": "Twink_Leveling_A1_A6",
@@ -24,7 +98,7 @@
       "PreferredWeaponClasses": ["Two Hand Sword", "Two Hand Axe", "One Hand Sword"],
       "PreferredArmourDefense": "ArmourEvasion",
       "SlotMinGates": { "Boots": { "MovementSpeed": 20 } },
-      "StatWeights": { "PhysicalDamage": 3.4, "AttackSpeed": 2.8, "AreaOfEffect": 2.0, "Life": 2.4, "MovementSpeed": 4.8, "FireResist": 3.5, "ColdResist": 3.5, "LightningResist": 3.5, "AllResist": 8.0, "Strength": 1.2, "Dexterity": 1.0 }
+      "StatWeights": { "PhysicalDamage": 3.4, "BleedDamage": 2.8, "AttackSpeed": 2.8, "AreaOfEffect": 2.0, "Life": 2.4, "MovementSpeed": 4.8, "FireResist": 3.5, "ColdResist": 3.5, "LightningResist": 3.5, "AllResist": 8.0, "Strength": 1.2, "Dexterity": 1.0 }
     },
     {
       "StageName": "Early_Maps",
@@ -37,7 +111,7 @@
       "PreferredWeaponClasses": ["Two Hand Sword", "Two Hand Axe"],
       "PreferredArmourDefense": "ArmourEvasion",
       "SlotMinGates": { "Boots": { "MovementSpeed": 25 } },
-      "StatWeights": { "PhysicalDamage": 4.0, "AttackSpeed": 3.0, "Life": 3.2, "Armour": 1.8, "FireResist": 4.0, "ColdResist": 4.0, "LightningResist": 4.0, "ChaosResist": 2.6, "AllResist": 9.0, "MovementSpeed": 4.8 }
+      "StatWeights": { "PhysicalDamage": 4.0, "BleedDamage": 3.6, "AttackSpeed": 3.0, "Life": 3.2, "Armour": 1.8, "FireResist": 4.0, "ColdResist": 4.0, "LightningResist": 4.0, "ChaosResist": 2.6, "AllResist": 9.0, "MovementSpeed": 4.8 }
     },
     {
       "StageName": "Endgame",
@@ -50,7 +124,7 @@
       "PreferredWeaponClasses": ["Two Hand Sword", "Two Hand Axe"],
       "PreferredArmourDefense": "ArmourEvasion",
       "SlotMinGates": { "Boots": { "MovementSpeed": 30 } },
-      "StatWeights": { "PhysicalDamage": 4.5, "AttackSpeed": 3.2, "GemLevel": 35.0, "Life": 3.5, "Armour": 2.0, "Evasion": 1.5, "FireResist": 4.2, "ColdResist": 4.2, "LightningResist": 4.2, "ChaosResist": 3.2, "AllResist": 9.5, "MovementSpeed": 5.0 }
+      "StatWeights": { "PhysicalDamage": 4.5, "BleedDamage": 4.2, "AttackSpeed": 3.2, "GemLevel": 35.0, "Life": 3.5, "Armour": 2.0, "Evasion": 1.5, "FireResist": 4.2, "ColdResist": 4.2, "LightningResist": 4.2, "ChaosResist": 3.2, "AllResist": 9.5, "MovementSpeed": 5.0 }
     }
   ]
 }

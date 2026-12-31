@@ -62,6 +62,23 @@ namespace DPB2BotSuite.Bot
         public Dictionary<string, double> StatWeights { get; set; } = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
     }
 
+    public sealed class BuildProfileWeaponGoal
+    {
+        public double Base { get; set; }
+        public double PerLevel { get; set; }
+        public int LateLevel { get; set; } = 30;
+        public double LatePerLevel { get; set; }
+        public List<double> Act1 { get; set; } = new List<double>();
+
+        public double EvaluateTargetDps(int playerLevel)
+        {
+            int lvl = Math.Max(1, playerLevel);
+            if (lvl <= LateLevel || LatePerLevel <= 0)
+                return Base + (lvl * PerLevel);
+            return Base + (LateLevel * PerLevel) + ((lvl - LateLevel) * LatePerLevel);
+        }
+    }
+
     public sealed class BuildProfileDocument
     {
         public string ProfileName { get; set; } = string.Empty;
@@ -69,6 +86,9 @@ namespace DPB2BotSuite.Bot
         public string Ascendancy { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
         public string CombatStyle { get; set; } = string.Empty;
+        public string TrialBefore { get; set; } = string.Empty;
+        public Dictionary<string, double> Rewards { get; set; } = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        public BuildProfileWeaponGoal WeaponGoal { get; set; }
         public List<BuildProfileSkillPriority> SkillPriority { get; set; } = new List<BuildProfileSkillPriority>();
         public List<string> PassiveTargetNotables { get; set; } = new List<string>();
         public List<string> WeaponSet1Notables { get; set; } = new List<string>();
