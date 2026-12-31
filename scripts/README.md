@@ -23,6 +23,7 @@ Helper PowerShell and Python scripts for building, launching, verifying, and mon
 ## Setup, Build & Sync
 | Script | Purpose |
 | :--- | :--- |
+| [`Setup-Dpb2Project.ps1`](Setup-Dpb2Project.ps1) | One-command interactive setup wizard (`.NET 10`, paths, timezone, `appsettings.json`, build, and filter sync). |
 | [`Sync-ItemFilters.ps1`](Sync-ItemFilters.ps1) | Copies staged PoE2 `.filter` files from `ItemFilters/` to `Documents\My Games\Path of Exile 2\` (and detected MultiABF profiles). |
 | [`New-Poe2Build.ps1`](New-Poe2Build.ps1) | Interactive Build Creator & Recommender (4-question Q&A or PoB2 / `pobb.in` / Mobalytics / `poe.ninja` import → `BuildProfiles/*.json` + `docs/builds/*.md` guide). |
 | [`Export-Pob2BuildProfile.ps1`](Export-Pob2BuildProfile.ps1) | Decodes any Path of Building 2 (`PoB2`) share code or XML file into a stage-ready `BuildProfiles/*.json`. |

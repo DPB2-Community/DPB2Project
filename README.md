@@ -136,6 +136,16 @@ When DPB2's autonomous bot loop is stopped (`BotRunning == false`), you can cont
 
 ## Quick Start: Build, Configure & First Launch
 
+### Fastest Option: 1-Command Setup Wizard
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\Setup-Dpb2Project.ps1"
+```
+This checks `.NET 10 SDK`, locates `PathOfExile.exe` & `.\DPB2_Live\`, sets your local `TimeZoneId` + starting `IRoutine`, writes `appsettings.json`, builds the stack, and syncs item filters.
+
+---
+
+### Manual Step-by-Step
+
 ```mermaid
 flowchart TD
     A["1. Clone Repo & Supply DPB2<br/>(.\DPB2_Live\ + .NET 10 SDK)"] --> B{"2. Pick or Create a Build"}
@@ -203,6 +213,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\Verify-Dpb2Stack.ps
   - **R1 SDK & boundary scan**: `powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\Test-R1Boundary.ps1"`
   - **Deployment, `.NET 10` reflection, JSON/filter & ephemeral Supervisor smoke check**: `powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\Test-DeploymentSmoke.ps1"`
 - Full capability, knowledgebase, evidence, and test traceability: [`docs/FEATURE_PARITY_MATRIX.md`](docs/FEATURE_PARITY_MATRIX.md).
+
+---
+
+## Tweaking, Creating & Sharing
+
+| Goal | Where to Go |
+| :--- | :--- |
+| **Tweak bot/routine settings** | In DPB2 (`ForbiddenRitesBot` settings: `LifeFlaskPercent`, `MinKeepRareScore`, `ActiveTrade2League`) or **`http://localhost:5150/#config`** (Watchdog/thresholds) & **`#schedule`** (play/sleep timezone). |
+| **Create or import a build** | Run **`.\scripts\New-Poe2Build.ps1`** (4-question recommender or PoB2 / `pobb.in` / Mobalytics / `poe.ninja` import) → outputs `BuildProfiles/<Name>.json` + `docs/builds/<Name>.md`. |
+| **Create a new C# plugin or task** | Start from [`dpb2-academy-starter/`](dpb2-academy-starter/README.md) (`AcademyObserver`, `AcademyNearbyAlert`) + [`.agents/skills/dpb2-extension-dev/`](.agents/skills/dpb2-extension-dev/SKILL.md). |
+| **Report a bug directly from the stack** | Open **`http://localhost:5150/#incidents`** and click **`Report on GitHub`** — auto-sanitizes paths/secrets and opens a pre-filled [Bug Report](https://github.com/robynedge99-bot/DPB2Project/issues/new/choose). |
+| **Share a BuildProfile, fix, or PR** | Open a Pull Request using [`.github/pull_request_template.md`](.github/pull_request_template.md) or post in [Issue #1 (Testing)](https://github.com/robynedge99-bot/DPB2Project/issues/1). |
 
 ---
 

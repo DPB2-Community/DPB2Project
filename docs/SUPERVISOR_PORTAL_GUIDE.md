@@ -56,7 +56,7 @@ At the top right of every page, the global action bar lets you control the prima
 ![Incidents](images/portal/06-incidents.png)
 
 - **Automatic Incident Detection**: Captures stalls, freezes, crashes, deaths, and loop-breaker triggers with filter tabs (`All`, `Major Issues`, `Improvements`, `Auto-Handled`) and text search.
-- **AI Debugging Workflow**: Click **`Details`** to inspect the diagnostic context, or click **`Copy for Antigravity`** to copy a ready-to-paste incident prompt (area, coordinates, open UIs, cursor state, and recent log lines) directly into your AI assistant.
+- **AI Debugging & Direct GitHub Reporting**: Click **`Details`** to inspect the diagnostic context, **`Copy for Antigravity`** to copy a ready-to-paste AI prompt, or **`Report on GitHub`** to open a pre-filled, auto-sanitized bug report directly in your browser (with local usernames, `POESESSID`, and tokens stripped).
 
 ### 7. Live Logs
 ![Live Logs](images/portal/07-live-logs.png)

@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
+  ExternalLink,
   Search,
   ShieldAlert,
   Trash2,
@@ -22,6 +23,32 @@ interface IncidentsPageProps {
 }
 
 type FilterTab = "all" | "MajorIssue" | "Improvement" | "AutoHandled";
+
+function sanitizeForGitHub(raw: string | undefined | null, maxLen = 900): string {
+  if (!raw) return "";
+  const cleaned = raw
+    .replace(/([A-Za-z]:\\Users\\)([^\\/\s"']+)/gi, "$1<User>")
+    .replace(/(POESESSID|authkey|api[_-]?key|password|token|secret)\s*[:=]\s*([^\s"'&,;]+)/gi, "$1=<REDACTED>")
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "<email>");
+  return cleaned.length > maxLen ? `${cleaned.slice(0, maxLen)}...` : cleaned;
+}
+
+function buildGitHubIssueUrl(inc: SupervisorIncident): string {
+  const title = `[Bug]: ${sanitizeForGitHub(inc.summary, 110)}`;
+  const descParts = [
+    `Incident Category: ${inc.category}`,
+    inc.whatFound ? `What Was Found:\n${sanitizeForGitHub(inc.whatFound, 400)}` : "",
+    inc.whatNeedsToBeDone ? `Recommended Action:\n${sanitizeForGitHub(inc.whatNeedsToBeDone, 300)}` : "",
+  ].filter(Boolean);
+  const logSnippet = inc.recentLogLines?.slice(-10).join("\n") ?? "";
+  const params = new URLSearchParams({
+    template: "bug_report.yml",
+    title,
+    description: descParts.join("\n\n"),
+    logs: sanitizeForGitHub(logSnippet, 700),
+  });
+  return `https://github.com/robynedge99-bot/DPB2Project/issues/new?${params.toString()}`;
+}
 
 function categoryMeta(category: string) {
   if (category === "MajorIssue") {
@@ -224,6 +251,16 @@ export function IncidentsPage({
                       <Copy className="h-3.5 w-3.5" />
                       Copy for Antigravity
                     </Button>
+                    <a
+                      href={buildGitHubIssueUrl(inc)}
+                      target="_blank"
+                      rel="noreferrer"
+                      title="Opens a pre-filled, sanitized GitHub Bug Report in your browser"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-muted)] bg-[var(--bg-tile)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] transition hover:border-[var(--accent-gold)] hover:text-[var(--accent-gold)]"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                      Report on GitHub
+                    </a>
                     <Button
                       size="sm"
                       tone="ghost"
